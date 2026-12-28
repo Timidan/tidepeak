@@ -48,7 +48,7 @@ export function walletButtons(v:Visit,host:HTMLElement){
   if(test){
     const free=add(host,'div','free-wallet ink')
     button(free,trial==='making'?'Making your wallet…':'Start a free test wallet',()=>v.send({c:'trial'}),'action').disabled=busy
-    add(free,'small','','1.2 test SUI, on us')
+    add(free,'small','','0.3 test SUI, on us')
   }
   button(host,'Connect wallet',()=>{
     const list=v.shell.wallets??[]

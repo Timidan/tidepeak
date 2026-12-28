@@ -18,7 +18,7 @@
   "coin": "SUI",
   "type": "0x2::sui::SUI",
   "decimals": 9,
-  "least": 1000000000,
+  "least": 100000000,
   "village": "0xbae9abfe1262ec79be57340800265caf53ce46328a363733773ab90e4eb62697",
   "jars": "0x6b6f11b3b0d38e8ae54dfb0b131ba3e83ab343992535eb2668e58c0e1e58a073",
   "pool": "0xcdbbe6a72e639b647296788e2e4b1cac5cea4246028ba388ba1332ff9a382eea",

@@ -73,11 +73,11 @@ export function seal(board: string, day: string, player: string, score: number, 
 export const referee = () => key && createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 
 // --- the free test wallet ---
-/** On the test network only: fills a new player's wallet with 1.2 test SUI, enough for one stay in the spring and its fees, and some of the stall's stand-in coin. One at a time, once an address, a few a day from one place. */
+/** On the test network only: fills a new player's wallet with 0.3 test SUI, enough for a few stays in the spring and the fees, and some of the stall's stand-in coin. One at a time, once an address, a few a day from one place. */
 const purse = process.env.TEST_WALLET && chain.network === 'testnet' ? Ed25519Keypair.fromSecretKey(process.env.TEST_WALLET) : null, sui = new SuiGrpcClient({ network: 'testnet', baseUrl: chain.node }), given = new Map<string, number>(); let before: Promise<unknown> = Promise.resolve(); setInterval(() => given.clear(), 864e5).unref();
 function drip(address: string, who: string): Promise<string> {
   if (!purse) throw new Error('closed'); if (given.has(address) || (given.get(who) ?? 0) >= 5 || (given.get('all') ?? 0) >= 200) throw new Error('enough'); given.set(address, 1); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 0) + 1);
-  const next = before.then(async () => { const tx = new Transaction(); tx.transferObjects([tx.coin({ balance: 1_200_000_000n }), tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] })], address);
+  const next = before.then(async () => { const tx = new Transaction(); tx.transferObjects([tx.coin({ balance: 300_000_000n }), tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] })], address);
     const t = await sui.signAndExecuteTransaction({ transaction: tx, signer: purse, include: { effects: true } }); if (!t.Transaction) throw new Error('Sui turned it away'); await sui.waitForTransaction({ digest: t.Transaction.digest }); return t.Transaction.digest; });
   before = next.catch(() => { given.delete(address); }); return next;
 }
