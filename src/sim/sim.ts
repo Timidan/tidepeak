@@ -97,7 +97,7 @@ export class Sim {
     this.waveTime += STEP;
     while (this.queue.length && this.queue[0].at <= this.waveTime) { const { kind, side } = this.queue.shift()!, k = ENEMIES[kind], heat = Math.round(k.heat * tougher(s.wave)), at = this.roads[side].at(0); const c = s.coming[side]; c.splice(c.indexOf(kind), 1);
       const e: Climber = { id: this.ids++, kind, yeti: kind === 'volcanic' ? this.setup.boss : this.setup.crowd[Math.floor(this.rand() * this.setup.crowd.length)], side, pos: 0, x: at[0], y: at[1], heat, max: heat, wet: 0, frozen: 0, slow: 0, stun: 0, rung: 0, shake: 0, snow: 0, grit: 0, slide: 0,
-        gait: kind === 'volcanic' ? 1 : .88 + this.rand() * .24, lane: kind === 'volcanic' ? 0 : (this.rand() - this.rand()) * 38 };
+        gait: kind === 'volcanic' ? 1 : .88 + this.rand() * .24, lane: kind === 'volcanic' ? 0 : (this.enemies.length % 2 ? 1 : -1) * (14 + this.rand() * 32) }; // side by side where there is room, so nobody hides behind the one in front
       this.enemies.push(e); if (kind === 'volcanic') this.events.push({ e: 'boss', enemy: { ...e } }); }
     if (this.queue.length || this.enemies.length) return;
     s.shards += 20 + 4 * s.wave;
@@ -161,7 +161,7 @@ export class Sim {
     if (due('ripple')) for (const e of inside) this.cool(e, base * .3, 'spray', o); if (due('puddle')) this.patch('puddle', lead.side, lead.x, lead.y, 70, 3); if (due('ice')) this.patch('ice', lead.side, lead.x, lead.y, 80, 2.5); }
   private knock(e: Climber, by: number) { if (e.frozen > 0) return; e.slide = Math.max(e.slide, by * (e.kind === 'volcanic' ? .15 : e.kind === 'boilover' ? .6 : 1) * (1 - SETTLE) / STEP); }
   /** Where it stands: its place along the road, off to its own side, back in the middle at both ends. */
-  private stand(e: Climber): [number, number] { const road = this.roads[e.side], [x, y] = road.at(e.pos), a = road.at(Math.max(0, e.pos - .01)), b = road.at(Math.min(1, e.pos + .01)), dx = b[0] - a[0], dy = (b[1] - a[1]) / GROUND, d = Math.sqrt(dx * dx + dy * dy) || 1, off = e.lane * Math.min(1, e.pos * 12, (1 - e.pos) * 8); return [x - dy / d * off, y + dx / d * off * GROUND]; }
+  private stand(e: Climber): [number, number] { const road = this.roads[e.side], [x, y] = road.at(e.pos), a = road.at(Math.max(0, e.pos - .01)), b = road.at(Math.min(1, e.pos + .01)), dx = b[0] - a[0], dy = (b[1] - a[1]) / GROUND, d = Math.sqrt(dx * dx + dy * dy) || 1, off = e.lane * Math.min(1, e.pos * 40, (1 - e.pos) * 8); return [x - dy / d * off, y + dx / d * off * GROUND]; }
   private stun(e: Climber, time: number) { if (e.grit > 0) return; e.stun = time * (e.kind === 'volcanic' ? .3 : 1); e.grit = e.stun + 2.2; }
   private patch(kind: Patch['kind'], side: Side, x: number, y: number, r: number, left: number) { const near = this.s.patches.find(p => p.kind === kind && p.side === side && far(p.x, p.y, x, y) < r * .6); if (near) near.left = Math.max(near.left, left); else this.s.patches.push({ id: this.ids++, kind, side, x, y, r, left }); }
 

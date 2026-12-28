@@ -55,6 +55,6 @@ if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fr
   for (const t of sim.look().towers) sim.step([{ c: 'upgrade', tower: t.id }, { c: 'upgrade', tower: t.id }, { c: 'upgrade', tower: t.id, final: t.id % 2 ? 1 : 2 }]);
   for (let n = 0; n < 60000 && s.wave < wave && s.phase !== 'lost'; n++) { sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 ? [] : [{ c: 'valve' }]); s.lives = 20; } prev = now = snapshot(); return s.wave; },
   // tide.until('cards') plays quickly to the next time that happens; tide.until('lost', true) does it without defending
-  until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { s.towers.length = 0; s.lives = 2; }
-    for (let n = 0; n < 60000 && s.phase !== phase; n++) sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve' }]); prev = now = snapshot(); return s.phase + ' ' + s.wave; },
+  until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { (sim as any).towers.length = 0; s.lives = 2; }
+    for (let n = 0; n < 60000 && s.phase !== phase; n++) { if (phase === 'won') s.lives = 20; sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve' }]); } prev = now = snapshot(); return s.phase + ' ' + s.wave; },
   look: () => now, send } });

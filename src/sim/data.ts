@@ -7,8 +7,8 @@ export const PRICES: Prices = {
 };
 /** heat to cool, walking speed on the ground a second, lives it takes from the well, shards when cooled */
 export const ENEMIES: Record<EnemyKind, { heat: number; speed: number; lives: number; shards: number }> = {
-  walker: { heat: 100, speed: 64, lives: 1, shards: 6 }, boilover: { heat: 240, speed: 48, lives: 2, shards: 14 },
-  sprinter: { heat: 70, speed: 115, lives: 3, shards: 7 }, volcanic: { heat: 2600, speed: 30, lives: 12, shards: 160 },
+  walker: { heat: 96, speed: 64, lives: 1, shards: 6 }, boilover: { heat: 230, speed: 48, lives: 2, shards: 14 },
+  sprinter: { heat: 67, speed: 115, lives: 3, shards: 7 }, volcanic: { heat: 2600, speed: 30, lives: 12, shards: 160 },
 };
 export const RANGE: Record<TowerKind, number> = { siphon: 360, mortar: 390, bell: 260, wheel: 230 };
 /** amount at levels 1, 2 and 3, and for each final form */
