@@ -2,6 +2,7 @@ import { WORLD, type CardKind, type Command, type GameEvent, type GameState, typ
 import type { UiPart } from '../parts.ts'
 import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
+import { RARE_PAYS } from '../../sim/data.ts'
 import { available, itemName, placement, supply, type Item } from './placement.ts'
 import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
@@ -62,6 +63,7 @@ export class Ui implements UiPart {
   private forecast = ''
   private seen=seenKinds()
   private noticeUntil=0
+  private greeted=0
   private selectedPad = 0
   private selectedTower?: Tower
   private handles = new Map<number,HTMLButtonElement>()
@@ -258,8 +260,14 @@ export class Ui implements UiPart {
     // Two phones that no longer agree matter more than a newcomer's introduction.
     if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); notice.hidden=false; this.noticeUntil=s.t+1 }
     else if (notice.hidden && this.menu.hidden) {
-      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind))
-      if (newcomer) {
+      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
+      if (s.wave<3) this.greeted=0
+      if (guest && this.greeted!==guest.yeti.id) {
+        this.greeted=guest.yeti.id
+        notice.innerHTML=`<div><b>${guest.yeti.one}</b>One of a kind. Pays ${RARE_PAYS}</div>`
+        notice.hidden=false
+        this.noticeUntil=s.t+4.5*speed
+      } else if (newcomer) {
         const k=newcomer.kind, [name,line]=visitors[k]
         notice.innerHTML=icon(k)+`<div><b>${name}</b>${line}</div>`
         notice.hidden=false

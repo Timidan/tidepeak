@@ -25,7 +25,7 @@ interface Ford { road: number; bed: number; at: number /* along the road */; cel
 export type Cooling = Shot['kind'] | 'flood' | 'ford' | 'air' | 'pop';
 export type Player = 0 | 1;
 export interface Setup {
-  layout: Layout; climb: Climb; crew: Traits[]; crowd: Traits[]; bosses: Partial<Record<BossKind, Traits>>; seed: number;
+  layout: Layout; climb: Climb; crew: Traits[]; crowd: Traits[]; rare?: Traits /* the one-of-a-kind guest who walks up in the third wave */; bosses: Partial<Record<BossKind, Traits>>; seed: number;
   machines?: TowerKind[] /* what the player has earned; without it, what the climb names */; captain?: CaptainKind; mate?: CaptainKind /* a friend's captain */; cards?: CardKind[]; lives?: number /* carried over from the fight before */; sight?: number /* waves seen beyond the next one */;
 }
 export interface Snare extends Trap { cell: number; pos: number; wait: number }
@@ -36,7 +36,7 @@ const FLOOD = 3.4;
 
 /** The whole game in fixed steps. Same setup and same commands at the same steps always give the same game, so a run can be replayed and checked. */
 export class Sim {
-  steps = 0; events: GameEvent[] = []; readonly log: [number, Command, Player][] = []; readonly setup: Setup;
+  steps = 0; guest = false /* the rare one has come */; events: GameEvent[] = []; readonly log: [number, Command, Player][] = []; readonly setup: Setup;
   readonly roads: Line[]; readonly beds: Line[]; readonly fords: Ford[] = []; readonly weirCells: number[]; /** the channel each channel drinks from, -1 for the trunk */ readonly source: number[]; readonly channels: Channel[]; readonly cells: Pt[][] /* the middle of every cell of every channel */;
   s: Rules; enemies: Climber[] = []; towers: Machine[] = []; shots: Flying[] = []; helpers: Walker[] = []; traps: Snare[] = []; links: (Link & { left: number })[] = [];
   trunk = trunk(); frozen = 0; vents: { bed: number; cell: number; wait: number }[] = []; smashed = new Set<number>(); open = 0 /* seconds every channel runs whatever the valves say */; tea = 0 /* seconds of raining tea */;

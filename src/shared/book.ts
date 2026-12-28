@@ -13,3 +13,5 @@ export const yeti = (id: number): Traits | null => at.has(id) ? read(list[at.get
 export const nth = (n: number) => read(list[n % list.length]);
 export const BOSS_IDS: Record<BossKind, number> = { volcanic: 1630, jackfrost: 5501, bubble: 758, phantom: 3661, diamond: 2384, matrix: 529, slime: 2924, queen: 3569, zeues: 4796, origami: 824, legend: 17, dam: 0 };
 export const bossOf = (k: BossKind): Traits => k === 'dam' ? bare(0, 'The Great Dam') : yeti(BOSS_IDS[k])!;
+/** The 43 one-of-a-kind yetis who aren't bosses. One of them turns up in every fight. */
+export const RARE = Object.keys(ones).map(Number).filter(id => ones[id]['Mystic Yeti'] && !Object.values(BOSS_IDS).includes(id));

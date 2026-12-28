@@ -5,6 +5,7 @@ import { GOODS, LEVELS } from '../shared/names.ts';
 import { PRICES } from '../sim/data.ts';
 import { Sim, type Player, type Setup } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
+import { loadOnes } from '../view/yeti/index.ts';
 import { Audio } from './audio.ts';
 import { finish, keep, open, raise, reached, store } from './save.ts';
 import { bench, setupFor, today } from './today.ts';
@@ -38,7 +39,7 @@ async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin, tape: Tap
   if (mode === 'together' && !begin && !tape) { if (friend) return friend.say({ level: id }); mode = 'climb'; } duo = begin; // the relay answers both phones with the same start
   const day = today(); if (day.day !== shell.today.day) { shell.today = day; shell.bench = bench(day.day); }
   if (tape) { /* its own level */ } else if (mode === 'daily') id = day.daily; else if (mode === 'expedition') id = day.expedition[save.expedition?.at ?? 0]; else if (!begin && !reached(save, id)) return;
-  const same = drawn === id; shell.level = id; shell.mode = mode; shell.best = best(id); fresh(tape); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (same) return;
+  const same = drawn === id; shell.level = id; shell.mode = mode; shell.best = best(id); fresh(tape); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (setup.rare) void loadOnes(); /* ready before the guest arrives in the third wave */ if (same) return;
   ready = false; word.textContent = LEVELS[id][0]; wait.hidden = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; wait.hidden = true;
 }
 /** Everything that waits for the player's wallet ends here, with the reason in words when it didn't work. */

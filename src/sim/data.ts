@@ -7,6 +7,7 @@ export const PRICES: Prices = {
   supply: { portableWeir: 60, bucketBrigade: 70, bathMat: 50, glacierMirror: 90, corkPlug: 45, chilledLadle: 80 }, trap: { stickyRice: 40, teaStand: 55, soapstone: 50, iceGrate: 45 },
   village: { tubs: [40, 90, 160], lanterns: [40, 80, 140], noodles: [60, 100, 160], falls: [90, 130, 190], teahouse: [50, 110, 180], workshop: [120, 160, 220], porch: [80, 120, 180], lookout: [50, 90, 150] },
 };
+export const RARE_PAYS = 40; // shards for the one-of-a-kind guest
 /** heat to cool, walking speed on the ground a second, lives it takes from the well, shards when cooled, and how far a flood and a push move it (1 unless it is heavy) */
 export interface Foe { heat: number; speed: number; lives: number; shards: number; flood?: number; knock?: number; boss?: true }
 const boss = (heat: number, speed: number, lives = 12, shards = 160): Foe => ({ heat, speed, lives, shards, flood: .25, knock: .15, boss: true });

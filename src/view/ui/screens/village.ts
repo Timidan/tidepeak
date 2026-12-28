@@ -1,6 +1,6 @@
 import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
 import { VILLAGE } from '../../../shared/names.ts'
-import { bossOf, yeti } from '../../../shared/book.ts'
+import { bossOf, RARE, yeti } from '../../../shared/book.ts'
 import type { BuildingKind, TowerKind } from '../../../shared/seam.ts'
 import { makeYeti } from '../../yeti/index.ts'
 import { towerIcon } from '../../towers/index.ts'
@@ -67,7 +67,7 @@ export function village(v:Visit):Frame {
   if(wearing.includes('snowLanterns')){
     for(const [x,y,s] of [[220,315,55],[670,307,64],[1128,301,58],[1581,316,71]]) piece(world,art('snowLanterns'),x,y,s)
   }
-  const guests=met.slice(0,24).filter(id=>!yeti(id)?.one)
+  const guests=[...met.filter(id=>RARE.includes(id)),...met.filter(id=>!yeti(id)?.one)].slice(0,24)
   function build(i:number,stage:number) {
     const k=lots[i],plot=plots[i],{group,b}=plot
     const raising=plot.stage>=0&&!still.matches

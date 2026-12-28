@@ -1,6 +1,6 @@
 // Everyone who climbs: how each kind walks, what it does to the machines and the water, and what the bosses are up to.
 import { STEP, type EnemyKind } from '../shared/seam.ts';
-import { ENEMIES } from './data.ts';
+import { ENEMIES, RARE_PAYS } from './data.ts';
 import { fall } from './folk.ts';
 import { far } from './line.ts';
 import { SETTLE, type Climber, type Sim } from './sim.ts';
@@ -9,8 +9,8 @@ import { fork, locked } from './twists.ts';
 const HIGH = 118, HAUL = 430; // how high a glider flies, how fast a rope drags
 
 export function spawn(g: Sim, kind: EnemyKind, road: number, pos = 0): Climber {
-  const k = ENEMIES[kind], heat = g.heatNow(kind), at = g.roads[road].at(pos), crowd = g.setup.crowd, boss = !!k.boss;
-  const e: Climber = { id: g.ids++, kind, boss, high: kind === 'glider' ? HIGH : 0, seen: kind === 'wraith' ? .08 : 1, size: 1, guard: kind === 'boulder' || kind === 'bubble' || kind === 'origami' ? 1 : 0, held: 0, yeti: (boss && g.setup.bosses[kind as keyof typeof g.setup.bosses]) || crowd[Math.floor(g.rand() * crowd.length)], road, pos, x: at[0], y: at[1], heat, max: heat, wet: 0, frozen: 0, slow: 0, stun: 0, rung: 0, shake: 0, snow: 0, grit: 0, slide: 0,
+  const k = ENEMIES[kind], heat = g.heatNow(kind), at = g.roads[road].at(pos), crowd = g.setup.crowd, boss = !!k.boss, rare = kind === 'walker' && g.s.wave > 2 && !g.guest && g.setup.rare; if (rare) g.guest = true;
+  const e: Climber = { id: g.ids++, kind, boss, high: kind === 'glider' ? HIGH : 0, seen: kind === 'wraith' ? .08 : 1, size: 1, guard: kind === 'boulder' || kind === 'bubble' || kind === 'origami' ? 1 : 0, held: 0, yeti: (boss && g.setup.bosses[kind as keyof typeof g.setup.bosses]) || rare || crowd[Math.floor(g.rand() * crowd.length)], road, pos, x: at[0], y: at[1], heat, max: heat, wet: 0, frozen: 0, slow: 0, stun: 0, rung: 0, shake: 0, snow: 0, grit: 0, slide: 0,
     gait: boss ? 1 : .88 + g.rand() * .24, lane: boss ? 0 : (g.enemies.length % 2 ? 1 : -1) * (14 + g.rand() * 32) /* side by side where there is room, so nobody hides behind the one in front */,
     down: 0, shown: 0, calm: 0, stay: 0, haul: -1, chill: 0, clock: kind === 'jackfrost' ? 5 : 0, count: 0, traps: [], base: heat, saved: false };
   g.enemies.push(e); if (boss) g.events.push({ e: 'boss', enemy: { ...e } }); return e;
@@ -39,7 +39,7 @@ export function runClimbers(g: Sim) {
     else e.pos = Math.max(0, e.pos + (speed * Math.max(0, 1 - e.slide / 60) - e.slide) * STEP / len);
     fork(g, e); [e.x, e.y] = g.stand(e);
     nature(g, e, drank); if (e.boss) trick(g, e);
-    if (e.heat <= 0) { gone.add(e.id); s.score += Math.round(e.base / 10); s.shards += k.shards; for (const t of g.towers) if (t.ops.skim && far(e.x, e.y, t.x, t.y) < t.range && g.rand() < t.ops.skim) s.shards += 2; s.captain.pop = Math.min(1, s.captain.pop + .025); if (s.mate) s.mate.pop = Math.min(1, s.mate.pop + .025); locked(g, e);
+    if (e.heat <= 0) { gone.add(e.id); s.score += Math.round(e.base / 10); s.shards += e.yeti === g.setup.rare ? RARE_PAYS : k.shards; for (const t of g.towers) if (t.ops.skim && far(e.x, e.y, t.x, t.y) < t.range && g.rand() < t.ops.skim) s.shards += 2; s.captain.pop = Math.min(1, s.captain.pop + .025); if (s.mate) s.mate.pop = Math.min(1, s.mate.pop + .025); locked(g, e);
       if (e.kind === 'stack') { g.events.push({ e: 'split', enemy: { ...e } }); fallen.push(e); continue; }
       g.cooledCount++; const tub = (g.cooledCount - 1) % g.setup.layout.tubs.length; s.soaking = [...s.soaking.filter(q => q.tub !== tub), { yeti: e.yeti, tub }]; g.events.push({ e: 'cooled', enemy: { ...e }, tub });
       if (g.has('tubVolley') && g.cooledCount % 5 === 0) volley(g, tub, e.id); if (e.kind === 'dam') g.open = 6; }

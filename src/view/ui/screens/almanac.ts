@@ -1,4 +1,4 @@
-import { BOSS_IDS, COUNT, yeti } from '../../../shared/book.ts'
+import { BOSS_IDS, COUNT, RARE, yeti } from '../../../shared/book.ts'
 import { BOSSES } from '../../../shared/names.ts'
 import { POWERS, powersOf } from '../../../sim/powers.ts'
 import book from '../../../data/yetis.json' with {type:'json'}
@@ -7,7 +7,9 @@ import { portrait } from './portrait.ts'
 
 const bosses=keys(BOSS_IDS)
 const legends=Object.values(BOSS_IDS)
-const rare=[...legends,...Object.keys(book.ones).map(Number).filter(id=>!legends.includes(id)&&yeti(id)?.one!=='Frozen Yeti')]
+const rare=[...legends,...RARE]
+// These never leave their ice, so there is nobody to meet.
+const iced=(id:number)=>yeti(id)?.one==='Frozen Yeti'
 const perPage=12
 
 export function almanac(v:Visit):Frame {
@@ -41,7 +43,7 @@ export function almanac(v:Visit):Frame {
     const t=yeti(id)
     const boss=bosses.find(k=>BOSS_IDS[k]===id)
     const sheet=v.show(id?'Yeti #'+id:BOSSES.dam[0])
-    const seen=met.has(id)||!!boss&&save.bosses.includes(boss)
+    const seen=met.has(id)||iced(id)||!!boss&&save.bosses.includes(boss)
     if(!seen)add(sheet,'p','','Not met yet')
     const head=add(sheet,'div','headshot')
     portrait(head,id,300)
@@ -87,7 +89,7 @@ export function almanac(v:Visit):Frame {
       const id=ids?.[i]??i+1
       const boss=bosses.find(k=>BOSS_IDS[k]===id)
       const beaten=boss&&save.bosses.includes(boss)
-      const seen=met.has(id)||beaten
+      const seen=met.has(id)||iced(id)||beaten
       const name=id?'#'+id:'Dam'
       const stamp=button(leaf,name+(seen?'':' · Not met'),()=>open(id),'stamp'+(seen?'':' blank'),'')
       add(stamp,'span','',(beaten?'✓ ':'')+name)
