@@ -19,8 +19,8 @@ export function runMachines(g: Sim) {
   for (const t of g.towers) { t.beat = organs.some(q => beside(q, t)); t.choir = 1; }
   for (const q of organs) if (q.final === 2) for (const t of g.towers.filter(t => beside(q, t)).sort((a, b) => far(a.x, a.y, q.x, q.y) - far(b.x, b.y, q.x, q.y)).slice(0, 3)) t.choir = 1.3;
   for (const t of [...g.towers]) {
-    const ch = g.channels[t.bed], o = t.ops, above = t.kind === 'siphon' ? g.towers.filter(q => q.kind === 'siphon' && q.bed === t.bed && q.cell < t.cell).length : 0 /* siphons on one stream share its pressure */, live = g.frozen > 0 && !o.warm ? 0 : ch.v[t.cell] * SHARE ** above, near = t.kind === 'wheel' && g.towers.some(q => q.kind === 'siphon' && far(q.x, q.y, t.x, t.y) < 260);
-    const wants = !DRINKS.has(t.kind) ? 1 : Math.max(o.dry, Math.min(1.5, live)) + (near ? .3 : 0); t.power += (Math.min(1.6, wants) - t.power) * .12; t.cheaper = g.price(t, 1000) / 1000; t.blinded = o.clear ? 0 : Math.max(0, t.blinded - STEP);
+    const ch = g.channels[t.bed], o = t.ops, above = t.kind === 'siphon' ? g.towers.filter(q => q.kind === 'siphon' && q.bed === t.bed && q.cell < t.cell).length : 0 /* siphons on one stream share its pressure */, live = g.frozen > 0 && !o.warm ? 0 : ch.v[t.cell], near = t.kind === 'wheel' && g.towers.some(q => q.kind === 'siphon' && far(q.x, q.y, t.x, t.y) < 260);
+    const wants = !DRINKS.has(t.kind) ? 1 : Math.max(o.dry, Math.min(1.5, live) * SHARE ** above) + (near ? .3 : 0); t.power += (Math.min(1.6, wants) - t.power) * .12; t.cheaper = g.price(t, 1000) / 1000; t.blinded = o.clear ? 0 : Math.max(0, t.blinded - STEP);
     t.warmth = Math.max(Math.min(0, t.warmth + STEP), t.warmth - STEP); t.hot = Math.max(0, t.hot - STEP); if (t.iced > 0 && (t.thaw -= STEP) <= 0) { t.iced = 0; g.events.push({ e: 'thaw', x: t.x, y: t.y }); }
     if (t.kind === 'vault') pour(g, t);
     if (t.blinded > 0 || t.hot > 0 || t.iced > 0 || t.drowned) continue;

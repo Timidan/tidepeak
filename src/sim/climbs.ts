@@ -56,7 +56,7 @@ export const CLIMBS: Record<LevelId, Climb> = {
     [['mirror', 5, 1, 3, 0], ['glider', 10, 0, 1, 4], ['stack', 4, 0, 3.4, 8], ['walker', 10, 1, 1.1, 14]],
     [['matrix', 1, 0, 1, 2], ['walker', 14, 1, 1.3, 3], ['stack', 4, 0, 4.4, 12], ['mirror', 3, 1, 5, 22], ['medic', 2, 0, 6, 20], ['walker', 10, 0, 1.3, 32]],
   ]),
-  whirl: climb(.97, every, [2, 5, 8], [
+  whirl: climb(.82, every, [2, 5, 8], [
     [['skater', 7, 0, 2.2, 0]],
     [['glider', 6, 1, 1.8, 0], ['walker', 6, 0, 1.8, 4]],
     [['sponge', 3, 0, 5, 0], ['skater', 6, 1, 1.7, 4]],
