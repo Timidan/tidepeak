@@ -1,3 +1,4 @@
+import { reach } from './fx/reach.ts'
 import { Application, Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import { WORLD, type GameState, type Layout, type Pt, type View } from '../shared/seam.ts'
 import { loadFx } from './fx/art.ts'
@@ -69,7 +70,8 @@ function createView():View {
       const river = streams(layout,flow), fx = effects(layout,river)
       const people = actors(layout,parts,river,fx.splash), air = weather(layout)
       world.addChild(river.root)
-      world.addChild(fx.floor,people.root)
+      const range = reach(river.roads)
+      world.addChild(fx.floor,range.root,people.root)
       if (overlay) world.addChild(new Sprite(overlay)).setSize(WORLD.w,WORLD.h)
       world.addChild(people.sky,fx.air,air.root,people.portrait)
       const ui = new parts.Ui(host,layout,prices,send)
@@ -149,6 +151,7 @@ function createView():View {
         fx.frame(prev,now,f,dt,low,events,people)
         air.frame(step,low)
         ui.update(now,events)
+        range.frame(ui.reach,dt,motion.matches)
         app.render()
       }
       dispose = ()=>{
@@ -157,6 +160,7 @@ function createView():View {
         ui.destroy()
         screens.destroy()
         people.destroy()
+        range.destroy()
         river.destroy()
         app.destroy(true,{children:true})
         backdrop.remove()

@@ -38,7 +38,7 @@ const wait = document.getElementById('wait')!, word = wait.querySelector('span')
 /** Covers the picture, changes what is behind the cover, and opens it again. One change at a time. */
 let cover = Promise.resolve();
 const lift = async () => { wait.dataset.now = 'opening'; await nap(OPEN); wait.hidden = true; };
-const behind = (name: string, change: () => unknown) => cover = cover.then(async () => { word.textContent = name; wait.dataset.now = 'closing'; wait.hidden = false; await nap(CLOSE); wait.dataset.now = 'closed'; try { await change(); } catch (e) { console.error(e); } last = performance.now(); await lift(); });
+const behind = (name: string, change: () => unknown) => cover = cover.then(async () => { word.textContent = name; wait.dataset.now = 'closing'; wait.hidden = false; audio.told('cover'); await nap(CLOSE); wait.dataset.now = 'closed'; try { await change(); } catch (e) { console.error(e); } last = performance.now(); await lift(); });
 /** The next mountain's pictures arrive while the map or the reward is being looked at. */
 const warm = () => { const id = Object.keys(LEVELS).find(l => !save.stars[l as LevelId]) as LevelId | undefined; if (id && id !== drawn) void view.warm(plan(id)); };
 /** Between the mountain and the places around it. */
@@ -83,6 +83,7 @@ function share(said: (word: string) => void) {
 /** Seconds until a valve or a gate can be turned again. A tap a little too early waits for it instead of being lost. */
 const wait4 = (c: Command) => c.c === 'valve' ? now.valves[c.valve]?.ready ?? 0 : c.c === 'weir' ? now.weirs[c.weir]?.ready ?? 0 : 0;
 function send(c: Command) {
+  audio.did(c);
   if (c.c === 'play') { void audio.start(); if (rival?.new) { rival.new = false; if (rival.tape.day === today().day) void climb(shell.today.daily, 'daily'); else { send({ c: 'watch', what: 'rival' }); rival = shell.rival = null; } /* that day is over: nothing left to race */ } else if (shell.title && !save.stars.cork) void climb('cork', keep.get('practised') ? 'climb' : 'lesson'); else visit('map'); }
   else if (c.c === 'learn') void climb('cork', 'lesson');
   else if (c.c === 'skip') { keep.set('practised', '1'); if (save.stars.cork) visit('map'); else void climb('cork'); }
@@ -94,7 +95,7 @@ function send(c: Command) {
   else if (c.c === 'captain') { if (save.captains.includes(c.kind)) { save.captain = c.kind; store(save); } }
   else if (c.c === 'crew') { save.crew = c.ids.slice(0, 3); store(save); }
   else if (c.c === 'mix') { if (save.tunes.includes(c.tune)) { save.mix = save.mix.includes(c.tune) ? save.mix.filter(t => t !== c.tune) : [...save.mix, c.tune]; store(save); } }
-  else if (c.c === 'raise') raise(save, c.what);
+  else if (c.c === 'raise') { if (raise(save, c.what)) audio.play('hammer', .5); }
   else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => { shell.wallet = await wallet.connect(c.name); }); }
   else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
   else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
@@ -130,6 +131,8 @@ const host = document.getElementById('game')!;
 fresh(); shell.tapes = { last: false, daily: !!dailyTape(), send: window.top === window }; meet(unpack(new URLSearchParams(location.hash.slice(1)).get('run')), true); if (!rival) meet(unpack(keep.get('rival')));
 host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'again' }); });
 addEventListener('pointerdown', () => void audio.start(), { once: true });
+host.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b) audio.press(b); });
+host.addEventListener('tidepeak:tell', e => audio.told((e as CustomEvent<string>).detail)); // the page says when something of its own lands: a shard, a star, a card
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, plan('cork'), PRICES, send); ready = true;
 requestAnimationFrame(frame); void lift();
@@ -143,4 +146,4 @@ if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fr
   until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { (sim as any).towers.length = 0; s.lives = 2; }
     for (let n = 0; n < 60000 && s.phase !== phase; n++) { if (phase === 'won') s.lives = 20; sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve', valve: 0 }]); } prev = now = snapshot(); return s.phase + ' ' + s.wave; },
   /** leaves the last moment of a level to the game itself, so the win and its rewards are the real ones */ win() { const s = (sim as any).s; this.skip(s.waves || 12); (sim as any).queue.length = 0; (sim as any).enemies.length = 0; s.phase = 'wave'; return s.wave; },
-  /** opens any level as if everything had been earned */ all() { for (const l of ['cork', 'glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'] as const) save.stars[l] ??= 1; save.machines = Object.keys(PRICES.build) as TowerKind[]; save.captains = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina']; }, open: climb, save, sim: () => sim, look: () => now, send } });
+  /** opens any level as if everything had been earned */ all() { for (const l of ['cork', 'glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'] as const) save.stars[l] ??= 1; save.machines = Object.keys(PRICES.build) as TowerKind[]; save.captains = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina']; }, open: climb, save, sim: () => sim, look: () => now, send, audio } });

@@ -8,13 +8,13 @@ import { PRICES, RANGE } from '../../sim/data.ts'
 import baths from '../../data/levels/baths.json'
 import cork from '../../data/levels/cork.json'
 
-const scenes = ['build','water','short','upgrade','iced','bag','traps','captain','coming','boss','guide','cards1','cards2','cards3','cards4','endless','won','lost','daily','record','pause','together','gone','title',...Object.keys(TOWERS)]
+const scenes = ['build','water','short','upgrade','iced','bag','traps','captain','coming','boss','lesson','cards1','cards2','cards3','cards4','endless','won','lost','daily','record','pause','together','gone','title',...Object.keys(TOWERS)]
 
 const machines = Object.keys(TOWERS) as TowerKind[]
 const crew = [52,194,524]
 const host = document.querySelector('main')!
 const scene = location.hash.slice(1) || scenes[0]
-const layout=(['bag','traps','guide'].includes(scene)?baths:cork) as unknown as Layout
+const layout=(['bag','traps','lesson'].includes(scene)?baths:cork) as unknown as Layout
 function change(by: number) {
   location.hash = scenes[(scenes.indexOf(scene)+by+scenes.length)%scenes.length]
 }
@@ -90,7 +90,7 @@ if (layout.id==='baths') {
   if (scene==='bag') s.supply={portableWeir:2,bucketBrigade:1,bathMat:1,glacierMirror:1,corkPlug:1,chilledLadle:1}
 }
 if (scene==='captain') {s.captain.kind='bram';s.captain.pop=1}
-if (scene==='guide') {s.wave=0;s.towers=[];s.helpers=[];s.phase='calm';s.captain.x=399;s.captain.y=1380}
+if (scene==='lesson') {s.shell.mode='lesson';s.shell.lesson={n:1,say:'Turn the valve to send water down the other side.',at:[{at:'valve',i:0}]};s.wave=0;s.towers=[];s.helpers=[];s.phase='calm';s.captain.x=399;s.captain.y=1380}
 if (scene==='coming') {
   s.phase='calm'
   s.coming=[Object.keys(CLIMBERS) as EnemyKind[],Object.keys(BOSSES) as EnemyKind[]]

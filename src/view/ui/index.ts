@@ -1,4 +1,4 @@
-import { WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Lesson, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
 import type { UiPart } from '../parts.ts'
 import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
@@ -44,6 +44,13 @@ function remember(key:string,value:string) {
 function seenKinds():Set<EnemyKind> {
   try { return new Set(JSON.parse(read('seen')??'[]')) } catch { return new Set() }
 }
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function move(el:Element, frames:Keyframe[], duration:number, done?:()=>void) {
+  if (reduced.matches) return done?.()
+  const a=el.animate(frames,{duration,easing:'ease-out'})
+  if (done) a.onfinish=a.oncancel=done
+  return a
+}
 let font: FontFace | undefined
 
 export class Ui implements UiPart {
@@ -70,7 +77,11 @@ export class Ui implements UiPart {
   private hold?: number
   private speed: HTMLButtonElement
   private menu: HTMLElement
-  private guide: HTMLElement
+  private scroll: HTMLElement
+  private dipper: HTMLElement
+  private line = -1
+  private aimDirty = true
+  private practice = false
   private modal: HTMLElement
   private pop!: HTMLButtonElement
   private bag: HTMLButtonElement
@@ -79,11 +90,6 @@ export class Ui implements UiPart {
   private anchor?: Point
   private leaked?: EnemyKind
   private lastTime = -1
-  private guided = false
-  private firstCalm = true
-  private levelUntil = 0
-  private guidePad=0
-  private guideValve=0
   private phase = ''
   private charge = -1
   private captain = ''
@@ -117,14 +123,19 @@ export class Ui implements UiPart {
       <div class="handles"></div><div class="friend" hidden></div><div class="controls"></div><div class="dock"></div>
       <div class="arrivals">${layout.ways.map(()=>'<div></div>').join('')}</div>
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
-      <div class="lesson" hidden></div><div class="notice" role="status" hidden></div><div class="guide" hidden>${icon('mallet')}${icon('point')}</div>
+      <div class="notice" role="status" hidden></div>
+      <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"></div></div>
+      <div class="dipper" hidden><img src="art/ui/dipper.svg" alt=""><i></i></div>
       <div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="modal" hidden></div>`
     this.lookout.hidden=true
     this.lookout.innerHTML='<summary>Lookout</summary><section></section>'
     this.find('.arrivals').append(this.lookout)
     this.counters = r.querySelectorAll('.stats b')
     this.menu = this.find('.menu')
-    this.guide = this.find('.guide')
+    this.scroll = this.find('.teacher')
+    this.scroll.append(button('sign','Start the climb',()=>this.act({c:'skip'})))
+    this.dipper = this.find('.dipper')
+    this.menu.onscroll=()=>{this.aimDirty=true}
     this.modal = this.find('.modal')
     this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
     this.bag.setAttribute('aria-label','Supplies and traps')
@@ -138,7 +149,7 @@ export class Ui implements UiPart {
     this.speed.setAttribute('aria-label','Change speed')
     this.sound = button('sound',icon('horn'),()=>this.act({c:'sound'}))
     this.controls = this.find('.controls')
-    this.controls.append(pause,this.sound,this.speed)
+    this.controls.append(pause,this.sound,button('skip','Skip',()=>this.act({c:'skip'})),this.speed)
     host.append(r)
     this.observer = new ResizeObserver(() => this.position(true))
     this.observer.observe(r)
@@ -151,8 +162,6 @@ export class Ui implements UiPart {
 
   update(s: GameState, events: GameEvent[]) {
     if (s.t<this.lastTime) {
-      if (!this.firstCalm) this.guided=true
-      this.levelUntil=0
       this.leaked=undefined
       this.close()
     }
@@ -160,7 +169,7 @@ export class Ui implements UiPart {
     this.lastTime = s.t
     for (const event of events) {
       if (event.e === 'leak') this.leaked=event.enemy.kind
-      if (event.e === 'valve') this.guided=true
+
     }
     const {title,paused,speed,sound,best} = s.shell
     if (!title && s.shell.screen!=='fight') {
@@ -168,6 +177,12 @@ export class Ui implements UiPart {
       return
     }
     if (this.root.hidden) {this.root.hidden=false;this.position()}
+    const practice=s.shell.mode==='lesson'
+    if (practice!==this.practice) {
+      this.practice=practice
+      this.root.classList.toggle('practice',practice)
+      this.phase=''
+    }
     const rival=s.shell.rival
     const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') :
       s.phase==='won'||s.phase==='lost' ? s.phase+':'+JSON.stringify(s.shell.reward) : s.phase
@@ -182,14 +197,13 @@ export class Ui implements UiPart {
       this.find('.notice').hidden = true
       this.find('.heat').hidden = true
       this.find('.tokens').hidden = !this.modal.hidden
-      this.find('.lesson').hidden = true
+      this.aimDirty=true
       if (!title && this.sound.parentElement !== this.controls) this.speed.before(this.sound)
       this.modal.replaceChildren()
       this.find('.stats').hidden = !this.modal.hidden
       this.find('.dock').hidden = !this.modal.hidden || !!s.shell.watching
       if (!this.modal.hidden) {
-        this.guide.hidden = true
-        this.guide.dataset.hint = ''
+        this.teach(null)
         this.close()
         if (title || paused) {
           if (title) {
@@ -205,7 +219,8 @@ export class Ui implements UiPart {
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
-              button('restart',s.shell.watching?'Play':'Start again',()=>this.send({c:'again'})),this.go('map'))
+              button('restart',s.shell.watching?'Play':'Start again',()=>this.send({c:'again'})),
+              practice?button('route','Skip practice',()=>this.send({c:'skip'})):this.go('map'))
           }
         }
         else if (s.phase === 'cards') this.cards(s.offer)
@@ -256,12 +271,12 @@ export class Ui implements UiPart {
         heat.style.setProperty('--heat',percent+'%')
       }
     }
-    this.preview(calm?s.coming:[],calm?s.later:[])
+    if (!practice) this.preview(calm?s.coming:[],calm?s.later:[])
     const notice=this.find('.notice')
     if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
     // Two phones that no longer agree matter more than a newcomer's introduction.
     if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); notice.hidden=false; this.noticeUntil=s.t+1 }
-    else if (notice.hidden && this.menu.hidden) {
+    else if (!practice && !s.shell.lesson && notice.hidden && this.menu.hidden) {
       const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
       if (s.wave<3) this.greeted=0
       if (guest && this.greeted!==guest.yeti.id) {
@@ -328,7 +343,7 @@ export class Ui implements UiPart {
       }
     }
     this.lastShards = s.shards
-    this.hints(s,calm)
+    this.teach(s.shell.watching || this.placing ? null : s.shell.lesson)
   }
 
   // The canvas releases a charged vault directly. Keep a named target
@@ -366,40 +381,86 @@ export class Ui implements UiPart {
     }
   }
 
-  private hints(s:GameState,calm:boolean) {
-    const l=this.layout
-    const lesson=this.find('.lesson')
-    if (this.firstCalm && calm) {
-      this.firstCalm=false
-      if (!this.guided) {
-        this.guided=!!read('guide') || s.wave>1
-        remember('guide','1')
-        const open=l.pads.findIndex(p=>p.kind==='land'&&!p.locked && p.at[0]>130 && p.at[0]<950)
-        this.guidePad=open>=0?open:Math.max(0,l.pads.findIndex(p=>!p.locked))
+  private project(x:number,y:number) {
+    const w=this.root.clientWidth,h=this.root.clientHeight,s=Math.min(w/WORLD.w,h/WORLD.playH)
+    return {x:w/2+(x-WORLD.w/2)*s,y:centerY(w,h)+(y-WORLD.h/2)*s}
+  }
+
+  private teach(line?:Lesson|null) {
+    const board=this.scroll, tool=this.dipper
+    if (!line) {
+      if (this.line<0) return
+      this.line=-1
+      tool.hidden=true
+      board.inert=true
+      move(board,[{}, {transform:'translate(6px,-2px) rotate(-1deg)',offset:.23},
+        {transform:'translate(-110%,15px) rotate(5deg)',easing:'ease-in'}],165,()=>{if(this.line<0) board.hidden=true})
+      return
+    }
+    const changing=this.line!==line.n
+    if (changing) {
+      const words=board.firstElementChild!.nextElementSibling!, end=board.lastElementChild! as HTMLElement
+      text(words,line.say)
+      end.hidden=!line.end
+      if (line.end) text(end,this.now.shell.save.stars.cork?'Back to the map':'Start the climb')
+      const entering=board.hidden || this.line<0
+      this.line=line.n
+      board.getAnimations().forEach(a=>a.cancel())
+      board.hidden=board.inert=false
+      if (entering) move(board,[{transform:'translate(-104%,22px) rotate(-7deg)'},
+        {transform:'translate(5px,-2px) rotate(1deg)',offset:.67},{}],250)
+      else move(words,[{transform:'translateY(-5px)',opacity:.25},{}],135)
+    }
+    const moving=line.at.at(-1)?.at==='drop'
+    if (!changing && !this.aimDirty && !moving) return
+    this.aimDirty=false
+    const w=this.root.clientWidth,h=this.root.clientHeight, m=this.menu, l=this.layout
+    let x=0,y=0,stone=-1,aim=false
+    for (const t of line.at) {
+      let b:HTMLElement|null=null, point:Point|undefined, gap=20
+      if ('i' in t) {
+        if (t.at==='pad') stone=t.i
+        const xy=t.at==='spot'?l.spots[t.i]:l[t.at==='pad'?'pads':t.at==='valve'?'valves':'weirs'][t.i]?.at
+        if (xy) point=this.project(...xy)
+        gap=t.at==='pad'?(this.now.towers.some(v=>v.pad===t.i)?66:16):t.at==='valve'?41:28
+      } else if (t.at==='road') {point=this.project(t.x,t.y);gap=9}
+      else if (t.at==='drop') {
+        const d=this.now.drops.find(d=>d.id===t.id)
+        if (d) point=this.project(d.x,d.y)
+        gap=32
+      } else if (t.at==='bag') b=this.bag
+      else if (t.at==='next') b=this.next
+      else if (t.at==='move') {b=this.pop;gap=25}
+      else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
+        b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
       }
-      const key='lesson.'+l.id
-      if (!read(key)) {
-        remember(key,'1')
-        this.levelUntil=s.t+5*s.shell.speed
-        text(lesson,LEVELS[l.id][1])
+      if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
+        const r=b.getBoundingClientRect(), root=this.root.getBoundingClientRect()
+        x=r.x-root.x+r.width/2
+        y=r.y-root.y-(b===this.pop?gap:2)
+        aim=true
+      } else if (point && point.x>=0 && point.x<=w && point.y>=0 && point.y<=h) {
+        x=point.x;y=point.y-gap;aim=true
       }
     }
-    const show=calm && this.menu.hidden && s.t<this.levelUntil
-    if (lesson.hidden===show) {
-      lesson.hidden=!show
-      if (show) this.position()
+    tool.hidden=!aim
+    if (aim) {
+      tool.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) scaleX('+(x>w*.55?-1:1)+')'
     }
-    if (s.wave>1) this.guided=true
-    const hint = s.shell.watching || this.firstCalm || this.guided || !this.menu.hidden ? '' : s.towers.length ? 'valve' : 'pad'
-    if (this.guide.dataset.hint !== hint) {
-      this.guide.dataset.hint = hint
-      this.guide.hidden = !hint
-      if (hint==='valve') {
-        const bed=l.pads[s.towers[0].pad]?.bed
-        this.guideValve=Math.max(0,l.valves.findIndex(v=>v.to.includes(bed)))
-      }
-      if (hint) this.position()
+    // Keep the lesson in its current clear strip. Reserve the whole ladle stroke.
+    const first=this.controls.offsetTop+this.controls.offsetHeight+6+(this.find('.heat').hidden?0:48)
+    const last=this.find('.dock').offsetTop-board.offsetHeight-(this.practice?38:100)
+    const clear=(top:number)=>{
+      const bottom=top+board.offsetHeight
+      return top>=first && top<=last && (!aim || bottom<y-72 || top>y+75) &&
+        (m.hidden || bottom<m.offsetTop-8 || top>m.offsetTop+m.offsetHeight+8)
     }
+    const old=board.offsetTop
+    if (clear(old)) return
+    let top=clear(first)?first:last
+    if (!clear(top)) for (let i=first+12;i<last;i+=12) if(clear(i)){top=i;break}
+    board.style.top=top+'px'
+    if (!changing && old!==top) move(board,[{transform:'translateX(-104%)'},{}],185)
   }
 
   private preview(coming:GameState['coming'],later:GameState['later']) {
@@ -448,19 +509,7 @@ export class Ui implements UiPart {
     if (resize && this.now) this.towerHandles(this.now,true)
     if (resize && this.placing) this.place(this.placing)
     if (resize && this.anchor) this.anchor = project(this.layout.pads[this.selectedPad].at)
-    const lesson=this.find('.lesson')
-    if (!lesson.hidden) {
-      const p=project(this.layout.spots[0]??this.layout.well)
-      const half=lesson.offsetWidth/2+7
-      lesson.style.left=Math.max(half,Math.min(w-half,p.x))+'px'
-      lesson.style.top=Math.max(this.controls.offsetTop+48,Math.min(h-170,p.y-53))+'px'
-    }
-    if (!this.guide.hidden) {
-      const pad = this.guide.dataset.hint === 'pad'
-      const p = project(pad ? this.layout.pads[this.guidePad].at : this.layout.valves[this.guideValve].at)
-      this.guide.style.left = Math.max(28,Math.min(w-(pad?28:75),p.x))+'px'
-      this.guide.style.top = p.y-(pad?8:14)+'px'
-    }
+    this.aimDirty=true
     this.layout.ways.forEach(([first],i)=>{
       const p=project(this.layout.roads[first][0])
       const row=this.find('.arrivals').children[i] as HTMLElement
@@ -532,6 +581,7 @@ export class Ui implements UiPart {
         let page=0
         const turn=button('turn','',()=>{page=page+size>=count?0:page+size;draw()})
         const draw=()=>{
+          this.aimDirty=true
           choices.forEach((b,i)=>b.hidden=i<page||i>=page+size)
           const more=page+size<count
           turn.innerHTML=more?'›<small>More</small>':'‹<small>First</small>'
@@ -659,6 +709,7 @@ export class Ui implements UiPart {
     if (!kinds.length) return
     for (const k of kinds) {
       const b=this.priced('build',machine(k),this.prices.build[k],{c:'build',kind:k,pad})
+      b.dataset.kind=k
       this.describe(b,named(k),TOWERS[k].does)
       this.menu.append(b)
     }
@@ -692,10 +743,12 @@ export class Ui implements UiPart {
       const release=button('release', icon('wave')+'Let go<b></b>',()=>this.act({c:'tapTower',tower}))
       actions.append(release)
     }
-    const paid = p.build[k]+p.upgrade[k].slice(0,t.level-1).reduce((a,b)=>a+b,0)+(t.final?p.final[k][t.final-1]:0)
-    const sell = button('sell',icon('sell')+`<span class="price">+${Math.floor(paid*.7)}</span>`,()=>this.act({c:'sell',tower}))
-    this.describe(sell,'Sell',named(k,t.final))
-    actions.append(sell)
+    if (!this.practice) {
+      const paid = p.build[k]+p.upgrade[k].slice(0,t.level-1).reduce((a,b)=>a+b,0)+(t.final?p.final[k][t.final-1]:0)
+      const sell = button('sell',icon('sell')+`<span class="price">+${Math.floor(paid*.7)}</span>`,()=>this.act({c:'sell',tower}))
+      this.describe(sell,'Sell',named(k,t.final))
+      actions.append(sell)
+    }
     const plank = document.createElement('div')
     plank.className = 'plank'
     m.append(actions,plank)
@@ -728,8 +781,6 @@ export class Ui implements UiPart {
     this.anchor = at
     this.find('.pin').hidden=false
     this.menu.hidden = false
-    this.guide.hidden = true
-    this.guide.dataset.hint = ''
     this.position()
   }
 
@@ -803,6 +854,7 @@ export class Ui implements UiPart {
   }
 
   close() {
+    this.aimDirty=true
     this.lookout.open=false
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)

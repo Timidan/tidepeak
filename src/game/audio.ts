@@ -1,24 +1,30 @@
-import type { GameEvent, GameState, TuneKind } from '../shared/seam.ts';
+import type { Command, GameEvent, GameState, LevelId, Screen, TuneKind } from '../shared/seam.ts';
 
 /** The band everyone hears from the first level, and the parts that join it as levels are won. */
 const BAND = ['drums', 'bass', 'keys', 'harp', 'air'] as const, LATER = ['bells', 'flute', 'shaker', 'crackle'] as const;
 type Meta = { pad: number; loop: number; stream: number; sounds: Record<string, [number, number]> };
 /** Seconds that must pass before the same sound may start again, so a busy fight stays clear. */
-const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25, kettle: .12, organ: .5, noodle: .15, harpoon: .15, prism: .3, brazier: .9, towel: .25, glint: .15, thud: .12, tumble: .2, stampede: 1.5, place: .1 };
+const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25, kettle: .12, organ: .5, noodle: .15, harpoon: .15, prism: .3, brazier: .9, towel: .25, glint: .15, thud: .12, tumble: .2, stampede: 1.5, place: .1, shard: .06, rest: .3, strain: 6, gurgle: 5 };
+/** What the shell's own changes sound like. Taps in the fight answer through the rules instead. */
+const DOES: Partial<Record<Command['c'], string>> = { play: 'wood0', learn: 'wood0', again: 'wood0', level: 'wood0', skip: 'page0', watch: 'brass', pause: 'wood1', speed: 'brass', captain: 'slot', crew: 'slot', mix: 'brass', wear: 'cloth', wallet: 'brass', buy: 'brass', cheer: 'brass', friend: 'brass', share: 'page1' };
+const GOES: Record<Screen, string> = { title: 'stair', map: 'stair', fight: 'stair', village: 'door', captains: 'cloth', almanac: 'page0', jukebox: 'brass', stall: 'cloth' };
+/** What each mountain does by itself, far off and seldom: a sound, how loud, how fast it plays. */
+const FAR: Record<LevelId, [string, number, number][]> = { cork: [['count', .16, .8], ['snow', .1, .7]], glass: [['shard2', .1, .6], ['glint', .07, .6]], baths: [['gurgle', .16, .7], ['hush', .08, .8]], drydock: [['creak', .1, .7], ['tide', .06, .8]], cistern: [['count', .22, .65], ['dip', .12, .6]], whirl: [['tide', .08, .7], ['gurgle', .1, .5]], cascade: [['stone', .07, .7], ['count', .14, .7]], dam: [['strain', .14, .6], ['thud', .06, .6]] };
 
 /** All sound. Nothing is made or loaded until the first touch, which phones insist on anyway. */
 export class Audio {
   private ctx?: AudioContext; private out!: GainNode; private tone!: BiquadFilterNode; private meta!: Meta; private bank?: AudioBuffer; private shift = 0;
   private stems = new Map<string, GainNode>(); private stream?: { gain: GainNode; pan: StereoPannerNode }; private asked = new Set<string>(); private last = new Map<string, number>(); private t0 = 0; private on = true;
+  private was = { stars: 0, paid: false, count: 0, ready: [] as number[], full: [] as boolean[], power: new Map<number, number>(), pop: 1, lesson: 0, far: 12 }; private spoke = 0;
 
   async start() {
     if (this.ctx) return; const ctx = this.ctx = new AudioContext(); void ctx.resume();
     this.out = new GainNode(ctx, { gain: this.on ? .9 : 0 }); this.tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 18000, Q: .4 });
     this.out.connect(new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 3, attack: .006, release: .2 })).connect(ctx.destination); this.tone.connect(this.out);
     this.meta = await (await fetch('sound/sounds.json')).json(); const { pad, stream } = this.meta;
-    const [bank, water, ...music] = await Promise.all(['sounds', 'stream', ...BAND].map(n => this.load(n))); this.bank = bank;
+    const bank = await this.load('sounds'), rest = Promise.all(['stream', ...BAND].map(n => this.load(n))); this.bank = bank; // a tap can be heard long before the music has arrived
     const head = bank.getChannelData(0); let i = 0; while (i < bank.sampleRate * .15 && Math.abs(head[i]) < .3) i++; this.shift = i / bank.sampleRate - .05;
-    this.t0 = ctx.currentTime + .08; music.forEach((b, k) => this.join(BAND[k], b));
+    const [water, ...music] = await rest; this.t0 = ctx.currentTime + .08; music.forEach((b, k) => this.join(BAND[k], b));
     const pan = new StereoPannerNode(ctx), gain = new GainNode(ctx, { gain: 0 }); gain.connect(pan).connect(this.tone); this.stream = { gain, pan };
     const src = new AudioBufferSourceNode(ctx, { buffer: water, loop: true, loopStart: pad, loopEnd: pad + stream }); src.connect(gain); src.start(this.t0, pad);
   }
@@ -29,7 +35,7 @@ export class Audio {
     g.connect(this.tone); this.stems.set(name, g); src.connect(g); src.start(at, pad + (at - this.t0) % loop);
   }
   /** The beat being heard now, so the picture can move with it. */
-  beat() { return this.bank && this.ctx!.state === 'running' ? Math.max(0, this.ctx!.currentTime - this.t0) * 85 / 60 : null; }
+  beat() { return this.t0 && this.ctx!.state === 'running' ? Math.max(0, this.ctx!.currentTime - this.t0) * 85 / 60 : null; }
   sound(on: boolean) { this.on = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? .9 : 0, this.ctx.currentTime, .05); }
   hush(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
 
@@ -42,14 +48,30 @@ export class Audio {
   /** The band follows the fight: brushes and bass come in with a wave, the harp for a boss or a close call, and everything sinks under water while the channel is frozen.
    *  The parts won with later levels join in, and what the player switched off at the jukebox stays off. At the jukebox itself every part that is on plays in full. */
   frame(s: GameState, events: GameEvent[]) {
-    if (!this.bank) return; const now = this.ctx!.currentTime, { tunes, mix } = s.shell.save, wave = s.phase === 'wave', boss = s.enemies.some(e => e.boss), low = s.lives <= 6, juke = s.shell.screen === 'jukebox', title = s.shell.title, set = (p: AudioParam, v: number, k = .7) => p.setTargetAtTime(v, now, k);
+    if (!this.bank) return; for (const e of events) this.hear(e, s); this.small(s); if (!this.stream) return; const now = this.ctx!.currentTime, { tunes, mix } = s.shell.save, wave = s.phase === 'wave', boss = s.enemies.some(e => e.boss), low = s.lives <= 6, juke = s.shell.screen === 'jukebox', title = s.shell.title, set = (p: AudioParam, v: number, k = .7) => p.setTargetAtTime(v, now, k);
     const parts: Record<string, number> = { keys: .8, air: .7, bass: juke ? .85 : title ? .35 : wave ? .85 : .6, drums: juke ? .85 : title ? 0 : wave ? .85 : .4, harp: juke || title || boss || low || s.wave % 3 === 0 && s.wave > 0 ? .8 : .12 };
     for (const t of LATER) if (tunes.includes(t)) { parts[t] = t === 'flute' && !juke && !boss ? .45 : .75; if (!this.stems.has(t) && !this.asked.has(t)) { this.asked.add(t); void this.load(t).then(b => this.join(t, b), () => this.asked.delete(t)); } }
     for (const [k, v] of Object.entries(parts)) { const g = this.stems.get(k); if (g) set(g.gain, tunes.includes(k as TuneKind) && !mix.includes(k as TuneKind) ? 0 : v, juke ? .12 : .7); }
     set(this.tone.frequency, s.water.frozen > 0 || s.shell.paused ? 620 : 18000, .15);
     const flow = (i: number) => { let v = 0; for (const c of s.water.beds[i] ?? []) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
     set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, (r - l) * .5, .5);
-    for (const e of events) this.hear(e, s);
+  }
+  /** The player did something around the fight. */
+  did(c: Command) { const name = c.c === 'go' ? GOES[c.to] : DOES[c.c]; if (name) { this.spoke = performance.now(); this.play(name, .32); } }
+  /** A button was pressed: those that did nothing you could hear yet give a small knock, those that can't be used a dull one. */
+  press(b: HTMLElement) { if (b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled) this.play('nope', .3); else if (performance.now() - this.spoke > 60) this.play(b.closest('.almanac, .book') ? 'page' + Math.floor(Math.random() * 3) : 'wood' + Math.floor(Math.random() * 3), .22); }
+  /** Something on the page landed or left: `tell` is the name the page gives it. */
+  told(name: string) { const at: Record<string, [string, number]> = { shard: ['shard' + Math.floor(Math.random() * 4), .16], star: ['star' + this.was.stars++ % 3, .4], card: ['page' + Math.floor(Math.random() * 3), .25], cover: ['fall', .35], sheet: ['cloth', .2], sign: ['wood2', .25] }, one = at[name]; if (one) this.play(...one); }
+  /** The small things water and wood do without being told. */
+  private small(s: GameState) {
+    const w = this.was, paid = s.shell.paying === 'sent'; if (paid && !w.paid) this.play('coins', .5); w.paid = paid; if (s.phase === 'wave') w.stars = 0; if (s.shell.title || s.shell.screen !== 'fight' || s.shell.paused) return;
+    if (s.phase === 'calm' && s.wave + s.towers.length > 0 && s.shell.mode !== 'lesson') { const left = Math.ceil(s.countdown); if (left !== w.count && left > 0 && left < 4) this.play('count', .3, 540, 1.12 - .06 * left); w.count = left; }
+    [...s.valves, ...s.weirs].forEach((v, i) => { if (v.ready <= 0 && (w.ready[i] ?? 0) > 0) this.play('rest', .2); w.ready[i] = v.ready; });
+    s.weirs.forEach((g, i) => { const brim = g.closed && s.water.beds.some(b => { let n = 0; for (const c of b) if (c > 2.6) n++; return n > 7; }); if (brim && !w.full[i]) this.play('strain', .4); w.full[i] = brim; });
+    for (const t of s.towers) { const p = w.power.get(t.id) ?? 0; if (t.kind === 'siphon' && p > .25 && t.power <= .25 && s.phase === 'wave') this.play('gurgle', .3, t.x); w.power.set(t.id, t.power); }
+    if (s.captain.pop >= 1 && w.pop < 1) this.play('brim', .4); w.pop = s.captain.pop;
+    const n = s.shell.lesson?.n ?? 0; if (n && n !== w.lesson) this.play('dip', .4); w.lesson = n || w.lesson;
+    if (s.t > w.far || w.far > s.t + 30) { const all = FAR[s.shell.level], [name, v, rate] = all[Math.floor(Math.random() * all.length)]; if (w.far <= s.t) this.play(name, v, Math.random() < .5 ? 60 : 1020, rate); w.far = s.t + 9 + Math.random() * 12; }
   }
   private hear(e: GameEvent, s: GameState) {
     const pick = (n: number) => Math.floor(Math.random() * n), near = () => .94 + Math.random() * .12;
