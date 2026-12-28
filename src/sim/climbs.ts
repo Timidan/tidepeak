@@ -20,7 +20,7 @@ export const CLIMBS: Record<LevelId, Climb> = {
     [['glider', 10, 0, 1, 0], ['walker', 14, 0, 1, 6], ['boulder', 4, 1, 3.4, 4], ['sprinter', 8, 1, 1.1, 16]],
     [['jackfrost', 1, 1, 1, 2], ['walker', 14, 0, 1.4, 3], ['glider', 8, 1, 1.6, 14], ['boulder', 4, 0, 4.5, 20], ['sprinter', 8, 1, 1.3, 34]],
   ]),
-  baths: climb(.86, [...early, 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
+  baths: climb(.82, [...early, 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
     [['walker', 7, 1, 2.6, 0]],
     [['wraith', 4, 0, 2.4, 0], ['walker', 6, 0, 2.2, 7]],
     [['furnace', 2, 1, 7, 0], ['walker', 7, 0, 2, 4]],
@@ -32,7 +32,7 @@ export const CLIMBS: Record<LevelId, Climb> = {
     [['glider', 8, 1, 1.2, 0], ['wraith', 8, 0, 1.2, 4], ['boilover', 4, 1, 3.8, 8], ['walker', 12, 0, 1.1, 14]],
     [['phantom', 1, 0, 1, 2], ['walker', 14, 1, 1.4, 4], ['furnace', 3, 0, 6, 14], ['wraith', 8, 1, 1.4, 24], ['medic', 3, 0, 5, 16]],
   ]),
-  drydock: climb(.88, [...early, 'kettleShrapnel', 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
+  drydock: climb(.82, [...early, 'kettleShrapnel', 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
     [['walker', 8, 0, 2.4, 0]],
     [['skater', 5, 1, 2.2, 0], ['walker', 5, 0, 2, 6]],
     [['sponge', 2, 0, 6, 0], ['walker', 8, 1, 1.8, 3]],
