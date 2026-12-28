@@ -1,0 +1,118 @@
+import { BOSS_IDS, COUNT, yeti } from '../../../shared/book.ts'
+import { BOSSES } from '../../../shared/names.ts'
+import { POWERS, powersOf } from '../../../sim/powers.ts'
+import book from '../../../data/yetis.json' with {type:'json'}
+import { add, art, button, keys, still, type Visit, type Frame } from './common.ts'
+import { portrait } from './portrait.ts'
+
+const bosses=keys(BOSS_IDS)
+const legends=Object.values(BOSS_IDS)
+const rare=[...legends,...Object.keys(book.ones).map(Number).filter(id=>!legends.includes(id)&&yeti(id)?.one!=='Frozen Yeti')]
+const perPage=12
+
+export function almanac(v:Visit):Frame {
+  const {root,shell:{save}}=v
+  const met=new Set(save.met)
+  for(const k of save.bosses)if(BOSS_IDS[k])met.add(BOSS_IDS[k])
+  const mine=Array.from(met).sort((a,b)=>a-b)
+  const desk=add(root,'div','desk')
+  desk.style.backgroundImage='url('+art('tea')+')'
+  const folio=add(desk,'div','folio interior')
+  folio.style.backgroundImage='url('+art('folio')+')'
+  const tabs=add(folio,'div','indexes')
+  const leaf=add(folio,'div','leaf')
+  const foot=add(folio,'div','indexes')
+  const find=add(desk,'form','row lookup')
+  const num=add(find,'input')
+  num.type='number';num.inputMode='numeric';num.min='1';num.max=String(COUNT);num.required=true
+  num.placeholder='Yeti 1 – 5,555';num.setAttribute('aria-label','Yeti number')
+  add(find,'button','plank','Find')
+  const views=['All','Met','One of a kind']
+  let tab=0,page=0,ids:number[]|null=null
+  const options=views.map((label,i)=>button(tabs,label,()=>{
+    num.value='';tab=i;ids=i===1?mine:i===2?rare:null;turn(0)
+  }))
+  const prev=button(foot,'Previous page',()=>turn(page-1),'','‹')
+  const counter=add(foot,'span')
+  counter.setAttribute('aria-live','polite')
+  const next=button(foot,'Next page',()=>turn(page+1),'','›')
+  let payment:HTMLElement|undefined,cheering=false
+  function open(id:number){
+    const t=yeti(id)
+    const boss=bosses.find(k=>BOSS_IDS[k]===id)
+    const sheet=v.show(id?'Yeti #'+id:BOSSES.dam[0])
+    const seen=met.has(id)||!!boss&&save.bosses.includes(boss)
+    if(!seen)add(sheet,'p','','Not met yet')
+    const head=add(sheet,'div','headshot')
+    portrait(head,id,300)
+    if(t?.one){
+      add(sheet,'p','warm',t.one)
+      for(const p of powersOf(t).slice(0,2))add(sheet,'p','',p.words)
+    }
+    if(boss) add(sheet,'p','',BOSSES[boss][1])
+    if(t&&!t.one){
+      const list=add(sheet,'dl','traits')
+      const powers=powersOf(t)
+      for(const slot of keys(POWERS)){
+        const trait=t[slot]
+        const effect=powers.find(p=>p.slot===slot)?.words??POWERS[slot][trait]?.[0]
+        add(list,'dt','',slot[0].toUpperCase()+slot.slice(1)+' · '+trait)
+        if(effect)add(list,'dd','',effect)
+      }
+      add(list,'dt','','Face · '+t.face)
+    }
+    if(id&&v.shell.wallet){
+      cheering=false
+      payment=add(sheet,'div')
+      add(payment,'p','','Tip the holder of #'+id+' 100 $LOFI')
+      const b=button(payment,'Cheer',()=>{
+        cheering=true;b.disabled=true;v.send({c:'cheer',yeti:id})
+      },'action')
+      b.disabled=v.shell.selling===false||v.shell.paying==='asking'||v.shell.wallet.lofi<100
+      add(payment,'p','warm',v.shell.selling===false?'Tipping is closed':v.shell.wallet.lofi<100?'Not enough $LOFI':'').setAttribute('role','status')
+    }
+  }
+  function turn(n:number){
+    const count=ids?.length??COUNT
+    const pages=Math.max(1,Math.ceil(count/perPage))
+    if(n<0||n>=pages)return
+    if(!still.matches) leaf.animate([{transform:'perspective(600px) rotateY('+(n>=page?'-75':'75')+'deg)',transformOrigin:n>=page?'left':'right'},{transform:'none',transformOrigin:n>=page?'left':'right'}],{duration:270,easing:'ease-out'})
+    page=n
+    prev.disabled=n===0;next.disabled=n===pages-1
+    options.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab===i)))
+    counter.textContent=(page+1)+' / '+pages
+    leaf.replaceChildren()
+    if(!count)add(leaf,'p','','Cool a yeti to make your first stamp.')
+    for(let i=n*perPage;i<Math.min((n+1)*perPage,count);i++){
+      const id=ids?.[i]??i+1
+      const boss=bosses.find(k=>BOSS_IDS[k]===id)
+      const beaten=boss&&save.bosses.includes(boss)
+      const seen=met.has(id)||beaten
+      const name=id?'#'+id:'Dam'
+      const stamp=button(leaf,name+(seen?'':' · Not met'),()=>open(id),'stamp'+(seen?'':' blank'),'')
+      add(stamp,'span','',(beaten?'✓ ':'')+name)
+      if(seen)portrait(stamp,id)
+    }
+  }
+  find.onsubmit=e=>{
+    e.preventDefault()
+    const id=num.valueAsNumber
+    tab=0;ids=null;turn(Math.floor((id-1)/perPage))
+    num.blur();open(id)
+  }
+  let start=0
+  leaf.ontouchstart=e=>{start=e.touches[0].clientX}
+  leaf.ontouchend=e=>{
+    const d=e.changedTouches[0].clientX-start
+    if(Math.abs(d)>50)turn(page-Math.sign(d))
+  }
+  turn(0)
+  return ({shell})=>{
+    if(cheering&&payment?.isConnected){
+      const status=payment.querySelector('[role=status]')!
+      const message=shell.paying==='asking'?'Check your wallet':shell.paying==='sent'?'Tip sent':shell.note||'Tip failed'
+      if(status.textContent!==message)status.textContent=message
+      payment.querySelector('button')!.disabled=shell.paying!=='failed'
+    }
+  }
+}

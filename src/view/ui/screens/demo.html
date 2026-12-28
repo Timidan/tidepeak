@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <title>Tidepeak · Between fights</title>
+  <style>
+    body{margin:0;background:#102433;color:#fff;font:16px system-ui}
+    main,main>canvas{position:absolute;inset:0}main{overflow:hidden;touch-action:none}
+    details{position:fixed;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));background:#102433;z-index:3;border-radius:5px}
+    summary,select,details button{min-height:44px;cursor:pointer;font:inherit;padding:0 9px;line-height:44px}
+    details select,details button{display:block;width:100%}
+    output{display:block;max-width:230px;padding:6px}
+  </style>
+</head>
+<body>
+<main></main>
+<details>
+  <summary>Demo</summary>
+  <select aria-label="Place"><option>map</option><option>village</option><option>captains</option><option>almanac</option><option>jukebox</option><option>stall</option></select>
+  <select aria-label="Save"><option>new</option><option>middle</option><option>full</option></select>
+  <select aria-label="Demo payment"><option>Simulate sent</option><option>Simulate failed</option><option>Sales closed</option></select>
+  <button>Open</button>
+  <output>Local preview · no payments</output>
+</details>
+<script type="module" src="/src/view/ui/screens/demo.ts"></script>
+</body></html>

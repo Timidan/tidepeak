@@ -1,0 +1,125 @@
+import { Assets, Graphics, Sprite, Rectangle, Texture } from 'pixi.js'
+import { CAPTAINS } from '../../../shared/names.ts'
+import { yeti } from '../../../shared/book.ts'
+import { powersOf } from '../../../sim/powers.ts'
+import { makeCaptain } from '../../yeti/index.ts'
+import { add, art, button, keys, picture, place, still, ui, type Frame, type Visit } from './common.ts'
+import { portrait } from './portrait.ts'
+
+export function captains(v:Visit):Frame {
+  const {scene,root}=v
+  const room=scene.addChild(new Sprite())
+  const boards=scene.addChild(new Sprite())
+  room.anchor.x=boards.anchor.x=.5
+  Assets.load<Texture>(art('tea')).then(({source,width,height})=>{
+    if(room.destroyed)return
+    const cut=Math.round(height*.43)
+    room.texture=new Texture({source,frame:new Rectangle(0,0,width,cut)})
+    boards.texture=new Texture({source,frame:new Rectangle(0,cut,width,height-cut)})
+  })
+  const floor=add(root,'div','floor interior')
+  const chairs=keys(CAPTAINS).map((kind,i)=>{
+    const captain=CAPTAINS[kind]
+    const here=v.shell.save.captains.includes(kind)
+    const spot=button(floor,captain.name,()=>{
+      const sheet=v.show(captain.name)
+      add(sheet,'p','',captain.does)
+      const move=add(sheet,'div','row warm')
+      picture(move,ui('move-'+kind))
+      add(move,'strong','',captain.move[0])
+      add(sheet,'p','',captain.move[1])
+      if(!here){
+        add(sheet,'p','warm','Tea house · Stage '+[0,1,2,2,3,1][i])
+        button(sheet,'Village',()=>v.go('village'),'action')
+      } else if(kind===v.shell.save.captain) add(sheet,'p','warm','Your captain')
+      else button(sheet,'Choose',()=>{v.send({c:'captain',kind});v.close()},'action')
+    },'chair ink','')
+    const x=[17,51,82,17,51,82][i],y=[32,30,33,52,50,53][i]
+    place(spot,x,y)
+    if(!here){
+      const peg=picture(spot,art('peg'))
+      peg.style.filter='hue-rotate('+[0,0,32,190,140,298][i]+'deg)'
+      peg.style.transform='scaleX('+(i%2?1:-1)+') rotate('+(i-2)+'deg)'
+    }
+    const name=add(spot,'span','',captain.name.split(' ')[0])
+    const actor=here?makeCaptain(kind):null
+    if(actor) {
+      const shade=scene.addChild(new Graphics().ellipse(0,0,85,18).fill({color:0x231228,alpha:.55}))
+      scene.addChild(actor.root)
+      actor.act('idle',0,i%3===2?-1:1)
+      actor.tick(i*.21)
+      return (dt:number,w:number,h:number,span:number)=>{
+        const chosen=v.shell.save.captain===kind
+        if(spot.getAttribute('aria-pressed')!==String(chosen)){
+          name.textContent=(chosen?'✓ ':'')+captain.name.split(' ')[0]
+          spot.setAttribute('aria-pressed',String(chosen))
+        }
+        const s=Math.min(span*.25,h*.158)/[195,226,230,231,216,215][i]
+        actor.root.position.set(w/2+(x/100-.5)*span,h*y/100)
+        actor.root.scale.set(s)
+        shade.position.copyFrom(actor.root.position)
+        shade.scale.set(s)
+        actor.tick(dt)
+      }
+    }
+  })
+  const bench=add(floor,'div','bench ink')
+  const roster=add(floor,'div','roster ink')
+  let mine=false,start=0
+  function pick(id:number){
+    const t=yeti(id)
+    if(!t)return
+    const sheet=v.show('Yeti #'+id)
+    const head=add(sheet,'div','headshot')
+    portrait(head,id,220)
+    for(const p of powersOf(t).slice(0,2)) add(sheet,'p','',p.words)
+    const crew=v.shell.save.crew
+    if(crew.includes(id)) add(sheet,'p','warm','On your crew')
+    else if(crew.length<3) button(sheet,'Add to crew',()=>{v.send({c:'crew',ids:[...crew,id]});v.close()},'action')
+    else {
+      add(sheet,'p','warm','Who should sit this one out?')
+      const row=add(sheet,'div','row')
+      for(const old of crew){
+        const swap=button(row,'Replace #'+old,()=>{v.send({c:'crew',ids:crew.map(n=>n===old?id:n)});v.close()},'face ink','#'+old)
+        portrait(swap,old)
+      }
+    }
+  }
+  function seat(where:HTMLElement,id:number){
+    const b=button(where,'Yeti #'+id,()=>pick(id),'face ink','#'+id)
+    portrait(b,id)
+    return b
+  }
+  function fill(){
+    const {save,bench:daily,wallet}=v.shell
+    bench.replaceChildren()
+    add(bench,'strong','','Your crew')
+    for(const id of save.crew) seat(bench,id)
+    roster.replaceChildren()
+    const row=add(roster,'div','row')
+    if(!wallet?.yetis.length)mine=false
+    const available=mine?wallet!.yetis:daily
+    if(start>0) button(row,'Previous six',()=>{start-=6;fill()},'ink','‹')
+    add(row,'strong','',mine?'Your yetis':'Borrow today')
+    if(wallet?.yetis.length)button(row,mine?'Borrow':'My yetis',()=>{mine=!mine;start=0;fill()},'plank')
+    if(start+6<available.length) button(row,'Next six',()=>{start+=6;fill()},'ink','›')
+    const line=add(roster,'div','lineup')
+    for(const id of available.slice(start,start+6)){
+      const b=seat(line,id)
+      if(save.crew.includes(id))b.classList.add('chosen')
+    }
+  }
+  let last=''
+  return ({shell},dt,w,h)=>{
+    const tag=shell.save.crew.join()+':'+shell.bench.join()+':'+shell.wallet?.yetis.length
+    if(last!==tag){last=tag;fill()}
+    const span=Math.min(w,540,h*.67)
+    floor.style.width=span+'px'
+    const wide=Math.max(w,h*.84)
+    room.x=boards.x=w/2
+    boards.y=h*.274
+    room.setSize(wide,boards.y+1)
+    boards.setSize(wide,h-boards.y)
+    for(const tick of chairs) tick?.(still.matches?0:dt,w,h,span)
+  }
+}

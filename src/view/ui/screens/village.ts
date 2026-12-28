@@ -1,0 +1,214 @@
+import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
+import { VILLAGE } from '../../../shared/names.ts'
+import { bossOf, yeti } from '../../../shared/book.ts'
+import type { BuildingKind, TowerKind } from '../../../shared/seam.ts'
+import { makeYeti } from '../../yeti/index.ts'
+import { towerIcon } from '../../towers/index.ts'
+import { add, art, button, keys, picture, still, ui, type Frame, type Visit } from './common.ts'
+
+const machines:Partial<Record<BuildingKind,TowerKind>>={noodles:'noodle',porch:'organ',falls:'vault',workshop:'prism'}
+const lots=keys(VILLAGE)
+const base=[331,308,333,309,326,304,331,306]
+const road=1800
+function piece(parent:Container,path:string,x:number,y:number,width:number,height=width){
+  const s=parent.addChild(new Sprite())
+  s.position.set(x,y)
+  s.anchor.set(.5,1)
+  Assets.load<Texture>(path).then(texture=>{
+    if(s.destroyed) return
+    s.texture=texture
+    s.scale.set(Math.min(width/texture.width,height/texture.height))
+  })
+  return s
+}
+function shadow(group:Container,x:number,y:number,r:number){
+  return group.addChild(new Graphics().ellipse(x+3,y,r,r*.23).fill({color:0x200f24,alpha:.47}))
+}
+
+export function village(v:Visit):Frame {
+  const {root,scene}=v
+  const scroller=add(root,'div','scroll lane')
+  const street=add(scroller,'div','street')
+  scroller.onwheel=e=>{if(!e.deltaX) scroller.scrollLeft+=e.deltaY}
+  const world=scene.addChild(new Container())
+  piece(world,art('shore'),900,600,road,600)
+  const purse=add(root,'div','purse ink')
+  picture(purse,ui('shard'))
+  const balance=add(purse,'span')
+  function inspect(k:BuildingKind){
+    const {village,frost}=v.shell.save,stage=village[k]??0
+    const sheet=v.show(VILLAGE[k][0])
+    const preview=add(sheet,'div','row preview')
+    picture(preview,art(k+Math.min(stage+1,3)))
+    const machine=machines[k]
+    if(machine) picture(preview,towerIcon(machine,1))
+    add(sheet,'p','',VILLAGE[k][1])
+    if(stage<3){
+      const cost=v.prices.village[k][Number(stage)]
+      add(sheet,'p','warm','Stage '+(stage+1)+' · '+cost+' frost')
+      const b=button(sheet,'Build',()=>{v.send({c:'raise',what:k});v.close()},'action')
+      b.disabled=frost<cost
+      if(b.disabled) add(sheet,'p','','Earn '+(cost-frost)+' more frost in a fight')
+    }else add(sheet,'p','warm','Fully built')
+    if(k==='teahouse'||(k==='porch'&&stage)) button(sheet,k==='porch'?'Jukebox':'Captains',()=>v.go(k==='porch'?'jukebox':'captains'),'plank')
+  }
+  const plots=lots.map((k,i)=>{
+    const x=112+i*225,y=base[i]
+    const group=world.addChild(new Container())
+    group.position.set(x,y)
+    const b=button(street,VILLAGE[k][0],()=>inspect(k),'lot ink','')
+    b.style.left=x/18+'%';b.style.top=y/6+'%'
+    add(b,'span','',VILLAGE[k][0])
+    const state={stage:-1,group,b,update:(_dt:number)=>{}}
+    return state
+  })
+  const {wearing,met,bosses}=v.shell.save
+  if(wearing.includes('koiPond')) piece(world,art('koiPond'),900,382,108)
+  if(wearing.includes('snowLanterns')){
+    for(const [x,y,s] of [[220,315,55],[670,307,64],[1128,301,58],[1581,316,71]]) piece(world,art('snowLanterns'),x,y,s)
+  }
+  const guests=met.slice(0,24).filter(id=>!yeti(id)?.one)
+  function build(i:number,stage:number) {
+    const k=lots[i],plot=plots[i],{group,b}=plot
+    const raising=plot.stage>=0&&!still.matches
+    plot.stage=stage
+    for(const part of group.removeChildren()) part.destroy({children:true})
+    b.querySelectorAll('img').forEach(a=>a.remove())
+    b.classList.toggle('empty',!stage)
+    const size=[95,130,169,209][stage]
+    shadow(group,0,-8,size*.42)
+    if(!stage){
+      piece(group,art('timber'),0,0,78+i%3*8)
+      picture(b,ui('mallet'))
+      if(k==='tubs'&&wearing.includes('jadeTubs')) piece(group,art('jadeTubs'),-60,-24,98)
+      return
+    }
+    const jade=k==='tubs'&&wearing.includes('jadeTubs')
+    const house=piece(group,art(jade?'jadeTubs':k+stage),0,0,size)
+    const seat=({tubs:0,noodles:1,porch:2} as Partial<Record<BuildingKind,number>>)[k]
+    const guest=seat===undefined?null:yeti(guests[seat])
+    const occupant=guest&&makeYeti(guest)
+    let bowl:Sprite|undefined
+    if(occupant){
+      const tub=k==='tubs',eating=k==='noodles'
+      group.addChild(occupant.root)
+      occupant.root.scale.set((tub?size*.42:eating?66:68)/occupant.height)
+      occupant.root.position.set(tub?-size*.04:eating?-48:0,tub?-size*(jade?.4:stage===3?.35:stage===2?.51:.46):eating?5:-7)
+      occupant.pose(eating?'cooled':'tub',i===6?-1:1)
+      if(tub){
+        const rim=group.addChild(new Graphics().ellipse(-5,occupant.root.y-size*.29,size*.32,size*.25).fill(0xffffff))
+        occupant.root.mask=rim
+      }
+      if(eating)bowl=piece(group,art('bowl'),-27,-6,43)
+      if(k==='porch'){
+        occupant.root.y=-size*.09
+        piece(group,ui('shelf'),0,-1,80)
+      }
+    }
+    const spray=k==='falls'?group.addChild(new Graphics()):null
+    let t=raising?0:2
+    const sling=raising?group.addChild(new Graphics()):null
+    if(raising){
+      const hit=picture(b,ui('mallet'),'strike')
+      const rope=picture(b,art('coil'),'haul')
+      rope.onanimationend=()=>{hit.remove();rope.remove()}
+    }
+    plot.update=dt=>{
+      if(house.width<=1)return
+      t+=dt
+      if(sling&&!sling.destroyed){
+        // Lift on a pair of tied lines, set down on the foundation and pull the lines free.
+        const lift=Math.min(1,t/.23),drop=Math.min(1,Math.max(0,(t-.23)/.4))
+        house.y=-(25+32*Math.sin(lift*Math.PI/2))*(1-drop*drop)
+        if(t>.63)house.y=-5*Math.sin((t-.63)*24)**2*Math.max(0,1-(t-.63)*4)
+        const release=Math.min(1,Math.max(0,(t-.78)/.26))
+        const x=house.width*.29,y=house.y-house.height*.13-release**2*410
+        sling.clear()
+        for(const [color,width] of [[0x30131a,6],[0xc87d36,3.8],[0xffdf91,1.6]]){
+          sling.moveTo(-x-8,-400).lineTo(-x,y).quadraticCurveTo(0,y+8,x,y).lineTo(x+8,-400).stroke({color,width})
+        }
+        if(release===1||still.matches){house.y=0;sling.destroy()}
+      }
+      if(occupant){
+        if(bowl){
+          const sip=Math.max(0,Math.sin(t*1.8))**3
+          occupant.root.rotation=.11*sip
+          bowl.position.set(-28-6*sip,-6-19*sip)
+          bowl.rotation=-.24*sip
+        }
+        occupant.root.visible=t>.78
+        if(bowl)bowl.visible=occupant.root.visible
+        occupant.tick(dt,0)
+      }
+      if(spray&&t>.7){
+        spray.clear()
+        for(let n=0;n<17;n++){
+          const u=(t*(1.3+n*.03)+n*.387)%1
+          const x=size*((stage===3?-.08:.02)+.13*Math.sin(n*7)+.06*u)
+          const y=stage===3?-.22:-.15
+          const rise=n<7?-.13*4*u*(1-u):-.14*(1-u*u)
+          spray.ellipse(x,size*(y+rise),1.1,n<7?1.4:2.5).fill({color:0xeeffff,alpha:.85*Math.sin(u*Math.PI)})
+        }
+      }
+    }
+  }
+  // A short stretch of paving per walker. The rig reads actual travel from its parent.
+  const visitors=guests.slice(guests.length>3?3:0, Math.min(19-bosses.length,3+Math.ceil(Math.sqrt(met.length))))
+  const walkers=[...bosses.map(b=>({t:bossOf(b),kind:b})),...visitors.map(id=>({t:yeti(id)!,kind:undefined}))]
+  const crowd=walkers.map(({t,kind},i)=>{
+    const seat=kind?undefined:([0,2,6] as number[])[guests.indexOf(t.id)]
+    const guest=makeYeti(t,kind)
+    const band=world.addChild(new Container())
+    const tall=kind?72+i%4*3:49+t.id%14
+    shadow(band,0,-3,tall*.37)
+    band.addChild(guest.root)
+    guest.root.scale.set(tall/guest.height)
+    guest.heat(0)
+    const center=113+Math.round(i*15/Math.max(walkers.length-1,1))*105
+    const y=kind?439+15*Math.sin(i*3.7):421+16*Math.sin(i*3.7)
+    band.y=y
+    const path=Math.min(80,Math.max(14,720/walkers.length-29))+t.id%8
+    let time=i*1.93
+    return (dt:number)=>{
+      time+=dt
+      const half=1.9+path*.04+(t.id%13)*.1,phase=time%(half*2)
+      const u=phase%half/half
+      const face=phase<half?1:-1
+      band.x=center-path*face*Math.cos(Math.PI*u)
+      band.visible=!(seat!==undefined&&plots[seat].stage>0)&&band.x*world.scale.x+world.x>-120&&band.x*world.scale.x+world.x<root.clientWidth+120
+      if(band.visible){
+        guest.pose('walk',face)
+        guest.tick(dt,0)
+      }
+    }
+  })
+  const arrows=add(root,'div','along')
+  for(const dir of [-1,1]){
+    const b=button(arrows,dir<0?'Previous building':'Next building',()=>{
+      scroller.scrollBy({left:dir*225*world.scale.x,behavior:still.matches?'instant':'smooth'})
+    },'back','‹')
+    if(dir>0)b.classList.add('onward')
+  }
+  const [left,right]=arrows.children as HTMLCollectionOf<HTMLElement>
+  let oldSize=0
+  return ({shell:{save}},dt,w,h)=>{
+    if(still.matches)dt=0
+    const scale=Math.max(w/road,h/600)
+    if(oldSize!==scale){
+      oldSize=scale
+      street.style.width=scale*road+'px';street.style.height=scale*600+'px'
+      street.style.top=(h-scale*600)/2+'px'
+      world.scale.set(scale)
+    }
+    left.style.visibility=scroller.scrollLeft<1?"hidden":"visible"
+    right.style.visibility=scroller.scrollLeft+w>=road*scale-1?"hidden":"visible"
+    world.position.set(-scroller.scrollLeft,(h-scale*600)/2)
+    if(balance.textContent!==save.frost+' frost') balance.textContent=save.frost+' frost'
+    plots.forEach((plot,i)=>{
+      const stage=save.village[lots[i]]??0
+      if(plot.stage!==stage)build(i,stage)
+      plot.update(dt)
+    })
+    crowd.forEach(tick=>tick(dt))
+  }
+}
