@@ -16,11 +16,15 @@ export function path(points: Pt[]) {
     length += size
     return { a, b, dx, dy, start, size }
   }).filter(s => s.size)
-  function at(f: number): Pt {
+  function at(f: number,out:Pt=[0,0]): Pt {
     const d = unit(f) * length
-    const s = segments.find(s => s.start + s.size >= d) ?? segments[segments.length - 1]
+    let i=0
+    while(i<segments.length-1 && segments[i].start+segments[i].size<d) i++
+    const s=segments[i]
     const u = (d - s.start) / s.size
-    return [s.a + s.dx * u, s.b + s.dy * u]
+    out[0]=s.a+s.dx*u
+    out[1]=s.b+s.dy*u
+    return out
   }
   function nearest(x: number, y: number, result = {distance:0,f:0}) {
     let distance = Infinity, f = 0

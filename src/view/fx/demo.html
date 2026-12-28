@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidepeak · Stage</title>
+<style>
+body{margin:0;background:#102334;color:#fbeacd;font:15px system-ui}
+#game{max-width:none!important;max-height:none!important;position:relative;height:100dvh;width:min(100%,56.25dvh);margin:auto;overflow:hidden}
+details{position:fixed;left:6px;bottom:5px;z-index:10000;max-width:min(310px,94vw);padding:6px;background:#102334ef;border:1px solid #987353}
+summary{cursor:pointer;padding:4px}nav{overflow:auto;max-height:70dvh}
+button,select{font:inherit;background:#20384a;color:inherit;border:0;margin:2px;padding:7px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#884624}
+</style>
+</head>
+<body>
+<main id="game"></main><details><summary>Stage</summary><select aria-label="Level"></select><button id="pause">Pause</button><button id="sound">Sound off</button><nav></nav></details>
+<script type="module" src="/src/view/fx/demo.ts"></script>
+</body></html>

@@ -7,13 +7,14 @@ import fragment from './stream.frag?raw'
 const vertex = `
 in vec2 aPosition;
 in vec4 aBed, aBanks, aDepth;
+uniform float uSurge;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
 out vec4 bed, banks, depth;
 void main(){
     bed = aBed;
     banks = aBanks;
     depth = aDepth;
-    gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.)).xy,0.,1.);
+    gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition-vec2(0.,11.*uSurge*clamp(aDepth.x,0.,1.)*(1.-aBed.w)*(1.-aBanks.x)),1.)).xy,0.,1.);
 }`
 
 // Heights where each level's painting drops a step, written with the painting.
@@ -26,8 +27,11 @@ export function streams(layout: Layout, flowMap: Texture) {
   flowMap.source.addressMode = 'mirror-repeat'
   flowMap.source.autoGenerateMipmaps = true
   const shader = Shader.from({ gl: { vertex, fragment }, resources: { uSpring: flowMap.source, river: {
-    uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
+    uSurge: {value:0,type:'f32'}, uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
   } } })
+  // One river draw. Strips keep independent cell tables and write directly
+  // into disjoint spans of the same depth buffer, including the dry tail.
+  const positions:number[] = [], span:number[] = [], banks:number[] = [], indices:number[] = []
   function strip(line: Pt[], bed?: number) {
     const route = path(line), n = bed === undefined ? TRUNK_CELLS : CELLS
     const weir = layout.weirs.findIndex(w=>w.bed===bed)
@@ -40,8 +44,7 @@ export function streams(layout: Layout, flowMap: Texture) {
     // stretches down each chute. Rows continue beyond the last simulation cell.
     const ledges = bed===undefined ? falls.trunk : falls.ledges[bed] ?? []
     const rows = n*12, end = rows+(joins?0:42)
-    const positions:number[] = [], span:number[] = [], banks:number[] = [], indices:number[] = []
-    const data = new Float32Array((end+1)*16), levels = new Float32Array(n)
+    const start=positions.length/2, levels=new Float32Array(n)
     const cold = new Float32Array(n), wet = new Float32Array(n)
     let travel = (bed ?? 0)*1.7
     for (let i=0;i<=end;i++) {
@@ -96,35 +99,25 @@ export function streams(layout: Layout, flowMap: Texture) {
         span.push(sign*edge*(1+9*(1-split)/(outer-inner)),travel,fall,ford)
         banks.push(split,roll,(f-gate)*n,extra/252)
       }
-      const k = i*4
+      const k = start+i*4
       if (i) for (const j of [k,k+2]) indices.push(j-4,j-3,j,j,j-3,j+1)
     }
-    const geometry = new Geometry({ attributes: {
-      aPosition: { buffer: new Float32Array(positions), format:'float32x2' },
-      aBed: { buffer:new Float32Array(span), format:'float32x4' },
-      aBanks: { buffer:new Float32Array(banks), format:'float32x4' },
-      aDepth: { buffer:data, format:'float32x4' }
-    }, indexBuffer:new Uint16Array(indices) })
-    const mesh = root.addChild(new Mesh({geometry, shader}))
-    const buffer = geometry.getBuffer('aDepth')
     let previousTime = -1, wasClosed = false
     function update(prev: GameState, now: GameState, blend: number, dt:number) {
       const before = bed===undefined ? prev.water.trunk : prev.water.beds[bed]
       const after = bed===undefined ? now.water.trunk : now.water.beds[bed]
       const closed = weir>=0 && now.weirs[weir].closed
-      let max = 0, dirty = wasClosed!==closed
+      let dirty = wasClosed!==closed
       wasClosed=closed
       for (let i=0;i<n;i++) {
         const old=levels[i], temp=cold[i], stain=wet[i]
         levels[i] = mix(before[i],after[i],blend)
         cold[i] = bed===undefined ? 0 : mix(prev.water.cold[bed][i],now.water.cold[bed][i],blend)
         wet[i] = Math.max(unit(levels[i]*1.65),now.t<previousTime?0:wet[i]-dt*.18)
-        max = Math.max(max,wet[i])
         dirty ||= old!==levels[i] || temp!==cold[i] || stain!==wet[i]
       }
       previousTime = now.t
-      mesh.visible = max>0
-      if (!mesh.visible || !dirty) return
+      if (!dirty) return false
       for (let i=0;i<=end;i++) {
         const cell = Math.max(0,Math.min(n-1,i/12-.5))
         const a = Math.floor(cell), b = Math.min(n-1,a+1), u = cell-a
@@ -136,14 +129,15 @@ export function streams(layout: Layout, flowMap: Texture) {
         const head=closed ? unit(1-Math.abs(fromGate+1)/7)*unit(.6-fromGate) : 0
         // Overflow at a fixed obstruction is a standing roller, not a bore.
         const bore=closed ? front*unit((fromGate-1.7)/2) : front
-        for (let k=i*16;k<i*16+16;k+=4) {
+        const offset=start*4+i*16
+        for (let k=offset;k<offset+16;k+=4) {
           data[k] = h
           data[k+1] = chill
           data[k+2] = damp
           data[k+3] = head ? -head : Math.max(0,bore)
         }
       }
-      buffer.update()
+      return true
     }
     // The simulation carries flasks along the bed centre. Divert a flask
     // around a pad, keeping its hit area and pickup splash on the same arm.
@@ -157,21 +151,35 @@ export function streams(layout: Layout, flowMap: Texture) {
       }
       return x
     }
-    return {route,gate,levels,update,geometry,floatX}
+    return {route,gate,ledges,levels,update,floatX}
   }
   const pieces = [...layout.channels.map(strip),strip(layout.trunk)]
+  const data=new Float32Array(span.length)
+  const geometry = new Geometry({ attributes: {
+    aPosition: { buffer: new Float32Array(positions), format:'float32x2' },
+    aBed: { buffer:new Float32Array(span), format:'float32x4' },
+    aBanks: { buffer:new Float32Array(banks), format:'float32x4' },
+    aDepth: { buffer:data, format:'float32x4' }
+  }, indexBuffer:new Uint16Array(indices) })
+  root.addChild(new Mesh({geometry, shader}))
+  const buffer = geometry.getBuffer('aDepth')
   function frame(prev:GameState,now:GameState,blend:number,dt:number) {
     const u = shader.resources.river.uniforms
     const frozen = now.water.frozen>0
     u.uIce = frozen ? unit(u.uIce+dt*2.4) : 0
     const step = frozen ? 0 : dt
     u.uTime += step
-    for (let i=0;i<pieces.length;i++) pieces[i].update(prev,now,blend,step)
+    let changed=false
+    for (let i=0;i<pieces.length;i++) if(pieces[i].update(prev,now,blend,step)) changed=true
+    if(changed)buffer.update()
+  }
+  function surge(share:number) {
+    shader.resources.river.uniforms.uSurge=share
   }
   function destroy() {
     root.destroy({children:true})
-    for (const p of pieces) p.geometry.destroy(true)
+    geometry.destroy(true)
     shader.destroy()
   }
-  return {root,pieces,frame,destroy,roads}
+  return {root,pieces,surge,frame,destroy,roads}
 }

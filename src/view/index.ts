@@ -5,6 +5,7 @@ import { effects } from './fx/index.ts'
 import { actors, type Parts } from './stage/actors.ts'
 import { centerY } from './stage/path.ts'
 import { weather } from './stage/air.ts'
+import { loadDetails } from './stage/levels.ts'
 import { streams } from './water/index.ts'
 
 import { loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
@@ -33,7 +34,7 @@ function createView():View {
       const [parts,texture,overlay,flow] = await Promise.all([
         realParts(), Assets.load<Texture>(layout.painting),
         fronts['/public/'+front] ? Assets.load<Texture>(front) : undefined,
-        Assets.load<Texture>('art/fx/flow.webp'),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
+        Assets.load<Texture>('art/fx/flow.webp'),loadFx(),loadDetails(layout.id),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
           autoStart:false,backgroundAlpha:0,antialias:false, eventMode:'none'})
       ])
       const canvas = app.canvas as HTMLCanvasElement
@@ -94,7 +95,7 @@ function createView():View {
       function tap(event:PointerEvent) {
         if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.title || state.shell.screen!=='fight' || (state.phase!=='calm' && state.phase!=='wave')) return
         const box = canvas.getBoundingClientRect(), s = world.scale.x
-        const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s
+        const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s+world.pivot.y
         const pt:Pt = [x,y]
         const actions: {d:number; run:()=>void}[] = []
         function offer([a,b]:Pt, r:number, run:()=>void, height=0) {

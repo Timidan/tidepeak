@@ -3,7 +3,7 @@ in vec4 bed, banks, depth;
 uniform sampler2D uSpring;
 
 uniform float uTime;
-uniform float uIce;
+uniform float uIce, uSurge;
 out vec4 finalColor;
 
 // Irregular seams between neighbouring facets in solid ice.
@@ -23,7 +23,7 @@ float crack(vec2 p) {
 void main() {
     float x=bed.x, s=bed.y, fall=bed.z, ford=bed.w;
     float split=banks.x, roll=banks.y, gate=banks.z, spill=banks.w;
-    float h=depth.x, wet=depth.z, back=max(0.,-depth.w);
+    float h=depth.x*(1.+uSurge), wet=depth.z, back=max(0.,-depth.w);
     if (wet<=0.) { finalColor=vec4(0.); return; }
     float t=uTime;
     float deep=smoothstep(.9,2.9,h);
@@ -53,6 +53,7 @@ void main() {
     float nose=smoothstep(.10,.52,depth.w)*smoothstep(.015,.14,h)*(1.-smoothstep(.46,2.4,h));
     float steep=fall*(1.-held);
     float width=min(1.,pow(h,.68)*1.02)+.16*deep+.033*rough-.062*steep+.093*pool;
+    width+=uSurge*(.13+.06*swell)*(1.-split);
     width+=nose*(rough*.44+.09)+ford*(rough*.35+.06*swell);
     width=min(width,1.245-.085*ford);
     // Exposed ledge stones retain separate, tapering threads between drips.
@@ -79,7 +80,7 @@ void main() {
     float mirror=smoothstep(.59,.99,fleck)*(1.-steep)*smoothstep(.25,.85,d);
     sea=mix(sea,vec3(.53,.49,.64),mirror*.40);
     sea=mix(sea,vec3(1.,.714,.413),mirror*.47*smoothstep(.72,.98,sky));
-    float crest=clamp(roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.27+steep*.4,0.,1.);
+    float crest=clamp(uSurge*.31+roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.27+steep*.4,0.,1.);
     float foam=smoothstep(.31,.79,glint+.08*swell+.46*crest);
     foam=max(foam,crest*smoothstep(.60,.92,shortwave.g+.14*bend));
     foam=max(foam,nose*smoothstep(.46,.86,shortwave.g+rough)*.88);

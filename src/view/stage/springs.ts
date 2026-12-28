@@ -8,22 +8,24 @@ import { unit } from './path.ts'
 export function bath(node:Container, id:number, afloat:boolean) {
   const [shadow,prop] = node.children
   const steam = Assets.cache.has('art/towers/fx/steam.webp') && Assets.get<Texture>('art/towers/fx/steam.webp')
-  for (const part of prop.children) {
+  for (const part of prop?.children??[]) {
     if (part instanceof Sprite && steam && part.texture.source===steam.source) {
       part.renderable=false
       prop.onRender=null
     }
   }
   const size = 123+9*Math.cos(id*4)
-  shadow.setSize(size*1.53,afloat?75:67)
-  shadow.tint = afloat ? 0x042d37 : 0x361d1b
-  shadow.position.set(afloat?0:12,10)
-  shadow.alpha=.95
-  const contact = node.addChildAt(mark('glow',size*1.25,55),1)
-  contact.tint=afloat?0x001e29:0x1d1219
-  contact.position.set(3,8)
-  const line = afloat ? node.addChild(mark('waterline',size*1.12,30)) : undefined
-  const ripple = afloat ? node.addChildAt(mark('waterline',size*1.25,42),1) : undefined
+  if (shadow) {
+    shadow.setSize(size*1.53,afloat?75:67)
+    shadow.tint = afloat ? 0x042d37 : 0x361d1b
+    shadow.position.set(afloat?0:12,10)
+    shadow.alpha=.95
+    const contact = node.addChildAt(mark('glow',size*1.25,55),1)
+    contact.tint=afloat?0x001e29:0x1d1219
+    contact.position.set(3,8)
+  }
+  const line = prop && afloat ? node.addChild(mark('waterline',size*1.12,30)) : undefined
+  const ripple = prop && afloat ? node.addChildAt(mark('waterline',size*1.25,42),1) : undefined
   const vapour = Array.from({length:4},()=>node.addChild(mark('glow',54,45)))
   const y=node.y, phase=id*3.74, rate=1.23+.26*Math.cos(phase)
   return (t:number,wind:number)=>{
