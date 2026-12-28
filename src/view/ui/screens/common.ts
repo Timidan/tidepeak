@@ -31,9 +31,13 @@ export function picture(parent:HTMLElement,path:string,cls='') {
   img.draggable=false
   return img
 }
-export function place(node:HTMLElement,x:number,y:number) {
+export function place<T extends HTMLElement>(node:T,x:number,y:number) {
   node.style.left=x+'%'
   node.style.top=y+'%'
   return node
 }
 export function keys<K extends string>(table:Record<K,unknown>) {return Object.keys(table) as K[]}
+
+export function sound(root:HTMLElement,detail:'sheet'|'star'|'shard'){
+  root.dispatchEvent(new CustomEvent('tidepeak:tell',{detail,bubbles:true}))
+}

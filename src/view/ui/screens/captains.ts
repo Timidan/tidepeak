@@ -48,14 +48,20 @@ export function captains(v:Visit):Frame {
       scene.addChild(actor.root)
       actor.act('idle',0,i%3===2?-1:1)
       actor.tick(i*.21)
+      let depth=Number(kind===v.shell.save.captain)
       return (dt:number,w:number,h:number,span:number)=>{
         const chosen=v.shell.save.captain===kind
         if(spot.getAttribute('aria-pressed')!==String(chosen)){
           name.textContent=(chosen?'✓ ':'')+captain.name.split(' ')[0]
           spot.setAttribute('aria-pressed',String(chosen))
         }
-        const s=Math.min(span*.25,h*.158)/[195,226,230,231,216,215][i]
-        actor.root.position.set(w/2+(x/100-.5)*span,h*y/100)
+        const goal=Number(chosen)
+        depth=still.matches?goal:depth+Math.sign(goal-depth)*Math.min(Math.abs(goal-depth),dt/(chosen?.235:.17))
+        const step=depth*depth*(3-2*depth)
+        const s=Math.min(span*.25,h*.158)/[195,226,230,231,216,215][i]*(.94+.12*step)
+        const face=i%3===2?-1:1
+        actor.act(depth===goal?'idle':'walk',depth*.22,face)
+        actor.root.position.set(w/2+(x/100-.5)*span+face*(step-1)*6,h*(y/100-.016*(1-step)))
         actor.root.scale.set(s)
         shade.position.copyFrom(actor.root.position)
         shade.scale.set(s)
@@ -87,14 +93,12 @@ export function captains(v:Visit):Frame {
   }
   function seat(where:HTMLElement,id:number){
     const b=button(where,'Yeti #'+id,()=>pick(id),'face ink','#'+id)
+    b.dataset.id=String(id)
     portrait(b,id)
     return b
   }
   function fill(){
     const {save,bench:daily,wallet}=v.shell
-    bench.replaceChildren()
-    add(bench,'strong','','Your crew')
-    for(const id of save.crew) seat(bench,id)
     roster.replaceChildren()
     const row=add(roster,'div','row')
     if(!wallet?.yetis.length)mine=false
@@ -109,12 +113,31 @@ export function captains(v:Visit):Frame {
       if(save.crew.includes(id))b.classList.add('chosen')
     }
   }
-  let last=''
+  add(bench,'strong','','Your crew')
+  let daily:number[]|undefined,owned:number[]|undefined,crew:number[]=[]
   return ({shell},dt,w,h)=>{
-    const tag=shell.save.crew.join()+':'+shell.bench.join()+':'+shell.wallet?.yetis.length
-    if(last!==tag){last=tag;fill()}
+    if(daily!==shell.bench||owned!==shell.wallet?.yetis){daily=shell.bench;owned=shell.wallet?.yetis;fill()}
+    if(crew!==shell.save.crew){
+      const seats=bench.querySelectorAll<HTMLElement>('.face:not([inert])')
+      shell.save.crew.forEach((id,i)=>{
+        const old=seats[i]
+        if(id===crew[i])return
+        const b=seat(bench,id)
+        if(!old)return
+        const left=old.offsetLeft
+        old.before(b)
+        if(still.matches)return old.remove()
+        old.inert=true
+        old.style.cssText='position:absolute;left:'+left+'px;bottom:6px'
+        const away=old.animate([{transform:'none'},{transform:'translate(-15%,-13%) rotate(-5deg)'},{transform:'translate(-27%,-6%) scale(.78)',opacity:0}],{duration:154,fill:'forwards'})
+        away.oncancel=away.onfinish=()=>old.remove()
+        b.animate([{transform:'translate(22%,30%) rotate(6deg)',opacity:0},{transform:'translate(6%,-7%) rotate(-3deg)',opacity:1,offset:.68},{transform:'none'}],{duration:244,easing:'ease-out'})
+      })
+      crew=shell.save.crew
+      roster.querySelectorAll<HTMLElement>('.face').forEach(b=>b.classList.toggle('chosen',crew.includes(Number(b.dataset.id))))
+    }
     const span=Math.min(w,540,h*.67)
-    floor.style.width=span+'px'
+    if(floor.style.width!==span+'px')floor.style.width=span+'px'
     const wide=Math.max(w,h*.84)
     room.x=boards.x=w/2
     boards.y=h*.274

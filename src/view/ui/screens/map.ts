@@ -1,28 +1,106 @@
+import { Container, Sprite } from 'pixi.js'
+import { makeCaptain } from '../../yeti/index.ts'
 import { BOSSES, LEVELS } from '../../../shared/names.ts'
 import { CLIMBS } from '../../../sim/climbs.ts'
-import type { BossKind, LevelId, Mode } from '../../../shared/seam.ts'
-import { add, art, button, keys, picture, place, still, ui, type Frame, type Visit } from './common.ts'
+import type { BossKind, CaptainKind, LevelId, Mode, Save } from '../../../shared/seam.ts'
+import { add, art, button, keys, picture, place, sound, still, ui, type Frame, type Visit } from './common.ts'
 
 const route=keys(LEVELS)
 // Anchors on the winding stair, in the painting's 350 x 1050 sketch.
 const gates=[[118,851],[122,685],[197,568],[96,482],[176,412],[153,319],[191,246],[172,140]]
 const trips={daily:'Daily tide',endless:'Endless glacier',expedition:'Weekly expedition',together:'Play with a friend'}
-const detours=[[257,756],[274,372],[78,94],[260,913]]
+const detours=[[257,756],[274,372],[81,78],[260,913]]
 
+
+const landings=[[74,863],[87,665],[232,565],[57,473],[213,406],[111,310],[217,235],[133,132]]
+const bends=[
+  [[110,844],[138,817],[168,769],[174,721],[141,695]],
+  [[88,651],[112,629],[164,606],[214,587]],
+  [[218,538],[152,512],[87,497]],
+  [[76,451],[127,429],[154,408],[204,385]],
+  [[223,374],[211,348],[160,333]],
+  [[98,290],[129,269],[187,254]],
+  [[200,211],[151,196],[182,163]]
+]
+const falls=[[221,109,12,34],[262,110,12,33],[286,106,8,27],[254,181,6,20],[263,355,10,32],[269,561,6,46],[55,201,10,15],[153,224,19,18],[126,250,16,11]]
+let previous:Save['stars']|undefined
+export function remember(stars:Save['stars']){previous??={...stars}}
+
+// The stair scrolls with the browser. Trace the captain's actual joints into a small
+// canvas on that scroll layer, then leave the last drawing alone at the landing.
+function climb(land:HTMLElement,kind:CaptainKind,index:number,walk:boolean){
+  const [x,y]=landings[index]
+  const tile=place(add(land,'canvas','guide'),x/3.5,y/10.5)
+  tile.width=tile.height=164
+  const ctx=tile.getContext('2d')!
+  const actor=makeCaptain(kind)
+  const scale=kind==='bram'?.175:.214
+  actor.root.scale.set(scale)
+  function ink(node:Container){
+    if(!node.visible||!node.alpha)return
+    ctx.save()
+    ctx.globalAlpha*=node.alpha
+    ctx.translate(node.x,node.y)
+    ctx.rotate(node.rotation)
+    ctx.scale(node.scale.x,node.scale.y)
+    if(node instanceof Sprite){
+      const {source,frame:f}=node.texture
+      ctx.drawImage(source.resource as CanvasImageSource,f.x,f.y,f.width,f.height,-node.anchor.x*f.width,-node.anchor.y*f.height,f.width,f.height)
+    }else for(const child of node.children)ink(child)
+    ctx.restore()
+  }
+  const path=walk?[landings[index-1],...bends[index-1],[x,y]]:[[x,y]]
+  let end=false,face:1|-1=x<gates[index][0]?1:-1
+  return (t:number,dt:number)=>{
+    if(end)return
+    const u=still.matches||!walk?1:Math.min(1,Math.max(0,(t-.43)/1.16))
+    const step=(path.length-1)*(u-.075*Math.sin(u*Math.PI*2)),i=Math.floor(step)
+    const [a,b]=path[i],[c,d]=path[i+1]??path[i]
+    const px=a+(c-a)*(step-i),py=b+(d-b)*(step-i)
+    if(u===1)face=x<gates[index][0]?1:-1
+    else if(c!==a)face=c>a?1:-1
+    actor.root.position.set(px,py)
+    actor.act(u>0&&u<1?'walk':'idle',t,face)
+    actor.tick(dt)
+    tile.style.transform='translate('+((px-x)/.74)+'%,'+((py-y)/.74)+'%)'
+    ctx.clearRect(0,0,164,164)
+    ctx.save()
+    ctx.translate(82,150)
+    ctx.scale(164/74,164/90)
+    ctx.fillStyle='#160e20a8'
+    ctx.beginPath();ctx.ellipse(1,0,16,3,0,0,Math.PI*2);ctx.fill()
+    ctx.translate(-px,-py)
+    ink(actor.root)
+    ctx.restore()
+    if(u===1){end=true;actor.root.destroy({children:true})}
+  }
+}
 
 export function map(v:Visit):Frame {
   const {root,shell:{save,today}}=v
   const current=route.find(id=>!save.stars[id])??'dam'
+  const before=previous??save.stars,at=route.indexOf(current)
+  const won=v.shell.reward?.stars&&!v.shell.watching&&!still.matches?v.shell.level:null
+  const reveal=!!won&&!before[won]&&route[at-1]===won&&!save.stars[current]
+  previous={...save.stars}
   const scroll=add(root,'div','ascent scroll')
   const land=add(scroll,'div','mountain')
   scroll.style.backgroundImage="url("+art("horizon")+")"
   scroll.style.setProperty('--mountain','url("'+art('ascent')+'")')
   const canvas=add(land,'canvas','spray')
-  canvas.width=700;canvas.height=2100
+  canvas.width=350;canvas.height=1050
   const ctx=canvas.getContext('2d')!
-  ctx.scale(2,2)
+  const guide=climb(land,save.captain,at,reveal)
+  const story:Animation[]=[]
+  const tell=(el:HTMLElement,keys:Keyframe[],delay:number,duration:number)=>{
+    const motion=el.animate(keys,{delay,duration,fill:'backwards',easing:'ease-out'})
+    if(el.classList.contains('yes'))motion.onfinish=()=>sound(el,'star')
+    story.push(motion)
+  }
+  let skip=false
+  root.addEventListener('pointerdown',()=>{skip=true;for(const a of story)a.cancel()},{once:true,capture:true})
   function play(parent:HTMLElement,id:LevelId,mode:Mode,label='Play'){
-    button(parent,label,()=>v.send({c:'level',id,mode}),'action')
+    button(parent,label,()=>{v.close();v.send({c:'level',id,mode})},'action')
   }
   function level(id:LevelId,i:number,locked:boolean){
     const sheet=v.show(LEVELS[id][0])
@@ -95,6 +173,10 @@ export function map(v:Visit):Frame {
   }
   route.forEach((id,i)=>{
     const [x,y]=gates[i],locked=i>0&&!save.stars[route[i-1]]
+    if(reveal&&id===current){
+      const bank=place(add(land,'i','mist clearing'),x/3.5,y/10.5)
+      tell(bank,[{opacity:.98},{opacity:.86,transform:'translate(15%,-8%)',offset:.46},{opacity:0,transform:'translate(74%,-36%)'}],1150,473)
+    }
     if(locked){
       const cloud=place(add(land,'i','mist'),i%2?74:23,y/10.5-4)
       cloud.style.transform='scale('+(i%2?-1:1)+','+(.68+i*.05)+')'
@@ -106,28 +188,40 @@ export function map(v:Visit):Frame {
     place(gate,x/3.5,y/10.5)
     if(save.stars[id]) {
       const row=add(gate,'span','chimes')
-      for(let j=0;j<3;j++) add(row,'i',j<(save.stars[id]??0)?'yes':'')
+      for(let j=0;j<3;j++){
+        const star=add(row,'i',j<save.stars[id]?'yes':'')
+        if(won===id&&j>=Number(before[id]??0)&&j<save.stars[id])
+          tell(star,[{opacity:0,transform:'translateY(-81%) rotate(38deg)'},{opacity:1,transform:'rotate(-17deg)',offset:.49},{transform:'rotate(6deg)',offset:.78},{transform:'none'}],290+j*94,248)
+      }
     } else if(!locked) {
       for(let j=0;j<3;j++) add(gate,'i','vapour')
-      add(gate,'span','next',LEVELS[id][0])
+      const name=add(gate,'span','next',LEVELS[id][0])
+      if(x<104)name.style.translate='12% 0'
+      if(reveal){
+        const dark=add(gate,'i','unlit')
+        tell(dark,[{opacity:1},{opacity:0}],1590,145)
+        tell(name,[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],1735,156)
+      }
     }
   })
   keys(trips).forEach((mode,i)=>{
     const [x,y]=detours[i]
     place(button(land,trips[mode],()=>trip(mode),'trail'),x/3.5,y/10.5)
   })
-  let size="",t=0
+  place(button(land,'Practice',()=>v.send({c:'learn'}),'trail practice'),21,88)
+  let width=0,height=0,t=0
   return (_,dt,w,h)=>{
-    if(size!==w+","+h) {
-      size=w+","+h
+    if(width!==w||height!==h) {
+      width=w;height=h
       scroll.scrollTop=land.offsetTop-scroll.offsetTop+land.offsetHeight*gates[route.indexOf(current)][1]/1050-h*.49
     }
     if(friendBox?.isConnected&&lastFriend!==JSON.stringify([v.shell.friend,v.shell.note])) friend(friendBox)
-    if(still.matches) return
     t+=dt
+    guide(skip?2:t,dt)
+    if(still.matches) return
     ctx.clearRect(0,0,350,1050)
     ctx.fillStyle='#edffff'
-    for(const [x,y,width,drop] of [[221,109,12,34],[262,110,12,33],[286,106,8,27],[254,181,6,20],[263,355,10,32],[269,561,6,46],[55,201,10,15],[153,224,19,18],[126,250,16,11]]){
+    for(const [x,y,width,drop] of falls){
       for(let j=0;j<12;j++){
         const u=(t*(1.3+j*.055)+j*.382+x)%1
         ctx.globalAlpha=.75*Math.sin(Math.PI*u)

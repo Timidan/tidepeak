@@ -9,7 +9,20 @@ export function stall(v:Visit):Frame{
   booth.style.backgroundImage='url('+art('market')+')'
   const stock=keys(GOODS)
   let selected:GoodKind=stock[0],order:GoodKind|undefined
-  const display=picture(booth,art(selected),'display')
+  const display=button(booth,'Try on',tryOn,'display','')
+  const sample=picture(display,art(selected))
+  let preview=false
+  function tryOn(){
+    preview=!preview
+    show()
+  }
+  function show(){
+    // These details are cut from the dressed terrace, village and record player.
+    sample.src=preview?'art/ui/try-'+selected+'.webp':art(selected)
+    display.classList.toggle('fitted',preview)
+    display.setAttribute('aria-label',(preview?'Show item · ':'Try on · ')+GOODS[selected][0])
+    if(!still.matches)display.animate([{transform:'perspective(590px) rotateY(-24deg) rotate(-3deg)'},{transform:'rotate(1deg)',offset:.76},{transform:'none'}],{duration:192,easing:'ease-out'})
+  }
   const name=add(booth,'div','ticket ink')
   const rack=add(booth,'div','goods')
   const info=add(booth,'div','counter')
@@ -21,9 +34,9 @@ export function stall(v:Visit):Frame{
   let tag='',connecting=false
   const picks=stock.map(k=>{
     const b=button(rack,GOODS[k][0],()=>{
-      if(selected===k)return
       selected=k
-      if(!still.matches)display.animate([{transform:'translateY(-14%) rotate(-4deg)'},{transform:'translateY(2%)',offset:.75},{transform:'none'}],{duration:210})
+      preview=true
+      show()
       refresh()
     },'','')
     picture(b,art(k))
@@ -42,7 +55,6 @@ export function stall(v:Visit):Frame{
     const owns=wallet?.goods.includes(selected),worn=save.wearing.includes(selected)
     const pending=paying==='asking'
     const sent=order===selected&&paying==='sent'
-    display.src=art(selected)
     name.textContent=title+' · '+cost.toLocaleString('en-US')+' $LOFI'
     desc.textContent=description
     picks.forEach((p,i)=>p.setAttribute('aria-pressed',String(stock[i]===selected)))
@@ -58,7 +70,7 @@ export function stall(v:Visit):Frame{
     }else{
       connecting=false
       if(owns){
-        button(actions,worn?'Take off':'Put on',()=>v.send({c:'wear',good:selected}),'action')
+        button(actions,worn?'Take off':'Put on',()=>{v.send({c:'wear',good:selected});preview=!worn;show()},'action')
       }else if(selling===false){
         add(actions,'strong','warm','Sales are closed')
       }else if(wallet.lofi<cost){

@@ -1,10 +1,10 @@
-import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
+import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import { VILLAGE } from '../../../shared/names.ts'
 import { bossOf, RARE, yeti } from '../../../shared/book.ts'
 import type { BuildingKind, TowerKind } from '../../../shared/seam.ts'
 import { makeYeti } from '../../yeti/index.ts'
 import { towerIcon } from '../../towers/index.ts'
-import { add, art, button, keys, picture, still, ui, type Frame, type Visit } from './common.ts'
+import { add, art, button, keys, picture, sound, still, ui, type Frame, type Visit } from './common.ts'
 
 const machines:Partial<Record<BuildingKind,TowerKind>>={noodles:'noodle',porch:'organ',falls:'vault',workshop:'prism'}
 const lots=keys(VILLAGE)
@@ -19,7 +19,7 @@ function piece(parent:Container,path:string,x:number,y:number,width:number,heigh
     s.texture=texture
     s.scale.set(Math.min(width/texture.width,height/texture.height))
   }
-  const ready=Assets.get<Texture>(path)
+  const ready=Assets.cache.has(path)&&Assets.get<Texture>(path)
   if(ready)paint(ready)
   else void Assets.load<Texture>(path).then(paint)
   return s
@@ -35,8 +35,15 @@ export function village(v:Visit):Frame {
   scroller.onwheel=e=>{if(!e.deltaX) scroller.scrollLeft+=e.deltaY}
   const world=scene.addChild(new Container())
   piece(world,art('shore'),900,600,road,600)
+  let site=-1,siteY=0,elapsed=2
   const purse=add(root,'div','purse ink')
-  picture(purse,ui('shard'))
+  const source=picture(purse,ui('shard'))
+  const payment=Array.from({length:7},(_,i)=>{
+    const shard=piece(scene,ui('shard'),0,0,19+i%3*3)
+    shard.visible=false
+    return shard
+  })
+  let fromX=0,fromY=0
   const balance=add(purse,'span')
   function inspect(k:BuildingKind){
     const {village,frost}=v.shell.save,stage=village[k]??0
@@ -62,7 +69,8 @@ export function village(v:Visit):Frame {
     const b=button(street,VILLAGE[k][0],()=>inspect(k),'lot ink','')
     b.style.left=x/18+'%';b.style.top=y/6+'%'
     add(b,'span','',VILLAGE[k][0])
-    const state={stage:-1,group,b,update:(_dt:number)=>{}}
+    const lumber=piece(world,art('timber'),x+66,y+5,60+i%3*3)
+    const state={stage:-1,group,b,lumber,update:(_dt:number)=>{}}
     return state
   })
   const {wearing,met,bosses}=v.shell.save
@@ -81,11 +89,12 @@ export function village(v:Visit):Frame {
     const size=[95,130,169,209][stage]
     shadow(group,0,-8,size*.42)
     if(!stage){
-      piece(group,art('timber'),0,0,78+i%3*8)
+      plot.lumber.position.set(group.x+3,group.y)
       picture(b,ui('mallet'))
       if(k==='tubs'&&wearing.includes('jadeTubs')) piece(group,art('jadeTubs'),-60,-24,98)
       return
     }
+    plot.lumber.x=group.x+(i%2?-1:1)*size*.4
     const jade=k==='tubs'&&wearing.includes('jadeTubs')
     const house=piece(group,art(jade?'jadeTubs':k+stage),0,0,size)
     const seat=({tubs:0,noodles:1,porch:2} as Partial<Record<BuildingKind,number>>)[k]
@@ -93,6 +102,7 @@ export function village(v:Visit):Frame {
     const occupant=guest&&makeYeti(guest)
     let bowl:Sprite|undefined
     if(occupant){
+      occupant.root.visible=!raising
       const tub=k==='tubs',eating=k==='noodles'
       group.addChild(occupant.root)
       occupant.root.scale.set((tub?size*.42:eating?66:68)/occupant.height)
@@ -110,27 +120,47 @@ export function village(v:Visit):Frame {
     }
     const spray=k==='falls'?group.addChild(new Graphics()):null
     let t=raising?0:2
-    const sling=raising?group.addChild(new Graphics()):null
+    const parts:Container[]=[]
+    house.visible=!raising
     if(raising){
+      site=group.x;siteY=group.y;elapsed=0
+      const origin=source.getBoundingClientRect(),box=root.getBoundingClientRect()
+      fromX=origin.x+origin.width/2-box.x;fromY=origin.bottom-box.y
       const hit=picture(b,ui('mallet'),'strike')
       const rope=picture(b,art('coil'),'haul')
       rope.onanimationend=()=>{hit.remove();rope.remove()}
     }
     plot.update=dt=>{
       if(house.width<=1)return
-      t+=dt
-      if(sling&&!sling.destroyed){
-        // Lift on a pair of tied lines, set down on the foundation and pull the lines free.
-        const lift=Math.min(1,t/.23),drop=Math.min(1,Math.max(0,(t-.23)/.4))
-        house.y=-(25+32*Math.sin(lift*Math.PI/2))*(1-drop*drop)
-        if(t>.63)house.y=-5*Math.sin((t-.63)*24)**2*Math.max(0,1-(t-.63)*4)
-        const release=Math.min(1,Math.max(0,(t-.78)/.26))
-        const x=house.width*.29,y=house.y-house.height*.13-release**2*410
-        sling.clear()
-        for(const [color,width] of [[0x30131a,6],[0xc87d36,3.8],[0xffdf91,1.6]]){
-          sling.moveTo(-x-8,-400).lineTo(-x,y).quadraticCurveTo(0,y+8,x,y).lineTo(x+8,-400).stroke({color,width})
+      t=still.matches?2:t+dt
+      // Follow the hoops around a tub, the beam under a roof, or the joints on a post.
+      if(t>=.8){
+        house.visible=true
+        if(parts.length){
+          for(const part of parts)part.destroy({children:true})
+          parts.length=0
         }
-        if(release===1||still.matches){house.y=0;sling.destroy()}
+      }else if(!parts.length){
+        const w=house.width/2,h=house.height,tub=k==='tubs'
+        const seams=tub?(stage===1?[.76,.45]:stage===2?[.68,.36]:[.78,.52]):k==='lanterns'?[.85,.55]:[.72,.43]
+        const cut=[h,h*seams[0],h*seams[1],0]
+        const bow=tub?[0,w*.32,w*.56,0]:[0,-4,5,0]
+        for(let j=0;j<3;j++){
+          const section=group.addChild(new Container())
+          const layer=section.addChild(new Sprite(house.texture))
+          layer.anchor.copyFrom(house.anchor)
+          layer.scale.copyFrom(house.scale)
+          const a=cut[j]-h,b=cut[j+1]-h
+          layer.mask=section.addChild(new Graphics().moveTo(-w,a).quadraticCurveTo(0,a+bow[j],w,a)
+            .lineTo(w,b).quadraticCurveTo(0,b+bow[j+1],-w,b).closePath().fill(0xffffff))
+          parts.push(section)
+        }
+      }
+      for(let j=0;j<parts.length;j++){
+        const part=parts[j],u=Math.min(1,Math.max(0,(t-.14-j*.17)/.27))
+        part.alpha=Math.min(1,u*4)
+        part.rotation=(j===1?-.06:.03)*(1-u)
+        part.y=-(1-u*u)*(k==='tubs'?15+3*j:29+5*j)
       }
       if(occupant){
         if(bowl){
@@ -139,7 +169,8 @@ export function village(v:Visit):Frame {
           bowl.position.set(-28-6*sip,-6-19*sip)
           bowl.rotation=-.24*sip
         }
-        occupant.root.visible=t>.78
+        occupant.root.visible=t>.68
+        occupant.root.alpha=Math.min(1,Math.max(0,(t-.68)*9))
         if(bowl)bowl.visible=occupant.root.visible
         occupant.tick(dt,0)
       }
@@ -173,14 +204,20 @@ export function village(v:Visit):Frame {
     const path=Math.min(80,Math.max(14,720/walkers.length-29))+t.id%8
     let time=i*1.93
     return (dt:number)=>{
-      time+=dt
+      const attention=elapsed-i*.024
+      const watch=Math.abs(band.x-site)<224&&attention>0&&attention<1.06
+      if(!watch)time+=dt
       const half=1.9+path*.04+(t.id%13)*.1,phase=time%(half*2)
       const u=phase%half/half
       const face=phase<half?1:-1
       band.x=center-path*face*Math.cos(Math.PI*u)
       band.visible=!(seat!==undefined&&plots[seat].stage>0)&&band.x*world.scale.x+world.x>-120&&band.x*world.scale.x+world.x<root.clientWidth+120
       if(band.visible){
-        guest.pose('walk',face)
+        const toward=site>band.x?1:-1
+        const tilt=watch?Math.min(1,attention*7,(1.06-attention)*5):0
+        guest.pose(watch?'cooled':'walk',watch?toward:face)
+        guest.root.rotation=-toward*.19*tilt
+        guest.root.y=-3*tilt
         guest.tick(dt,0)
       }
     }
@@ -207,11 +244,26 @@ export function village(v:Visit):Frame {
     right.style.visibility=scroller.scrollLeft+w>=road*scale-1?"hidden":"visible"
     world.position.set(-scroller.scrollLeft,(h-scale*600)/2)
     if(balance.textContent!==save.frost+' frost') balance.textContent=save.frost+' frost'
-    plots.forEach((plot,i)=>{
+    for(let i=0;i<plots.length;i++){
+      const plot=plots[i]
       const stage=save.village[lots[i]]??0
       if(plot.stage!==stage)build(i,stage)
+      plot.lumber.visible=stage<3&&save.frost>=v.prices.village[lots[i]][Number(stage)]
       plot.update(dt)
-    })
-    crowd.forEach(tick=>tick(dt))
+    }
+    if(elapsed<1.6){
+      elapsed=still.matches?2:elapsed+dt
+      const target=site*scale+world.x
+      for(let i=0;i<payment.length;i++){
+        const shard=payment[i],u=(elapsed-i*.031)/.32
+        if(shard.visible&&u>=1&&i%3===0&&!still.matches)sound(root,'shard')
+        shard.visible=u>=0&&u<1
+        if(!shard.visible)continue
+        shard.x=fromX+(target-fromX)*u+(i%2?-1:1)*(27+i*4)*Math.sin(Math.PI*u)
+        shard.y=fromY+(siteY*scale+world.y-fromY-28)*u*u
+        shard.rotation=u*(i%2?4:-5)
+      }
+    }
+    for(const tick of crowd)tick(dt)
   }
 }
