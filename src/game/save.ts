@@ -4,7 +4,7 @@ import { PRICES } from '../sim/data.ts';
 
 export const LEVEL_ORDER: LevelId[] = ['cork', 'glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'];
 export const keep = { get: (k: string) => { try { return localStorage.getItem('tidepeak.' + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('tidepeak.' + k, v); } catch { /* private page */ } } };
-const START: Save = { stars: {}, frost: 0, village: {}, captain: 'lofi', captains: ['lofi'], machines: ['siphon', 'mortar', 'bell', 'wheel'], crew: [52, 194, 524], met: [], bosses: [], tunes: [], endless: 0, daily: null };
+const START: Save = { stars: {}, frost: 0, village: {}, captain: 'lofi', captains: ['lofi'], machines: ['siphon', 'mortar', 'bell', 'wheel'], crew: [52, 194, 524], met: [], bosses: [], tunes: ['keys'], mix: ['keys'], endless: 0, daily: null, expedition: null, wearing: [] };
 export function open(): Save { try { return { ...structuredClone(START), ...JSON.parse(keep.get('save') ?? '{}') }; } catch { return structuredClone(START); } }
 
 const CLIMB_OPENS: Partial<Record<LevelId, TowerKind[]>> = { cork: ['bathhouse', 'harpoon'], glass: ['brazier'], baths: ['kettle'] };

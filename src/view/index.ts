@@ -10,6 +10,7 @@ import { streams } from './water/index.ts'
 import { loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
 import { loadTowers, makeProps, makeTower } from './towers/index.ts'
 import { Ui } from './ui/index.ts'
+import { Screens } from './ui/screens/index.ts'
 
 async function realParts(): Promise<Parts> {
   await Promise.all([loadYetis(),loadTowers()])
@@ -69,6 +70,7 @@ function createView():View {
       if (overlay) world.addChild(new Sprite(overlay)).setSize(WORLD.w,WORLD.h)
       world.addChild(people.sky,fx.air,air.root,people.portrait)
       const ui = new parts.Ui(host,layout,prices,send)
+      const scene = app.stage.addChild(new Container()), screens = new Screens(host,scene,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       let state:GameState | undefined, cost = 1/60, paused = false
       resize = ()=>{
@@ -90,7 +92,7 @@ function createView():View {
       const observer = new ResizeObserver(resize)
       observer.observe(host)
       function tap(event:PointerEvent) {
-        if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.title || (state.phase!=='calm' && state.phase!=='wave')) return
+        if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.title || state.shell.screen!=='fight' || (state.phase!=='calm' && state.phase!=='wave')) return
         const box = canvas.getBoundingClientRect(), s = world.scale.x
         const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s
         const pt:Pt = [x,y]
@@ -109,8 +111,13 @@ function createView():View {
         for (const [i,p] of layout.pads.entries()) {
           const tower = state.towers.find(t=>t.pad===i)
           const at = {x:world.x+p.at[0]*s,y:world.y+p.at[1]*s}
-          offer(p.at,77,()=>tower?ui.openTower(tower,at):ui.openPad(i,p.kind,at),tower?135:0)
+          // A frozen machine and a vault worth emptying want the tap itself; everything else opens its menu.
+          const direct = tower && (tower.iced>0 || (tower.kind==='vault' && tower.store>=.5 && state.phase==='wave'))
+          if (!state.twist || state.twist.k!=='dam' || !state.twist.smashed.includes(i))
+            offer(p.at,77,()=>direct?send({c:'tapTower',tower:tower.id}):tower?ui.openTower(tower,at):ui.openPad(i,p.kind,at),tower?135:0)
         }
+        const reach = state.twist.k==='glass' ? 84 : state.twist.k==='whirl' ? 150 : state.twist.k==='cascade' ? 120 : 0
+        if (reach) for (const [spot,at] of layout.spots.entries()) offer(at,reach,()=>send({c:'twist',spot}))
         if (x>=0 && x<=WORLD.w) for (const road of river.roads) {
           const hit = road.nearest(x,y)
           offer(road.at(hit.f),78,()=>send({c:'move',x,y}))
@@ -128,6 +135,11 @@ function createView():View {
         if (still) { ui.update(now,events); return }
         if (dt>0) cost += (Math.min(.12,dt/now.shell.speed)-cost)*.06
         const low = motion.matches || cost>.024
+        const around = !now.shell.title && now.shell.screen!=='fight'
+        world.visible = !around
+        scene.visible = around
+        screens.frame(now,events,dt,host.clientWidth||innerWidth,host.clientHeight||innerHeight)
+        if (around) { ui.update(now,events); app.render(); return }
         const step = motion.matches ? dt*.25 : dt
         river.frame(prev,now,f,step)
         people.frame(prev,now,events,f,dt,motion.matches)
@@ -140,6 +152,7 @@ function createView():View {
         observer.disconnect()
         canvas.removeEventListener('pointerdown',tap)
         ui.destroy()
+        screens.destroy()
         people.destroy()
         river.destroy()
         app.destroy(true,{children:true})

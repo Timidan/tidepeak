@@ -68,18 +68,27 @@ export type Twist =
   | { k: 'dam'; cracks: { flow: number }[]; smashed: number[] /* pads broken for good */ };
 
 /** Around the fight rather than in it. `title` shows the living level behind the logo until the player starts. */
-export type Screen = 'title' | 'map' | 'fight' | 'village' | 'almanac' | 'jukebox' | 'captains';
+export type Screen = 'title' | 'map' | 'fight' | 'village' | 'almanac' | 'jukebox' | 'captains' /* captain and crew */ | 'stall' /* what $LOFI buys: looks only */;
 export type Mode = 'climb' | 'daily' | 'endless' | 'expedition' | 'together';
 export type BuildingKind = 'tubs' | 'lanterns' | 'noodles' | 'falls' | 'teahouse' | 'workshop' | 'porch' | 'lookout';
 /** What the player keeps between fights, on this phone. */
-export interface Save { stars: Partial<Record<LevelId, 1 | 2 | 3>>; frost: number /* shards to spend in the village */; village: Partial<Record<BuildingKind, 1 | 2 | 3>>; captain: CaptainKind; captains: CaptainKind[]; machines: TowerKind[]; crew: number[] /* yeti ids */; met: number[] /* yeti ids cooled, for the almanac */; bosses: BossKind[]; tunes: string[]; endless: number; daily: { day: string; score: number } | null }
-export interface Shell { title: boolean; screen: Screen; mode: Mode; level: LevelId; paused: boolean; speed: 1 | 2; sound: boolean; best: number /* most lives ever saved here, 0 if never won */; save: Save }
+/** The parts of the music a player can mix. One comes with each level. */
+export type TuneKind = 'keys' | 'harp' | 'drums' | 'bass' | 'bells' | 'flute' | 'shaker' | 'crackle';
+/** What the stall sells. Looks only: nothing here changes a fight. */
+export type GoodKind = 'goldWater' | 'festivalDecks' | 'jadeTubs' | 'snowLanterns' | 'koiPond' | 'goldRecord';
+export interface Save { stars: Partial<Record<LevelId, 1 | 2 | 3>>; frost: number /* shards to spend in the village */; village: Partial<Record<BuildingKind, 1 | 2 | 3>>; captain: CaptainKind; captains: CaptainKind[]; machines: TowerKind[]; crew: number[] /* yeti ids */; met: number[] /* yeti ids cooled, for the almanac */; bosses: BossKind[]; tunes: TuneKind[]; mix: TuneKind[] /* the ones switched on */; endless: number /* best wave */; daily: { day: string; score: number } | null; expedition: { at: 0 | 1 | 2; cards: CardKind[]; lives: number } | null /* half way through a weekly expedition */; wearing: GoodKind[] }
+export interface Shell { title: boolean; screen: Screen; mode: Mode; level: LevelId; paused: boolean; speed: 1 | 2; sound: boolean; best: number /* most lives ever saved here, 0 if never won */; save: Save;
+  bench: number[] /* the six yetis anyone may borrow today */; today: { day: string; daily: LevelId; expedition: [LevelId, LevelId, LevelId]; week: string };
+  reward: { stars: 0 | 1 | 2 | 3; frost: number; machines: TowerKind[]; tune: TuneKind | null; next: LevelId | null } | null /* what the fight just finished brought */;
+  wallet: { address: string; lofi: number; yetis: number[]; goods: GoodKind[] } | null; paying: 'no' | 'asking' | 'sent' | 'failed';
+  friend: { code: string; state: 'waiting' | 'here' | 'gone' } | null /* playing together: the code to send a friend */ }
 
+export interface Captain { kind: CaptainKind; x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop' /* its big move */; at: number /* seconds into it */; pop: number /* 0..1 ready */ }
 export interface GameState {
-  t: number; phase: 'calm' | 'wave' | 'cards' | 'won' | 'lost'; wave: number; waves: number; countdown: number;
+  t: number; phase: 'calm' | 'wave' | 'cards' | 'won' | 'lost'; wave: number; waves: number /* 0 when it never ends */; countdown: number;
   lives: number; maxLives: number; shards: number; valves: { to: number /* the channel it feeds now */; ready: number }[]; weirs: { closed: boolean; ready: number }[];
   enemies: Enemy[]; towers: Tower[]; shots: Shot[]; patches: Patch[]; helpers: Helper[]; traps: Trap[]; links: Link[]; drops: Drop[]; soaking: { yeti: Traits; tub: number }[];
-  captain: { kind: CaptainKind; x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop' /* its big move */; at: number; pop: number /* 0..1 ready */ };
+  captain: Captain; mate: Captain | null /* a friend's captain when two play */; score: number;
   machines: TowerKind[] /* what can be built here */; cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: Partial<Record<SupplyKind, number>> /* owned; more can be bought */; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
   portable: { bed: number; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
   plugs: { bed: number; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
@@ -93,13 +102,13 @@ export type GameEvent =
   | { e: 'ring'; tower: number; x: number; y: number; r: number } | { e: 'build' | 'upgrade' | 'sell' | 'slot' | 'overheat' | 'backfire' | 'ice' | 'smash'; tower: number; x: number; y: number }
   | { e: 'valve'; valve: number; bed: number } | { e: 'weir'; weir: number /* -1 for one the player dropped in */; bed: number; closed: boolean } | { e: 'burst'; bed: number; volume: number } | { e: 'freeze' } | { e: 'cork' }
   | { e: 'wave'; n: number } | { e: 'boss'; enemy: Enemy } | { e: 'offer' } | { e: 'card'; card: CardKind } | { e: 'pickup'; kind: Drop['kind']; x: number; y: number } | { e: 'pop'; captain: CaptainKind; x: number; y: number; r: number } | { e: 'splash'; x: number; y: number }
-  | { e: 'supply'; kind: SupplyKind; x: number; y: number } | { e: 'trap'; kind: TrapKind; x: number; y: number; sprung: boolean } | { e: 'seal'; at: Pt[] } | { e: 'tide'; up: boolean } | { e: 'rudder'; open: boolean } | { e: 'unlock'; pad: number } | { e: 'ringMove'; ring: 0 | 1 | 2 } | { e: 'fill' /* the scale is struck in balance */; x: number; y: number } | { e: 'bolt'; valve: number } | { e: 'swap'; a: Pt; b: Pt }
+  | { e: 'supply'; kind: SupplyKind; x: number; y: number } | { e: 'trap'; kind: TrapKind; x: number; y: number; sprung: boolean } | { e: 'seal'; at: Pt[] } | { e: 'tide'; up: boolean } | { e: 'rudder'; open: boolean } | { e: 'unlock'; pad: number } | { e: 'ringMove'; ring: 0 | 1 | 2 } | { e: 'fill' /* the scale is struck in balance */; x: number; y: number } | { e: 'bolt'; valve: number } | { e: 'rogue' /* Sui Legend's wave */; x: number; y: number; r: number } | { e: 'swap'; a: Pt; b: Pt }
   | { e: 'dry'; bed: number } | { e: 'nope'; why: 'shards' | 'busy' | 'wrongPad' | 'cooling' | 'locked' } | { e: 'won' | 'lost' };
 export type Command =
   | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ } | { c: 'tapTower'; tower: number } /* lets a vault go, thaws a frozen machine */
   | { c: 'valve'; valve: number } | { c: 'weir'; weir: number } | { c: 'twist'; spot: number } /* taps this level's own thing */ | { c: 'move'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number }
   | { c: 'supply'; kind: SupplyKind; bed?: number; at?: number /* channel and cell, for a gate */; tower?: number /* for a copy */; x?: number; y?: number } | { c: 'trap'; kind: TrapKind; x: number; y: number } | { c: 'next' }
-  | { c: 'play' } | { c: 'again' } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } | { c: 'go'; to: Screen } | { c: 'level'; id: LevelId; mode?: Mode } | { c: 'captain'; kind: CaptainKind } | { c: 'crew'; ids: number[] } | { c: 'raise'; what: BuildingKind } /* these go to the shell, not the rules */;
+  | { c: 'play' } | { c: 'again' } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } | { c: 'go'; to: Screen } | { c: 'level'; id: LevelId; mode?: Mode } | { c: 'captain'; kind: CaptainKind } | { c: 'crew'; ids: number[] } | { c: 'raise'; what: BuildingKind } | { c: 'mix'; tune: TuneKind } | { c: 'wear'; good: GoodKind } | { c: 'wallet' } /* connect or leave */ | { c: 'buy'; good: GoodKind } | { c: 'cheer'; yeti: number /* a tip in $LOFI for a yeti */ } | { c: 'friend'; code?: string /* join this one; without it, start one */ } /* these go to the shell, not the rules */;
 
 /** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps.
  *  `prev` and `now` are separate snapshots, safe to keep until the next call. Things keep their id, so match by id. Each event is handed over exactly once, in the frame after it happened. */

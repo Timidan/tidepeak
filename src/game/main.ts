@@ -1,7 +1,7 @@
 import 'pixi.js/unsafe-eval'; // pages that forbid eval still get a picture
 import { Assets, DOMAdapter } from 'pixi.js';
-import book from '../data/yetis.json';
-import { STEP, type Command, type GameEvent, type GameState, type Layout, type LevelId, type Shell, type Traits } from '../shared/seam.ts';
+import { STEP, type Command, type GameEvent, type GameState, type Layout, type LevelId, type Shell } from '../shared/seam.ts';
+import { bossOf, nth, yeti } from '../shared/book.ts';
 import { CORK, PRICES } from '../sim/data.ts';
 import { Sim } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
@@ -11,19 +11,15 @@ import { finish, keep, open, raise, reached, store } from './save.ts';
 Assets.setPreferences({ preferWorkers: false });
 const early = (window as unknown as { early?: Record<string, Promise<Response>> }).early ?? {}, plain = DOMAdapter.get(); // index.html has already asked for the biggest pictures
 DOMAdapter.set({ ...plain, fetch: (url, options) => { const name = Object.keys(early).find(f => String(url).endsWith(f)); if (!name) return plain.fetch(url, options); const p = early[name]; delete early[name]; return p.catch(() => plain.fetch(url, options)); } });
-const words = book.words as Record<string, string[]>, keys = ['fur', 'eyes', 'mouth', 'head', 'clothes', 'aura', 'face'] as const;
-const traits = (row: number[]) => Object.fromEntries([['id', row[0]], ...keys.map((k, i) => [k, words[k][row[i + 1]]])]) as unknown as Traits;
-const list = book.list as number[][], yeti = (id: number) => traits(list.find(r => r[0] === id)!);
-const BOSS: Traits = { id: 1630, fur: 'None', eyes: 'Normal', mouth: 'None', head: 'None', clothes: 'None', aura: 'None', face: 'None', one: 'Volcanic Yeti' };
 const layouts = import.meta.glob<Layout>('../data/levels/*.json', { eager: true, import: 'default' }), plan = (id: LevelId) => layouts[`../data/levels/${id}.json`];
 
-const save = open(), shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: Number(keep.get('best')) || 0, save };
+const save = open(), shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: Number(keep.get('best')) || 0, save, bench: [], today: { day: '', daily: 'cork', expedition: ['cork', 'cork', 'cork'], week: '' }, reward: null, wallet: null, paying: 'no', friend: null };
 const audio = new Audio(); audio.sound(shell.sound);
 let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false;
 
 function fresh() {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0], crowd = Array.from({ length: 60 }, (_, i) => traits(list[(seed + i * 7919) % list.length]));
-  sim = new Sim({ layout: plan(shell.level), climb: CORK, crew: save.crew.map(yeti), crowd, bosses: { volcanic: BOSS }, seed }); waiting = []; spare = 0; prev = now = snapshot();
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0], crowd = Array.from({ length: 60 }, (_, i) => nth(seed % 5000 + i * 7919));
+  sim = new Sim({ layout: plan(shell.level), climb: CORK, crew: save.crew.flatMap(id => yeti(id) ?? []), crowd, bosses: { volcanic: bossOf('volcanic') }, seed }); waiting = []; spare = 0; prev = now = snapshot();
 }
 const snapshot = (): GameState => ({ ...sim.look(), shell: { ...shell } });
 /** Puts a level on the screen and starts its fight. */

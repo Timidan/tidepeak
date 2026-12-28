@@ -32,7 +32,7 @@ export class Sim {
         else if (inside) { const [x, y] = path.at(best.at); this.fords.push({ road, bed, at: best.at, cell: best.cell, x, y }); inside = false; } } }
     const home = this.goal = [L.valves[0].at[0], L.valves[0].at[1] + 190];
     this.s = { t: 0, phase: 'calm', wave: 0, waves: setup.climb.waves.length, countdown: 14, lives: 20, maxLives: 20, shards: setup.climb.shards, valves: L.valves.map(v => ({ to: v.to[0], ready: 0 })), weirs: L.weirs.map(() => ({ closed: false, ready: 0 })), helpers: [], traps: [], links: [], machines: setup.climb.machines, twist: { k: 'cork' },
-      patches: [], drops: [], soaking: [], captain: { kind: 'lofi', x: home[0], y: home[1], face: 1, act: 'idle', at: 0, pop: .5 }, cards: [], offer: [], crew: setup.crew, supply: { portableWeir: 1 }, surge: 0, pressure: 1, cork: 0,
+      patches: [], drops: [], soaking: [], captain: { kind: 'lofi', x: home[0], y: home[1], face: 1, act: 'idle', at: 0, pop: .5 }, mate: null, score: 0, cards: [], offer: [], crew: setup.crew, supply: { portableWeir: 1 }, surge: 0, pressure: 1, cork: 0,
       portable: [], plugs: [], coming: [], beat: 0 };
     this.plan(0); for (let i = 0; i < 200; i++) this.flow(1);
   }
@@ -40,7 +40,7 @@ export class Sim {
   /** What the view may see: a copy that never changes afterwards. */
   look(): Omit<GameState, 'shell'> {
     const plain = <T extends object>(o: T): T => ({ ...o }), s = this.s;
-    return { ...s, valves: s.valves.map(plain), weirs: s.weirs.map(plain), helpers: s.helpers.map(plain), traps: s.traps.map(plain), links: [...s.links], twist: structuredClone(s.twist), patches: s.patches.map(plain), drops: s.drops.map(plain), soaking: [...s.soaking], captain: { ...s.captain }, cards: [...s.cards], offer: [...s.offer], supply: { ...s.supply },
+    return { ...s, valves: s.valves.map(plain), weirs: s.weirs.map(plain), helpers: s.helpers.map(plain), traps: s.traps.map(plain), links: [...s.links], twist: structuredClone(s.twist), patches: s.patches.map(plain), drops: s.drops.map(plain), soaking: [...s.soaking], captain: { ...s.captain }, mate: s.mate && { ...s.mate }, cards: [...s.cards], offer: [...s.offer], supply: { ...s.supply },
       portable: s.portable.map(plain), plugs: s.plugs.map(plain), coming: s.coming.map(c => [...c]), enemies: this.enemies.map(plain), towers: this.towers.map(plain), shots: this.shots.map(plain),
       water: { trunk: this.trunk.slice(), beds: this.channels.map(c => c.v.slice()), cold: this.channels.map(c => c.cold.slice()), frozen: this.frozen } };
   }

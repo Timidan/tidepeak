@@ -1,5 +1,5 @@
 // Every name and line the player reads about the rules. The words say what a thing does, never more.
-import type { BossKind, BuildingKind, CaptainKind, CardKind, ClimberKind, LevelId, SupplyKind, TowerKind, TrapKind } from './seam.ts';
+import type { BossKind, BuildingKind, CaptainKind, CardKind, ClimberKind, GoodKind, LevelId, SupplyKind, TowerKind, TrapKind, TuneKind } from './seam.ts';
 
 export const TOWERS: Record<TowerKind, { name: string; does: string; finals: [[string, string], [string, string]] }> = {
   siphon: { name: 'Bamboo siphon', does: 'Rapid jets at one yeti', finals: [['Pressure needle', 'Goes through everyone in a line'], ['Split nozzle', 'Three jets at once']] },
@@ -49,4 +49,10 @@ export const LEVELS: Record<LevelId, [string, string]> = {
 export const VILLAGE: Record<BuildingKind, [string, string]> = {
   tubs: ['Cedar tubs', 'Room for more bosses to stay'], lanterns: ['Copper lanterns', 'Light the village, and earn a little more frost'], noodles: ['Noodle stall', 'Opens the noodle catapult'], falls: ['Waterfall', 'Opens the walrus vault'],
   teahouse: ['Tea house', 'Captains come to stay'], workshop: ['Workshop', 'Opens the seal prism'], porch: ['Music porch', 'Opens the coral organ and the jukebox'], lookout: ['Lookout', 'See who climbs in the next three waves'],
+};
+export const TUNES: Record<TuneKind, string> = { keys: 'Warm keys', harp: 'Mountain harp', drums: 'Water drums', bass: 'Deep bass', bells: 'Ice bells', flute: 'Cedar flute', shaker: 'Rice shaker', crackle: 'Record crackle' };
+/** name, what it looks like, price in $LOFI */
+export const GOODS: Record<GoodKind, [string, string, number]> = {
+  goldWater: ['Golden water', 'Your channels run gold at the edges', 3000], festivalDecks: ['Festival decks', 'Flags and paper lamps on every machine', 2500], jadeTubs: ['Jade tubs', 'Cooled yetis soak in carved jade', 2000],
+  snowLanterns: ['Snow lanterns', 'Lamps of packed snow around the village', 1200], koiPond: ['Koi pond', 'A pond with real koi in the village', 1500], goldRecord: ['Gold record', 'A golden record on the jukebox', 1000],
 };
