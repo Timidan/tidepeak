@@ -71,6 +71,7 @@ export function map(v:Visit):Frame {
       add(sheet,'p','',LEVELS[today.daily][0])
       if(save.daily?.day===today.day) add(sheet,'p','','Best today · '+save.daily.score)
       play(sheet,today.daily,mode)
+      if(v.shell.tapes?.daily && !v.shell.friend) button(sheet,'Watch your best',()=>v.send({c:'watch',what:'daily'}),'plank')
     } else if(mode==='endless'){
       add(sheet,'p','','Best wave · '+save.endless)
       if(save.stars.drydock) play(sheet,'glass',mode)

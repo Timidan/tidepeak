@@ -180,7 +180,8 @@ export class Ui implements UiPart {
       this.find('.lesson').hidden = true
       if (!title && this.sound.parentElement !== this.controls) this.speed.before(this.sound)
       this.modal.replaceChildren()
-      this.find('.stats').hidden = this.find('.dock').hidden = !this.modal.hidden
+      this.find('.stats').hidden = !this.modal.hidden
+      this.find('.dock').hidden = !this.modal.hidden || !!s.shell.watching
       if (!this.modal.hidden) {
         this.guide.hidden = true
         this.guide.dataset.hint = ''
@@ -194,7 +195,7 @@ export class Ui implements UiPart {
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
-              button('restart','Start again',()=>this.send({c:'again'})),this.go('map'))
+              button('restart',s.shell.watching?'Play':'Start again',()=>this.send({c:'again'})),this.go('map'))
           }
         }
         else if (s.phase === 'cards') this.cards(s.offer)
@@ -208,11 +209,11 @@ export class Ui implements UiPart {
     if (!this.modal.hidden) return
     text(this.speed,speed+'×')
     const friend=this.find('.friend')
-    const status=s.shell.friend?.state ?? (s.mate?'here':'')
+    const status=s.shell.watching?'watching':s.shell.friend?.state ?? (s.mate?'here':'')
     if (friend.hidden===!!status) friend.hidden=!status
     if (friend.dataset.status!==status) {
       friend.dataset.status=status
-      text(friend,status==='gone'?'Friend left':status==='waiting'?'Waiting':'Friend here')
+      text(friend,status==='watching'?'Watching':status==='gone'?'Friend left':status==='waiting'?'Waiting':'Friend here')
     }
     const calm = s.phase === 'calm'
     const hand=s.cards.join(',')
@@ -769,6 +770,7 @@ export class Ui implements UiPart {
     })
     if (next) main.setAttribute('aria-label','Next · '+LEVELS[next][0])
     routes.append(main,this.go('map'),this.go('village'))
+    if (shell.tapes?.last && !shell.watching && !shell.friend) routes.append(button('route','Watch',()=>this.send({c:'watch',what:'last'})))
   }
 
   close() {

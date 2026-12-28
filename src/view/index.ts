@@ -93,7 +93,7 @@ function createView():View {
       const observer = new ResizeObserver(resize)
       observer.observe(host)
       function tap(event:PointerEvent) {
-        if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.title || state.shell.screen!=='fight' || (state.phase!=='calm' && state.phase!=='wave')) return
+        if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.watching || state.shell.title || state.shell.screen!=='fight' || (state.phase!=='calm' && state.phase!=='wave')) return
         const box = canvas.getBoundingClientRect(), s = world.scale.x
         const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s+world.pivot.y
         const pt:Pt = [x,y]
