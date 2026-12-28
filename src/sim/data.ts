@@ -19,15 +19,15 @@ export const CARD_AFTER = [2, 6], CORK_AFTER = 5;
 
 type Group = [EnemyKind, number, Side, number, number]; // who, how many, which road, seconds between, seconds before the first
 export const WAVES: Group[][] = [
-  [['walker', 6, 0, 2.2, 0]],
-  [['walker', 5, 1, 2, 0], ['walker', 4, 0, 2, 5], ['boilover', 1, 0, 1, 12]],
-  [['walker', 8, 1, 1.6, 0], ['sprinter', 4, 0, 1.6, 7]],
-  [['boilover', 2, 0, 5, 0], ['walker', 9, 1, 1.5, 3], ['sprinter', 3, 1, 1.2, 15]],
-  [['walker', 9, 0, 1.4, 0], ['sprinter', 6, 1, 1.4, 5], ['boilover', 2, 1, 5, 9]],
-  [['boilover', 3, 1, 4, 0], ['walker', 11, 0, 1.2, 2], ['sprinter', 4, 0, 1, 17]],
-  [['sprinter', 7, 0, 1.1, 0], ['sprinter', 7, 1, 1.1, 6], ['walker', 10, 1, 1.1, 10]],
-  [['boilover', 3, 0, 3.5, 0], ['boilover', 3, 1, 3.5, 4], ['walker', 8, 0, 1, 8], ['walker', 8, 1, 1, 12]],
-  [['walker', 12, 0, .8, 0], ['walker', 12, 1, .8, 6], ['sprinter', 5, 0, .9, 12], ['sprinter', 5, 1, .9, 15], ['boilover', 3, 1, 3, 18]],
-  [['volcanic', 1, 0, 1, 2], ['walker', 10, 1, 1.4, 4], ['sprinter', 6, 1, 1.2, 20], ['boilover', 3, 0, 4, 16], ['walker', 10, 0, 1.4, 26], ['boilover', 3, 1, 4, 34]],
+  [['walker', 6, 0, 3.1, 0]],
+  [['walker', 5, 1, 2.8, 0], ['walker', 4, 0, 2.8, 5], ['boilover', 1, 0, 1.4, 12]],
+  [['walker', 8, 1, 2, 0], ['sprinter', 4, 0, 2, 7]],
+  [['boilover', 2, 0, 6.2, 0], ['walker', 9, 1, 1.9, 3], ['sprinter', 3, 1, 1.5, 15]],
+  [['walker', 9, 0, 1.8, 0], ['sprinter', 6, 1, 1.8, 5], ['boilover', 2, 1, 6.2, 9]],
+  [['boilover', 3, 1, 5, 0], ['walker', 11, 0, 1.5, 2], ['sprinter', 4, 0, 1.2, 17]],
+  [['sprinter', 7, 0, 1.4, 0], ['sprinter', 7, 1, 1.4, 6], ['walker', 10, 1, 1.4, 10]],
+  [['boilover', 3, 0, 4.4, 0], ['boilover', 3, 1, 4.4, 4], ['walker', 8, 0, 1.2, 8], ['walker', 8, 1, 1.2, 12]],
+  [['walker', 12, 0, 1, 0], ['walker', 12, 1, 1, 6], ['sprinter', 5, 0, 1.1, 12], ['sprinter', 5, 1, 1.1, 15], ['boilover', 3, 1, 3.8, 18]],
+  [['volcanic', 1, 0, 1.2, 2], ['walker', 10, 1, 1.8, 4], ['sprinter', 6, 1, 1.5, 20], ['boilover', 3, 0, 5, 16], ['walker', 10, 0, 1.8, 26], ['boilover', 3, 1, 5, 34]],
 ];
 export const tougher = (wave: number) => 1 + .1 * (wave - 1) + .026 * (wave - 1) * (wave - 1);

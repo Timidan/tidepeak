@@ -1,5 +1,6 @@
 // Pictures of a page at phone size, at chosen moments, with real touches in between.
 // node tools/shot.mjs src/view/yeti/demo.html internal/tmp/yeti --size 390x844 --do "wait 800; shot; tap 195 400; wait 300; shot"
+// --gpu gl draws with the real graphics chip instead of the processor (run it outside the sandbox).
 // Also prints anything the page logs as an error, and the frames drawn each second. `eval <js>` runs a line in the page and prints it. `drag x y x2 y2` drags.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
@@ -10,7 +11,7 @@ const [w, h] = (opt('size') ?? '390x844').split('x').map(Number), scale = +(opt(
 const root = resolve(import.meta.dirname, '..'); mkdirSync(root + '/internal/tmp', { recursive: true }); mkdirSync(dirname(resolve(out)), { recursive: true });
 const server = /^https?:/.test(page) ? null : await createServer({ root, logLevel: 'error', cacheDir: `internal/tmp/vite-${process.pid}`, server: { port: 4600 + process.pid % 900, host: '127.0.0.1', hmr: false, watch: null } });
 await server?.listen(); const url = server ? `http://127.0.0.1:${server.config.server.port}/${page}` : page;
-const profile = mkdtempSync(root + '/internal/tmp/chrome-'), browser = spawn('chromium', ['--headless=new', '--no-sandbox', '--remote-debugging-pipe', '--mute-audio', '--hide-scrollbars', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const profile = mkdtempSync(root + '/internal/tmp/chrome-'), browser = spawn('chromium', ['--headless=new', '--no-sandbox', '--remote-debugging-pipe', '--mute-audio', '--hide-scrollbars', ...(opt('gpu') ? ['--use-angle=' + opt('gpu'), '--enable-gpu'] : ['--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let id = 0, buf = '', session; const wait = new Map(), sleep = ms => new Promise(r => setTimeout(r, ms));
 browser.stdio[4].on('data', d => { buf += d; let i; while ((i = buf.indexOf('\0')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
   if (m.id) { wait.get(m.id)?.(m.error ? { error: m.error } : m.result); wait.delete(m.id); }
