@@ -7,7 +7,7 @@ import { Sim, type Player, type Setup } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
 import { loadOnes } from '../view/yeti/index.ts';
 import { Audio } from './audio.ts';
-import { finish, keep, open, raise, reached, store } from './save.ts';
+import { finish, keep, open, raise, reached, store, tour } from './save.ts';
 import { bench, setupFor, today } from './today.ts';
 import * as wallet from './wallet.ts';
 import { pack, unpack, type Run } from './run.ts';
@@ -94,10 +94,13 @@ function chase() {
   const { sim: s, tape: t, marks } = rival;
   for (let i = 0; i < 60; i++) { const { phase, wave } = (s as any).s; if (s.steps >= t.steps || phase === 'won' || phase === 'lost') { const score = s.look().score; if (score === t.score) shell.rival = { ...shell.rival!, score }; else { rival = null; shell.rival = { ...shell.rival!, old: true }; } return; } const at = s.steps; s.step(t.log.filter(l => l[0] === at).map(l => l[1])); if (phase === 'wave' && (s as any).s.phase !== 'wave') marks[wave] = s.look().score; }
 }
-/** Hands the day's best run to the phone's own share sheet, or copies its link. */
-function share(said: (word: string) => void) {
-  const run = keep.get('daily.run'); if (!run) return; const url = location.href.split('#')[0] + '#run=' + run, copy = () => navigator.clipboard.writeText(url).then(() => said('Copied'), () => said('Not copied'));
-  if (navigator.share) navigator.share({ title: 'Tidepeak', text: `I scored ${save.daily?.score ?? 0} on today’s tide in Tidepeak. Beat it.`, url }).catch(e => { if (e?.name !== 'AbortError') void copy(); }); else void copy();
+/** Sends a fight to other people: the day's best run goes as a link that plays it, any other fight as the game's address. By the phone's own share sheet, as a post on X, or as a picture. */
+function share(said: (word: string) => void, how?: 'x' | 'picture') {
+  const daily = shell.screen !== 'fight' || shell.mode === 'daily' /* the map sends the day's best too */, run = daily && keep.get('daily.run'), url = location.origin + location.pathname + (run ? '#run=' + run : ''), text = daily ? `I scored ${save.daily?.score ?? 0} on today’s tide in Tidepeak. Beat it.` : now.phase === 'won' ? `I held ${LEVELS[shell.level][0]} in Tidepeak with ${now.lives} of ${now.maxLives} lives left.` : `I reached wave ${now.wave} on ${LEVELS[shell.level][0]} in Tidepeak.`;
+  const copy = () => navigator.clipboard.writeText(url).then(() => said('Copied'), () => said('Not copied')), hand = (what: ShareData, or: () => unknown) => navigator.share(what).catch(e => { if (e?.name !== 'AbortError') void or(); });
+  if (how === 'x') window.open('https://x.com/intent/post?' + new URLSearchParams({ text, url }), '_blank', 'noopener');
+  else if (how === 'picture') void view.postcard?.(now).then(png => { const file = new File([png], 'tidepeak.png', { type: 'image/png' }), put = () => { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); said('Saved'); }; if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) void hand({ files: [file], text, url }, put); else put(); }).catch(() => said('Not saved'));
+  else if (typeof navigator.share === 'function') void hand({ title: 'Tidepeak', text, url }, copy); else void copy();
 }
 /** Seconds until a valve or a gate can be turned again. A tap a little too early waits for it instead of being lost. */
 const wait4 = (c: Command) => c.c === 'valve' ? now.valves[c.valve]?.ready ?? 0 : c.c === 'weir' ? now.weirs[c.weir]?.ready ?? 0 : 0;
@@ -108,7 +111,8 @@ function send(c: Command) {
   else if (c.c === 'skip') { keep.set('practised', '1'); if (save.stars.cork) visit('map'); else void climb('cork'); }
   else if (c.c === 'again') void climb(shell.level, shell.mode);
   else if (c.c === 'watch') { const t = c.what === 'last' ? done : c.what === 'rival' ? rival?.tape : dailyTape(); if (t && !friend) void climb(t.level, t.mode, undefined, t); }
-  else if (c.c === 'share') share(c.said);
+  else if (c.c === 'share') share(c.said, c.how);
+  else if (c.c === 'tour') shell.tour = tour(save);
   else if (c.c === 'go') visit(c.to);
   else if (c.c === 'level') void climb(c.id, c.mode);
   else if (c.c === 'captain') { if (save.captains.includes(c.kind)) { save.captain = c.kind; store(save); } }
@@ -152,6 +156,7 @@ function frame(time: number) {
   view.frame(prev, now, events, spare / STEP, shell.paused ? 0 : dt * shell.speed); audio.frame(now, events); events = [];
 }
 const host = document.getElementById('game')!;
+if (new URLSearchParams(location.search).has('tour')) shell.tour = tour(save);
 fresh(); shell.tapes = { last: false, daily: !!dailyTape(), send: window.top === window }; meet(unpack(new URLSearchParams(location.hash.slice(1)).get('run')), true); if (!rival) meet(unpack(keep.get('rival')));
 host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'again' }); });
 addEventListener('pointerdown', () => void audio.start(), { once: true });
@@ -173,4 +178,4 @@ if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fr
   until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { (sim as any).towers.length = 0; s.lives = 2; }
     for (let n = 0; n < 60000 && s.phase !== phase; n++) { if (phase === 'won') s.lives = 20; sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve', valve: 0 }]); } prev = now = snapshot(); return s.phase + ' ' + s.wave; },
   /** leaves the last moment of a level to the game itself, so the win and its rewards are the real ones */ win() { const s = (sim as any).s; this.skip(s.waves || 12); (sim as any).queue.length = 0; (sim as any).enemies.length = 0; s.phase = 'wave'; return s.wave; },
-  /** opens any level as if everything had been earned */ all() { for (const l of ['cork', 'glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'] as const) save.stars[l] ??= 1; save.machines = Object.keys(PRICES.build) as TowerKind[]; save.captains = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina']; }, open: climb, save, sim: () => sim, look: () => now, send, audio } });
+  /** opens any level as if everything had been earned */ all() { if (!shell.tour) send({ c: 'tour' }); }, open: climb, save, sim: () => sim, look: () => now, send, audio } });

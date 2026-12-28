@@ -31,4 +31,11 @@ export function raise(s: Save, what: BuildingKind): boolean {
   const level = s.village[what] ?? 0, price = (PRICES.village[what] as number[])[level] as number | undefined; if (price === undefined || s.frost < price) return false;
   s.frost -= price; s.village[what] = (level + 1) as 1 | 2 | 3; const machine = VILLAGE_OPENS[what]; if (machine) add(s.machines, [machine]); if (what === 'teahouse') add(s.captains, TEAHOUSE[level]); store(s); return true;
 }
-export const store = (s: Save) => keep.set('save', JSON.stringify(s));
+let real: Save | null = null; // while everything is open: what the player has truly earned
+/** Opens every dam, machine, captain, building and tune to look around, or closes them again. What was earned is kept as it was; only the day's score and the looks being worn carry over. */
+export function tour(s: Save): boolean {
+  if (real) { Object.assign(s, real, { daily: s.daily, wearing: s.wearing }); real = null; return false; }
+  real = structuredClone(s);
+  Object.assign(s, { stars: Object.fromEntries(LEVEL_ORDER.map(l => [l, s.stars[l] ?? 1])), village: Object.fromEntries(Object.keys(PRICES.village).map(b => [b, 3])), machines: Object.keys(PRICES.build), captains: ['lofi', ...TEAHOUSE.flat()], tunes: [...TUNES], mix: s.mix.length ? s.mix : [...TUNES] }); return true;
+}
+export const store = (s: Save) => keep.set('save', JSON.stringify(real ? { ...real, daily: s.daily, wearing: s.wearing } : s));
