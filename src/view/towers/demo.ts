@@ -14,7 +14,8 @@ const ground = new Sprite(await Assets.load(layout.painting))
 ground.y = -240
 map.addChild(ground)
 const props = makeProps()
-const kinds: TowerKind[] = ['siphon','mortar','bell','wheel']
+// ?kinds=organ,vault,prism,noodle shows other machines in the four columns
+const kinds = (new URLSearchParams(location.search).get('kinds')?.split(',') ?? ['siphon','mortar','bell','wheel']) as TowerKind[]
 let dry = false, fog = false, turn = false, clock = 0, side: 0 | 1 = 0
 function build(parent: Container,kind: TowerKind,step: number,x:number,y:number,id:number) {
   const tower: Tower = {kind,id,x,y,level:Math.min(3,step) as Tower['level'],final:Math.max(0,step-3) as Tower['final'],
@@ -40,7 +41,7 @@ const rigs = steps.flatMap((step,i)=>kinds.map((k,j)=>{
   return build(bench,k,step,135+j*270,y,i*4+j)
 }))
 const placed = layout.pads.map(({kind,at:[x,y]},i)=>{
-  const m = build(map,kind==='water'?'wheel':kinds[i%3],kind==='water' ? (i===9?5:i-5) : [1,2,3,4,5,4][i],x,y-240,i+30)
+  const m = build(map,kind==='water'?(kinds.includes('vault')?'vault':'wheel'):kinds.filter(k=>k!=='wheel'&&k!=='vault')[i%3],kind==='water' ? (i===9?5:i-5) : [1,2,3,4,5,4][i],x,y-240,i+30)
   m.base.scale.set(.82+.26*(y-510)/1820)
   return m
 })
