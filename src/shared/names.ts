@@ -56,3 +56,9 @@ export const GOODS: Record<GoodKind, [string, string, number]> = {
   goldWater: ['Golden water', 'Your channels run gold at the edges', 3000], festivalDecks: ['Festival decks', 'Flags and paper lamps on every machine', 2500], jadeTubs: ['Jade tubs', 'Cooled yetis soak in carved jade', 2000],
   snowLanterns: ['Snow lanterns', 'Lamps of packed snow around the village', 1200], koiPond: ['Koi pond', 'A pond with real koi in the village', 1500], goldRecord: ['Gold record', 'A golden record on the jukebox', 1000],
 };
+/** One line for each level's own rule, shown once. */
+export const TWISTS: Record<LevelId, string> = {
+  cork: 'Half way up, the old ice cork bursts: twice the water.', glass: 'Tap a floor plug and the bridge empties onto the road below.', baths: 'Vents blow steam in your eyes. Run water over them first.',
+  drydock: 'The tide comes in every second wave. Keep the rudder wet and it stays shut.', cistern: 'Cool three yetis at a lock at once and it opens.', whirl: 'The pool pulls hardest on its tallest ring. Tap it to move the ring.',
+  cascade: 'When the two pans are level, strike the scale.', dam: 'The dam cracks as it walks. Its water is yours too.',
+};
