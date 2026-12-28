@@ -20,7 +20,7 @@ DOMAdapter.set({ ...plain, fetch: (url, options) => { const name = Object.keys(e
 const layouts = import.meta.glob<Layout>('../data/levels/*.json', { eager: true, import: 'default' }), plan = (id: LevelId) => layouts[`../data/levels/${id}.json`];
 
 const save = open(), now0 = today(), best = (id: LevelId) => Number(keep.get('best.' + id) ?? (id === 'cork' ? keep.get('best') : 0)) || 0;
-const shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: best('cork'), save, bench: bench(now0.day), today: now0, reward: null, wallet: null, paying: 'no', friend: null };
+const shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: best('cork'), save, bench: bench(now0.day), today: now0, reward: null, wallet: null, paying: 'no', friend: null, test: wallet.test, coin: wallet.coin, trial: 'no', spring: null, rows: null, posting: 'no' };
 const audio = new Audio(), school = new School(); audio.sound(shell.sound);
 let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false, drawn: LevelId = 'cork', friend: Friend | null = null, duo: Begin | undefined;
 /** A finished run: what it started from and every tap with its step. The rules play it again exactly. */
@@ -42,7 +42,7 @@ const behind = (name: string, change: () => unknown) => cover = cover.then(async
 /** The next mountain's pictures arrive while the map or the reward is being looked at. */
 const warm = () => { const id = Object.keys(LEVELS).find(l => !save.stars[l as LevelId]) as LevelId | undefined; if (id && id !== drawn) void view.warm(plan(id)); };
 /** Between the mountain and the places around it. */
-const visit = (to: Screen) => { const change = () => { shell.screen = to; shell.title = to === 'title'; shell.paused = false; if (to === 'map') warm(); }, out = (s: Screen) => s === 'title' || s === 'fight'; if (out(shell.screen) === out(to)) change(); else void behind('', change); };
+const visit = (to: Screen) => { const change = () => { shell.screen = to; shell.title = to === 'title'; shell.paused = false; if (to === 'map') warm(); if (to !== 'title') void arrive(to); }, out = (s: Screen) => s === 'title' || s === 'fight'; if (out(shell.screen) === out(to)) change(); else void behind('', change); };
 /** Puts a level on the screen and starts its fight. */
 async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin, tape: Tape | null = null) {
   if (mode === 'together' && !begin && !tape) { if (friend) return friend.say({ level: id }); mode = 'climb'; } duo = begin; // the relay answers both phones with the same start
@@ -54,8 +54,25 @@ async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin, tape: Tap
 /** Everything that waits for the player's wallet ends here, with the reason in words when it didn't work. */
 async function sui(work: () => Promise<unknown>, paid = false) {
   shell.note = undefined; if (paid) shell.paying = 'asking';
-  try { await work(); if (paid) shell.paying = 'sent'; } catch (e) { if (paid) shell.paying = 'failed'; shell.note = !wallet.names().length ? 'This browser has no Sui wallet. Open Tidepeak inside your wallet’s own browser.' : paid && !wallet.selling() ? 'The stall isn’t open yet.' : /reject|denied|cancel/i.test(String(e)) ? 'You said no in your wallet. Nothing was spent.' : 'Your wallet didn’t answer. Nothing was spent.'; }
-  if (paid && shell.wallet) shell.wallet = await wallet.look(shell.wallet.address).catch(() => shell.wallet);
+  try { await work(); if (paid) shell.paying = 'sent'; } catch (e) { if (paid) shell.paying = 'failed'; const why = String(e); console.warn(why); shell.note = /No Sui wallet/.test(why) ? 'This browser has no Sui wallet. Open Tidepeak inside your wallet’s own browser.' : /enough/.test(why) ? 'That’s all the free wallets for today. Come back tomorrow.' : paid && !wallet.selling() ? 'The stall isn’t open yet.' : /reject|denied|cancel/i.test(why) ? 'You said no in your wallet. Nothing was spent.' : 'That didn’t go through. Try again in a moment.'; }
+  if (paid && shell.wallet) shell.wallet = await wallet.look().catch(() => shell.wallet);
+}
+/** The free test wallet comes back by itself the first time a place that needs it is opened. */
+let back: Promise<void> | null = null; const wake = () => back ??= (async () => { if (!wallet.test || shell.wallet || !wallet.selling()) return; const w = await wallet.trial(true); if (w) { shell.wallet = w; shell.trial = 'on'; } })().catch(() => { back = null; });
+/** What each place shows from Sui is read when it is opened, and again every few seconds while it stays open. */
+async function arrive(to: Screen) {
+  posting(); if (!wallet.selling() || to === 'map' || to === 'fight' || to === 'jukebox') return; await wake();
+  if (to === 'spring' || to === 'village') for (;;) { if (!shell.spring?.doing) { const s = await wallet.spring().catch(() => null); if (s && !shell.spring?.doing) shell.spring = s; } if (shell.screen !== 'spring') return; await nap(5000); if (shell.screen !== 'spring') return; }
+  if (to === 'board') shell.rows = await wallet.top(today().day).catch(() => shell.rows);
+}
+/** One change to the spring: the wallet signs it, then the place shows what Sui says afterwards. */
+function pour(doing: NonNullable<NonNullable<Shell['spring']>['doing']>, work: () => Promise<unknown>) { const s = shell.spring; if (!s || s.doing) return; shell.spring = { ...s, doing }; void sui(async () => { await work(); audio.play('pour', .5); }).then(async () => { shell.spring = await wallet.spring().catch(() => ({ ...s, doing: null })); }); }
+/** The day's best run can go on the board once, and again if it is beaten. */
+const posting = () => { const run = unpack(keep.get('daily.run')); if (shell.posting !== 'asking') shell.posting = !wallet.selling() || run?.day !== today().day ? 'no' : keep.get('posted') === run.day + run.score ? 'posted' : 'can'; };
+async function trial() { shell.trial = 'making'; try { shell.wallet = await wallet.trial(); shell.trial = 'on'; } catch (e) { shell.trial = 'no'; throw e; } }
+async function post() {
+  const run = unpack(keep.get('daily.run')); if (!run || shell.posting === 'asking') return; shell.posting = 'asking'; shell.note = undefined;
+  try { await wake(); if (!shell.wallet) await trial(); await wallet.post(run); keep.set('posted', run.day + run.score); shell.posting = 'posted'; shell.rows = await wallet.top(run.day).catch(() => shell.rows); } catch (e) { console.warn(e); shell.posting = 'failed'; }
 }
 function play(code?: string) {
   friend?.leave(); shell.friend = null; shell.note = undefined; if (!canPlay()) { shell.note = 'Playing with a friend opens with the public release.'; return; }
@@ -64,7 +81,7 @@ function play(code?: string) {
 /** Keeps the run that just ended. The day's best is written down too: its day and taps are all it takes. */
 function tape() {
   done = { setup, log: sim.log, steps: sim.steps, level: shell.level, mode: shell.mode, reward: shell.reward }; shell.tapes = { ...shell.tapes!, last: true };
-  if (shell.mode === 'daily' && now.score >= (save.daily?.score ?? 0)) { keep.set('daily.run', pack({ day: shell.today.day, log: sim.log, steps: sim.steps, score: now.score })); shell.tapes.daily = true; }
+  if (shell.mode === 'daily' && now.score >= (save.daily?.score ?? 0)) { keep.set('daily.run', pack({ day: shell.today.day, log: sim.log, steps: sim.steps, score: now.score })); shell.tapes.daily = true; posting(); }
 }
 /** A run of any day, ready to play: the day itself says which level, crew and machines. */
 function tapeOf(run: Run): Tape { const t = today(new Date(run.day + 'T12:00:00Z')); return { ...run, setup: setupFor('daily', t.daily, plan(t.daily), save, t, 0), level: t.daily, mode: 'daily', reward: null }; }
@@ -99,6 +116,10 @@ function send(c: Command) {
   else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => { shell.wallet = await wallet.connect(c.name); }); }
   else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
   else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
+  else if (c.c === 'trial') { if (shell.trial === 'no') void sui(trial).then(() => arrive(shell.screen)); }
+  else if (c.c === 'spring') { if (c.do === 'yeti') { const s = shell.spring; if (s) shell.spring = { ...s, yeti: c.yeti }; void sui(() => wallet.sit(c.yeti)); } else if (c.do === 'park') pour('park', () => wallet.park(c.amount, shell.spring?.yeti ?? save.crew[0])); else if (c.do === 'take') pour('take', () => wallet.take(c.amount)); else if (c.do === 'send') pour('send', wallet.flow); else pour('release', wallet.release); }
+  else if (c.c === 'post') void post();
+  else if (c.c === 'top') void wallet.fetchRun(c.run).then(text => { const run = unpack(text); if (run && !friend) { const t = tapeOf(run); void climb(t.level, t.mode, undefined, t); } else shell.note = 'That run can’t be read.'; }, () => { shell.note = 'Walrus didn’t answer. Try again in a moment.'; });
   else if (c.c === 'wear') { if (shell.wallet?.goods.includes(c.good)) { save.wearing = save.wearing.includes(c.good) ? save.wearing.filter(g => g !== c.good) : [...save.wearing, c.good]; store(save); } }
   else if (c.c === 'friend') play(c.code);
   else if (duo && friend && (c.c === 'pause' || c.c === 'speed')) friend.say({ [c.c]: true });

@@ -59,7 +59,7 @@
   & .sign:before,& .sign:after {content:'';position:absolute;top:-2px;width:10px;height:10px;background:var(--peg) center/cover;clip-path:circle(48%)}
   & .sign:before {left:calc(11.5% - 5px)}
   & .sign:after {right:calc(11.5% - 5px)}
-  & .restart {margin-top:12px;rotate:2deg;background:var(--shelf) center / 100% 100% no-repeat;width:182px;height:61px;padding-bottom:13px;
+  & .restart {margin-top:12px;rotate:2deg;will-change:transform; /* its own layer: tilted outlined words can vanish on some graphics chips */ background:var(--shelf) center / 100% 100% no-repeat;width:182px;height:61px;padding-bottom:13px;
     font-size:20px;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink);filter:var(--shadow)}
   & .teacher button.sign.down {translate:-50% 4px}
   & .dock {bottom:max(10px,env(safe-area-inset-bottom));width:auto;left:8px;right:72px;translate:none;align-items:end;filter:var(--shadow)}
@@ -361,4 +361,14 @@
 }
 @media (min-width:481px) {
   #game:has(> .tide-ui) {max-width:min(480px,56.25dvh);max-height:932px;margin:auto}
+}
+.tide-ui {
+  & .doors {display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
+  & .doors .restart {width:auto;min-width:99px;height:53px;margin:0;padding:0 19px 11px;font-size:clamp(18px,5.1cqw,23px)}
+  & .doors .restart:first-child {rotate:-3deg}
+  & .intro .sound {position:absolute;top:var(--top);left:0}
+  & .daily-routes {width:100%;column-gap:3px}
+  & .daily-routes>div {width:100%;display:flex;justify-content:center;gap:18px}
+  & .daily-routes .route {width:auto;margin:0;padding:0 8px}
+  & .daily-routes>div .route {color:#bafffa;padding:0 6px}
 }

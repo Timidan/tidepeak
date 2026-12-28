@@ -41,3 +41,21 @@ export function keys<K extends string>(table:Record<K,unknown>) {return Object.k
 export function sound(root:HTMLElement,detail:'sheet'|'star'|'shard'){
   root.dispatchEvent(new CustomEvent('tidepeak:tell',{detail,bubbles:true}))
 }
+
+export function walletButtons(v:Visit,host:HTMLElement){
+  const {test,trial,paying}=v.shell
+  const busy=trial==='making'||paying==='asking'
+  if(test){
+    const free=add(host,'div','free-wallet ink')
+    button(free,trial==='making'?'Making your wallet…':'Start a free test wallet',()=>v.send({c:'trial'}),'action').disabled=busy
+    add(free,'small','','1.2 test SUI, on us')
+  }
+  button(host,'Connect wallet',()=>{
+    const list=v.shell.wallets??[]
+    if(list.length<2)return v.send({c:'wallet'})
+    const inside=host.closest('dialog')
+    const sheet=inside?host:v.show('Connect wallet')
+    if(inside)host.replaceChildren()
+    for(const name of list)button(sheet,name,()=>{if(!inside)v.close();v.send({c:'wallet',name})},'action')
+  },test?'ink secondary':'action').disabled=busy
+}

@@ -1,10 +1,13 @@
 // Two small jobs for Tidepeak. The relay keeps two phones on the same fight, and the referee replays a daily run before its score counts.
-// node --experimental-strip-types server/index.ts        PORT, and REFEREE_KEY (a 32-byte ed25519 seed in hex) to seal scores
+// node --experimental-strip-types server/index.ts        PORT, REFEREE_KEY (a 32-byte ed25519 seed in hex) to seal scores, and TEST_WALLET (a test network key) to fill free test wallets
 import { createPrivateKey, createPublicKey, randomInt, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { bcs } from '@mysten/sui/bcs';
+import { SuiGrpcClient } from '@mysten/sui/grpc';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+import { Transaction } from '@mysten/sui/transactions';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Command, Layout, LevelId } from '../src/shared/seam.ts';
 import { yeti } from '../src/shared/book.ts';
@@ -13,6 +16,7 @@ import { CLIMBS } from '../src/sim/climbs.ts';
 import { Sim, type Player } from '../src/sim/sim.ts';
 import { setupFor, today } from '../src/game/today.ts';
 import { pack, type Run } from '../src/game/run.ts';
+import chain from '../src/data/chain.json' with { type: 'json' };
 
 const STEPS = 3 /* rules steps in a turn */, TURN = 100 /* ms */, FIGHT = new Set(['build', 'upgrade', 'sell', 'slot', 'tapTower', 'valve', 'weir', 'supply', 'trap', 'twist', 'move', 'pop', 'next', 'pickup', 'card']), CAPTAINS = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina'];
 /** A command as a fight may use it: a known name, and only whole or plain numbers and short words with it. */
@@ -68,12 +72,23 @@ const seed = process.env.REFEREE_KEY, key = seed ? createPrivateKey({ key: Buffe
 export function seal(board: string, day: string, player: string, score: number, run: Buffer) { if (!key) return null; const said = Buffer.concat([bcs.Address.serialize(board).toBytes(), bcs.string().serialize(day).toBytes(), bcs.Address.serialize(player).toBytes(), bcs.u64().serialize(score).toBytes(), bcs.vector(bcs.u8()).serialize(run).toBytes()]); return sign(null, said, key).toString('hex'); }
 export const referee = () => key && createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 
+// --- the free test wallet ---
+/** On the test network only: fills a new player's wallet with 1.2 test SUI, enough for one stay in the spring and its fees, and some of the stall's stand-in coin. One at a time, once an address, a few a day from one place. */
+const purse = process.env.TEST_WALLET && chain.network === 'testnet' ? Ed25519Keypair.fromSecretKey(process.env.TEST_WALLET) : null, sui = new SuiGrpcClient({ network: 'testnet', baseUrl: chain.node }), given = new Map<string, number>(); let before: Promise<unknown> = Promise.resolve(); setInterval(() => given.clear(), 864e5).unref();
+function drip(address: string, who: string): Promise<string> {
+  if (!purse) throw new Error('closed'); if (given.has(address) || (given.get(who) ?? 0) >= 5 || (given.get('all') ?? 0) >= 200) throw new Error('enough'); given.set(address, 1); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 0) + 1);
+  const next = before.then(async () => { const tx = new Transaction(); tx.transferObjects([tx.coin({ balance: 1_200_000_000n }), tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] })], address);
+    const t = await sui.signAndExecuteTransaction({ transaction: tx, signer: purse, include: { effects: true } }); if (!t.Transaction) throw new Error('Sui turned it away'); await sui.waitForTransaction({ digest: t.Transaction.digest }); return t.Transaction.digest; });
+  before = next.catch(() => { given.delete(address); }); return next;
+}
+
 /** Asks for a score in the last minute, from each address and from everybody. */ const asked = new Map<string, number>(); setInterval(() => asked.clear(), 60e3).unref();
 const http = createServer((q, r) => {
   r.setHeader('access-control-allow-origin', '*'); r.setHeader('access-control-allow-headers', 'content-type'); if (q.method === 'OPTIONS') return void r.writeHead(204).end();
-  if (q.url === '/health') return void r.end('ok'); if (q.method !== 'POST' || q.url !== '/score') return void r.writeHead(404).end();
+  if (q.url === '/health') return void r.end('ok'); if (q.method !== 'POST' || (q.url !== '/score' && q.url !== '/drip')) return void r.writeHead(404).end();
   const who = String(q.headers['x-forwarded-for'] ?? q.socket.remoteAddress).split(',').pop()!.trim(); if ((asked.get(who) ?? 0) >= 6 || (asked.get('all') ?? 0) >= 60) return void r.writeHead(429).end('wait a minute'); for (const k of [who, 'all']) asked.set(k, (asked.get(k) ?? 0) + 1);
   let body = ''; q.on('data', d => { body += d; if (body.length > 3e5) q.destroy(); }); q.on('end', async () => {
+    if (q.url === '/drip') { try { const { address } = JSON.parse(body); if (!ID.test(address)) return void r.writeHead(400).end('that is not an address'); r.setHeader('content-type', 'application/json'); return void r.end(JSON.stringify({ digest: await drip(address, who) })); } catch (e) { const why = (e as Error).message; console.log('drip', why); return void r.writeHead(why === 'enough' ? 429 : 503).end(why); } }
     // ponytail: replays on the relay's own thread, about half a second a run; a worker thread when many arrive at once
     let run: Run, got: ReturnType<typeof replay>, player: string, board: string;
     try { const said = JSON.parse(body); ({ player, board } = said); if (player && !(ID.test(player) && ID.test(board))) throw new Error('not an address'); got = replay(said.day, said.log, said.steps); run = { day: said.day, steps: got.steps, score: got.score, log: said.log.filter((l: any) => fair(l[1]) && l[0] < got.steps) }; } catch { return void r.writeHead(400).end('that is not a run'); }

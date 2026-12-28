@@ -11,6 +11,9 @@ import { keys } from './common.ts'
 const host=document.querySelector('main')!, menu=document.querySelector('details')!
 const [destination,profile,result]=document.querySelectorAll('select')
 const query=new URLSearchParams(location.search)
+for(const name of ['spring','board'])destination.add(new Option(name,name))
+menu.style.top='auto'
+menu.style.bottom='6px'
 destination.value=query.get('place')||'map'
 profile.value=query.get('save')||'new'
 const day='2026-12-28'
@@ -31,6 +34,14 @@ function sample():Shell{
   }
   return {title:false,screen:destination.value as Shell['screen'],level:'cork',mode:'climb',paused:false,speed:1,sound:true,best:0,save,
     bench:daily,today:{day,daily:'baths',expedition:['cork','glass','whirl'],week:'52'},reward:null,
+    rows:query.has('unread')?null:Array.from({length:full?10:n*3},(_,i)=>({
+      player:'0x'+(100032+i*1423).toString(16)+'28af'+(53278-i*347).toString(16),
+      mine:i===2,score:8650-225*i,run:'replay-'+i})),
+    posting:n?'can':'no',
+    test:!query.has('real'),trial:'no',coin:'TEST',wallets:['Mountain','Sea'],
+    spring:query.has('unread')?null:{coin:'SUI',decimals:9,least:100000000,purse:2000000000,
+      parked:full?1250000000:0,earned:full?1234:0,free:750000000,rate:3.42,yeti:daily[2],warm:full,
+      sent:{wells:8400000000,yetis:2100000000},doing:null,went:null},
     selling:result.selectedIndex!==2,wallet:full?account:null,paying:'no',friend:null}
 }
 let shell=sample()
@@ -43,9 +54,38 @@ function send(c:Command){
   if(c.c==='level'||(c.c==='go'&&c.to==='title')){menu.open=true;return}
   if(c.c==='go'){shell.screen=c.to;destination.value=c.to;if(c.to==='jukebox')void audio.start()}
   if(c.c==='wallet')shell.wallet=shell.wallet?null:account
+  const current=shell
+  if(c.c==='post'){
+    current.posting='asking'
+    setTimeout(()=>{current.posting=result.selectedIndex===1?'failed':'posted'},800)
+  }
+  if(c.c==='trial'){
+    current.trial='making'
+    setTimeout(()=>{current.wallet=account;current.trial='on'},700)
+  }
+  if(c.c==='spring'&&current.spring){
+    if(c.do==='yeti'){current.spring={...current.spring,yeti:c.yeti};return}
+    current.note=undefined
+    current.spring={...current.spring,doing:c.do}
+    const water={...current.spring,sent:{...current.spring.sent}}
+    setTimeout(()=>{
+      current.spring=water
+      water.doing=null
+      if(result.selectedIndex===1){current.note='Wallet declined';return}
+      if(c.do==='park'||c.do==='take'){
+        const change=c.do==='park'?c.amount:-c.amount
+        water.parked+=change;water.purse-=change
+      }else if(c.do==='release')water.parked=water.earned=0
+      else{
+        const jar=Math.floor(water.earned/5)
+        water.sent.wells+=water.earned-jar;water.sent.yetis+=jar;water.earned=0
+      }
+      water.warm=water.parked>=water.least
+      water.went='#demo-'+Date.now()
+    },500)
+  }
   if(c.c==='wear')s.wearing=s.wearing.includes(c.good)?s.wearing.filter(g=>g!==c.good):[...s.wearing,c.good]
   if(c.c==='cheer'||c.c==='buy'){
-    const current=shell
     current.paying='asking'
     setTimeout(()=>{
       if(result.selectedIndex===1){current.paying='failed';return}

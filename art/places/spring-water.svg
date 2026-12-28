@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="294" height="108" viewBox="0 0 294 108">
+<defs>
+ <radialGradient id="deep" cx=".48" cy=".75" r=".76">
+ <stop stop-color="#ceffff"/><stop offset=".25" stop-color="#32f6f1"/><stop offset=".54" stop-color="#08c8de"/><stop offset=".81" stop-color="#046980"/><stop offset="1" stop-color="#12334f"/></radialGradient>
+</defs>
+<ellipse cx="147" cy="54" rx="147" ry="54" fill="url(#deep)"/>
+<g fill="#ecffff">
+<path opacity=".4" d="M8 53Q20 24 92 12Q69 21 43 25L50 26ZM245 20Q277 27 285 44L263 34 269 35ZM14 72L48 77 59 76 113 92 139 92 163 99 108 98 123 96 69 90Z"/>
+<path opacity=".23" d="M7 61L39 56 28 53 60 47 43 45 97 39 89 36 148 33 105 41 125 45 71 47 52 56 70 58ZM199 67L213 59 274 46 236 59 263 59 225 66 231 69 206 68 171 84 154 81Z"/>
+<path opacity=".8" d="M36 80Q58 89 110 99L99 95 112 95 66 86 62 87ZM201 100Q270 89 283 70L252 84 232 86 241 88ZM13 67L29 70 23 66 41 68 27 63ZM193 22L223 25 217 28 239 29 244 32 212 30 213 27Z"/>
+<path fill="none" stroke="#acffff" stroke-width="2" opacity=".57" d="M22 50Q37 31 100 27M226 40Q269 46 264 57Q262 69 227 73M72 61Q50 73 93 78L86 75 156 85M109 17L130 14 170 15"/>
+</g></svg>

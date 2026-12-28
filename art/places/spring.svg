@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="340" viewBox="0 0 400 340">
+<defs>
+ <linearGradient id="slate" x2=".94" y2=".31">
+  <stop stop-color="#f8cd92"/><stop offset=".12" stop-color="#9b8780"/><stop offset=".4" stop-color="#52657a"/><stop offset=".78" stop-color="#2f4155"/><stop offset="1" stop-color="#152437"/>
+ </linearGradient>
+ <linearGradient id="cut" x2=".3" y2=".9"><stop stop-color="#826967"/><stop offset=".33" stop-color="#29364e"/><stop offset=".8" stop-color="#16536b"/><stop offset="1" stop-color="#61cad0"/></linearGradient>
+ <linearGradient id="lip" x2=".86" y2=".44"><stop stop-color="#ffffcd"/><stop offset=".34" stop-color="#f5be84"/><stop offset=".68" stop-color="#d58d60"/><stop offset="1" stop-color="#9b7064"/></linearGradient>
+ <linearGradient id="brass" x2=".44" y2=".78"><stop stop-color="#fff8ae"/><stop offset=".24" stop-color="#ffcc55"/><stop offset=".45" stop-color="#d9611c"/><stop offset=".7" stop-color="#7e301d"/><stop offset="1" stop-color="#321726"/></linearGradient>
+ <linearGradient id="snow" x2=".4" y2=".94"><stop stop-color="#ffffef"/><stop offset=".38" stop-color="#ffe9cf"/><stop offset=".53" stop-color="#c6d6ed"/><stop offset=".9" stop-color="#86a6cb"/><stop offset="1" stop-color="#4d6f97"/></linearGradient>
+</defs>
+<g stroke="#151221" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<path stroke="none" fill="#241b30" opacity=".59" d="M18 243Q7 233 30 219L200 187 376 212Q405 233 384 247L309 267 214 279 101 272Z"/>
+<path fill="url(#snow)" stroke-width="1.7" d="M3 219Q-1 210 10 205Q9 195 18 191Q22 168 47 175L80 206 319 193Q360 178 372 191Q388 193 385 204Q398 202 398 220L356 242 336 256Q296 277 270 267Q243 280 223 274L157 276 129 271Q110 274 90 265L52 235Q8 239 3 219Z"/>
+<path fill="url(#slate)" d="M43 177L44 211 67 234 116 257 172 267 234 268 293 257 337 234 358 210 356 180Z"/>
+<path fill="#141626" d="M45 207L63 222 90 235 141 252 209 256 268 251 325 232 354 207 352 221 330 239 274 258 215 265 146 260 92 247 54 225Z"/>
+<path fill="url(#slate)" d="M31 146L34 196 53 219 80 231 132 247 186 254 240 253 301 242 345 223 366 204 370 146Z"/>
+<path fill="#151b32" stroke="none" opacity=".7" d="M31 146H370L366 188 345 204 300 222 240 236 134 234 78 218 34 184Z"/>
+<path fill="#ceb998" stroke="none" d="M34 182L53 204 80 221 74 221 65 218 66 221 49 212 40 198 40 205 36 195Z"/>
+<path fill="none" stroke-width="2" d="M72 202L80 231M134 215L132 247M259 219L264 249M335 198L331 229M358 187L355 212M181 254L180 267M287 245L286 257M100 238L96 247"/>
+<path stroke="#8798a0" stroke-width="1.5" fill="none" d="M266 247L263 232 269 234M329 227L321 230M57 217L75 227M168 262L151 260M141 245L158 248"/>
+<!-- Thick chisel-cut rim. -->
+<path fill="url(#slate)" d="M24 145Q25 123 65 108L321 105Q375 121 376 148L373 177 350 199 299 218 249 228 184 230 121 224 66 208 38 191 24 173Z"/>
+<path fill="url(#lip)" d="M24 149Q23 135 46 121L80 105 124 94 182 88 239 89 284 95 333 109 366 129 376 146 373 161 348 184 304 201 249 212 191 215 123 209 71 194 38 176 24 159Z"/>
+<ellipse fill="url(#cut)" stroke-width="2.8" cx="200" cy="151" rx="147.5" ry="54.5"/>
+<path stroke="#ffe8ae" stroke-width="2.5" fill="none" d="M32 141L46 124 82 108 123 98M40 173L71 191 120 205M136 207L187 212 238 210M255 208L303 198"/>
+<path fill="#673b39" stroke="none" d="M27 159L37 172 47 175 40 166 57 176 55 171 64 179 86 187 94 196 73 191 38 173ZM263 200L288 192 278 200ZM357 138L369 142 371 152 365 148Z"/>
+<path stroke-width="1.8" fill="none" d="M49 123L62 129 67 128M104 99L112 109 115 120M164 90L169 98 167 117M230 89L227 98 226 121M300 100L286 107 283 126M348 118L330 126 327 140M375 155L348 153M305 201L296 192 286 195 278 197M304 201L300 218M249 228L249 212 241 204M148 227L149 212 156 203M73 210L76 196 103 192M26 154L52 151M38 191V176M350 199L348 184 325 180"/>
+<path fill="url(#brass)" stroke-width="2" d="M24 161L38 177 71 195 123 210 190 216 248 213 305 202 349 184 375 160 373 169 351 190 307 208 250 220 190 222 119 216 68 201 36 182 24 168Z"/>
+<path stroke="#ffdc77" stroke-width="2" fill="none" d="M29 169L39 179 65 194M127 212L160 215M167 216L185 217M215 217L246 215M307 203L346 187"/>
+<!-- Carved cloud scrolls around the mountain crest. -->
+<path stroke="#241e2d" stroke-width="2" fill="#728e92" d="M193 241Q168 258 145 244C131 237 135 221 147 221C162 220 162 235 154 236Q147 236 149 230Q152 233 153 229C147 223 140 235 152 240Q162 243 165 235Q168 225 178 231ZM205 242Q220 236 226 229Q233 225 237 232Q244 242 251 232Q253 226 247 227Q246 229 249 230Q244 234 241 228C240 217 261 214 262 230Q263 246 227 248Z"/>
+<path fill="none" stroke="#ffe1a3" stroke-width="2.2" d="M138 232Q139 223 147 223L151 224M151 241Q161 246 166 236L172 232M243 226Q247 219 254 222M232 230L224 236M41 186L53 194"/>
+<path fill="url(#brass)" d="M173 216L201 204 225 216 223 242 201 258 176 245Z"/>
+<path fill="#1b5964" stroke-width="2" d="M180 220L200 211 219 219 217 240 201 251 182 241Z"/>
+<path fill="#ffcb72" stroke="none" d="M182 236L190 225 193 228 200 215 207 227 211 223 217 234 210 230 208 233 201 226 204 237 199 232 194 240 191 231Z"/>
+<path fill="#fffbd8" stroke="none" d="M194 226L200 215 203 221 200 220Z"/>
+<path fill="#fff7a0" stroke="none" d="M175 217L200 206 192 212 178 219 178 232Z"/>
+<!-- Hammered spillways -->
+<path fill="url(#brass)" d="M84 201L100 187 126 195 131 220 113 237 91 229Z"/>
+<path fill="#361e26" stroke-width="2" d="M92 211Q101 195 120 206L123 218Q110 228 93 220Z"/>
+<path fill="url(#brass)" d="M93 214L120 221 83 255 54 244 54 235Z"/>
+<path fill="#301b28" stroke-width="1.4" d="M96 209L118 215 78 246 57 237Z"/>
+<path fill="none" stroke="#ffcf65" stroke-width="3.5" d="M56 236L95 208M81 245L117 217M90 203L100 191 113 195"/>
+<path fill="url(#brass)" d="M272 197L291 190 305 203 301 222 284 232 270 223Z"/>
+<path fill="#321d29" stroke-width="2" d="M281 219L279 208Q286 198 295 206L296 215 291 221Z"/>
+<path fill="url(#brass)" stroke-width="2.5" d="M278 214L295 209 348 236 347 246 330 253 278 221Z"/>
+<path fill="#271b27" stroke-width="1.2" d="M281 211L292 207 345 236 333 241Z"/>
+<path fill="none" stroke="#ffc963" stroke-width="2" d="M277 200L290 194M282 213L331 243 344 238M297 209L321 222"/>
+</g></svg>

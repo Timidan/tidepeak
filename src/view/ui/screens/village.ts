@@ -1,4 +1,5 @@
 import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { basin, steam } from './basin.ts'
 import { VILLAGE } from '../../../shared/names.ts'
 import { bossOf, RARE, yeti } from '../../../shared/book.ts'
 import type { BuildingKind, TowerKind } from '../../../shared/seam.ts'
@@ -9,7 +10,7 @@ import { add, art, button, keys, picture, sound, still, ui, type Frame, type Vis
 const machines:Partial<Record<BuildingKind,TowerKind>>={noodles:'noodle',porch:'organ',falls:'vault',workshop:'prism'}
 const lots=keys(VILLAGE)
 const base=[331,308,333,309,326,304,331,306]
-const road=1800
+const road=1800,lot=road/9
 function piece(parent:Container,path:string,x:number,y:number,width:number,height=width){
   const s=parent.addChild(new Sprite())
   s.position.set(x,y)
@@ -63,7 +64,7 @@ export function village(v:Visit):Frame {
     if(k==='teahouse'||(k==='porch'&&stage)) button(sheet,k==='porch'?'Jukebox':'Captains',()=>v.go(k==='porch'?'jukebox':'captains'),'plank')
   }
   const plots=lots.map((k,i)=>{
-    const x=112+i*225,y=base[i]
+    const x=(i+.5+(i>=4?1:0))*lot,y=base[i]
     const group=world.addChild(new Container())
     group.position.set(x,y)
     const b=button(street,VILLAGE[k][0],()=>inspect(k),'lot ink','')
@@ -73,11 +74,29 @@ export function village(v:Visit):Frame {
     const state={stage:-1,group,b,lumber,update:(_dt:number)=>{}}
     return state
   })
+  const fountain=world.addChild(new Container())
+  fountain.scale.set(.51)
+  fountain.position.set(road/2-102,184)
+  const drawSpring=basin(fountain,false)
+  const door=button(street,'Warm Spring',()=>v.go('spring'),'lot ink','')
+  door.style.left='50%';door.style.top='54%'
+  add(door,'span','','Warm Spring')
   const {wearing,met,bosses}=v.shell.save
-  if(wearing.includes('koiPond')) piece(world,art('koiPond'),900,382,108)
+  if(wearing.includes('koiPond')) piece(world,art('koiPond'),763,387,96)
   if(wearing.includes('snowLanterns')){
-    for(const [x,y,s] of [[220,315,55],[670,307,64],[1128,301,58],[1581,316,71]]) piece(world,art('snowLanterns'),x,y,s)
+    for(const [x,y,s] of [[208,315,55],[573,320,57],[1219,314,60],[1588,316,71]]) piece(world,art('snowLanterns'),x,y,s)
   }
+  const lanterns=world.addChild(new Container())
+  const curls=plots.map(({group},i)=>{
+    const x=group.x+(i<4?-1:1)*(i===0||i===7?76:98)
+    if(!i||i===7||(!wearing.includes('snowLanterns')&&Math.abs(x-road/2)>140)){
+      const height=65+(i*17)%24
+      shadow(lanterns,x,group.y,14)
+      piece(lanterns,art(i%3===2?'lanterns2':'lanterns1'),x,group.y,height)
+    }
+    return steam(lanterns,group.x,group.y-4,51+i%3*6,5)
+  })
+  let clock=0
   const guests=[...met.filter(id=>RARE.includes(id)),...met.filter(id=>!yeti(id)?.one)].slice(0,24)
   function build(i:number,stage:number) {
     const k=lots[i],plot=plots[i],{group,b}=plot
@@ -86,7 +105,7 @@ export function village(v:Visit):Frame {
     for(const part of group.removeChildren()) part.destroy({children:true})
     b.querySelectorAll('img').forEach(a=>a.remove())
     b.classList.toggle('empty',!stage)
-    const size=[95,130,169,209][stage]
+    const size=[95,130,169,190][stage]
     shadow(group,0,-8,size*.42)
     if(!stage){
       plot.lumber.position.set(group.x+3,group.y)
@@ -225,20 +244,22 @@ export function village(v:Visit):Frame {
   const arrows=add(root,'div','along')
   for(const dir of [-1,1]){
     const b=button(arrows,dir<0?'Previous building':'Next building',()=>{
-      scroller.scrollBy({left:dir*225*world.scale.x,behavior:still.matches?'instant':'smooth'})
+      scroller.scrollBy({left:dir*lot*world.scale.x,behavior:still.matches?'instant':'smooth'})
     },'back','‹')
     if(dir>0)b.classList.add('onward')
   }
   const [left,right]=arrows.children as HTMLCollectionOf<HTMLElement>
   let oldSize=0
-  return ({shell:{save}},dt,w,h)=>{
+  return ({shell:{save,spring,wallet}},dt,w,h)=>{
     if(still.matches)dt=0
     const scale=Math.max(w/road,h/600)
     if(oldSize!==scale){
+      const first=!oldSize
       oldSize=scale
       street.style.width=scale*road+'px';street.style.height=scale*600+'px'
       street.style.top=(h-scale*600)/2+'px'
       world.scale.set(scale)
+      if(first)scroller.scrollLeft=(scale*road-w)/2
     }
     left.style.visibility=scroller.scrollLeft<1?"hidden":"visible"
     right.style.visibility=scroller.scrollLeft+w>=road*scale-1?"hidden":"visible"
@@ -250,6 +271,16 @@ export function village(v:Visit):Frame {
       if(plot.stage!==stage)build(i,stage)
       plot.lumber.visible=stage<3&&save.frost>=v.prices.village[lots[i]][Number(stage)]
       plot.update(dt)
+    }
+    const warm=!!wallet&&!!spring?.warm
+    drawSpring(dt,warm,spring?.yeti??save.crew[0]??null)
+    lanterns.visible=warm
+    if(warm){
+      clock+=dt
+      for(let i=0;i<curls.length;i++){
+        const x=plots[i].group.x*scale+world.x
+        if(x>-170&&x<w+170)curls[i](clock+i*.73,1.14)
+      }
     }
     if(elapsed<1.6){
       elapsed=still.matches?2:elapsed+dt

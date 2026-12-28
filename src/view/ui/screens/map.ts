@@ -171,6 +171,7 @@ export function map(v:Visit):Frame {
       play(sheet,today.expedition[at],mode,at?'Continue':'Play')
     }
   }
+  button(root,'Today’s board',()=>v.go('board'),'trail board-road')
   route.forEach((id,i)=>{
     const [x,y]=gates[i],locked=i>0&&!save.stars[route[i-1]]
     if(reveal&&id===current){

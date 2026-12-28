@@ -3,7 +3,7 @@ import { BOSS_IDS, COUNT, RARE, yeti } from '../../../shared/book.ts'
 import { BOSSES } from '../../../shared/names.ts'
 import { POWERS, powersOf } from '../../../sim/powers.ts'
 import book from '../../../data/yetis.json' with {type:'json'}
-import { add, art, button, keys, still, type Visit, type Frame } from './common.ts'
+import { add, art, button, keys, still, walletButtons, type Visit, type Frame } from './common.ts'
 import { portrait } from './portrait.ts'
 
 const bosses=keys(BOSS_IDS)
@@ -43,7 +43,27 @@ export function almanac(v:Visit):Frame {
   const counter=add(foot,'span')
   counter.setAttribute('aria-live','polite')
   const next=button(foot,'Next page',()=>turn(page+1),'','›')
-  let payment:HTMLElement|undefined,cheering=false
+  let payment:HTMLElement|undefined,cheering=false,tip=0,last=''
+  function offer(){
+    if(!payment)return
+    const {coin='$LOFI',wallet,test,paying,selling,note,trial}=v.shell
+    const next=[coin,wallet?.address,wallet?.lofi,test,paying,selling,note,trial].join('|')
+    if(last===next)return
+    last=next
+    payment.replaceChildren()
+    if(!wallet&&!test)return
+    add(payment,'p','','Tip the holder of #'+tip+' 100 '+coin)
+    if(!wallet){
+      walletButtons(v,add(payment,'div'))
+      if(note)add(payment,'p','warm',note)
+      return
+    }
+    const b=button(payment,'Cheer',()=>{
+      cheering=true;b.disabled=true;v.send({c:'cheer',yeti:tip})
+    },'action')
+    b.disabled=selling===false||paying==='asking'||wallet.lofi<100
+    add(payment,'p','warm',selling===false?'Tipping is closed':wallet.lofi<100?'Not enough '+coin:'').setAttribute('role','status')
+  }
   function open(id:number){
     const t=yeti(id)
     const boss=bosses.find(k=>BOSS_IDS[k]===id)
@@ -68,15 +88,10 @@ export function almanac(v:Visit):Frame {
       }
       add(list,'dt','','Face · '+t.face)
     }
-    if(id&&v.shell.wallet){
-      cheering=false
-      payment=add(sheet,'div')
-      add(payment,'p','','Tip the holder of #'+id+' 100 $LOFI')
-      const b=button(payment,'Cheer',()=>{
-        cheering=true;b.disabled=true;v.send({c:'cheer',yeti:id})
-      },'action')
-      b.disabled=v.shell.selling===false||v.shell.paying==='asking'||v.shell.wallet.lofi<100
-      add(payment,'p','warm',v.shell.selling===false?'Tipping is closed':v.shell.wallet.lofi<100?'Not enough $LOFI':'').setAttribute('role','status')
+    if(id){
+      tip=id;cheering=false;last=''
+      payment=add(sheet,'div','tip-jar')
+      offer()
     }
   }
   function turn(n:number){
@@ -130,10 +145,15 @@ export function almanac(v:Visit):Frame {
   }
   turn(0)
   return ({shell})=>{
-    if(cheering&&payment?.isConnected){
+    if(!payment?.isConnected)return
+    if(!cheering)offer()
+    else{
       const status=payment.querySelector('[role=status]')!
       const message=shell.paying==='asking'?'Check your wallet':shell.paying==='sent'?'Tip sent':shell.note||'Tip failed'
-      if(status.textContent!==message)status.textContent=message
+      if(status.textContent!==message){
+        status.textContent=message
+        status.scrollIntoView({block:'nearest'})
+      }
       payment.querySelector('button')!.disabled=shell.paying!=='failed'
     }
   }

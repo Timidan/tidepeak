@@ -1,9 +1,11 @@
+import { board } from './board.ts'
+import { spring } from './spring.ts'
 import { stall } from './stall.ts'
 import { jukebox } from './jukebox.ts'
 import { almanac } from './almanac.ts'
 import { captains } from './captains.ts'
 import { village } from './village.ts'
-import { Assets, Container } from 'pixi.js'
+import { Assets, Container, Graphics } from 'pixi.js'
 import type { Command, GameEvent, GameState, Prices, Shell } from '../../../shared/seam.ts'
 import { add, art, button, keys, picture, sound, still, ui, type Frame, type Place, type Visit } from './common.ts'
 import { GOODS, TUNES } from '../../../shared/names.ts'
@@ -11,7 +13,7 @@ import { face } from './portrait.ts'
 import { map, remember } from './map.ts'
 import './places.css'
 
-const places:Record<Place,(v:Visit)=>Frame>={map,village,captains,almanac,jukebox,stall}
+const places:Record<Place,(v:Visit)=>Frame>={map,village,captains,almanac,jukebox,stall,spring,board}
 
 const stops={village:'Village',captains:'Captains',almanac:'Almanac',jukebox:'Music',stall:'Stall'}
 
@@ -64,7 +66,7 @@ function shelf(root:HTMLElement,v:Visit){
 const below='translateY(calc(100% + 42px))'
 function pull(sheet:HTMLDialogElement,close:()=>void){
   let start=0,dy=0,id=-1
-  queueMicrotask(()=>{if(sheet.scrollHeight<=sheet.clientHeight)sheet.style.touchAction='none'})
+  queueMicrotask(()=>{if(!sheet.querySelector('.tip-jar')&&sheet.scrollHeight<=sheet.clientHeight)sheet.style.touchAction='none'})
   sheet.onpointerdown=e=>{
     if(!e.isPrimary||e.button||sheet.scrollTop>0)return
     start=e.clientY;dy=0;id=e.pointerId
@@ -92,7 +94,7 @@ function pull(sheet:HTMLDialogElement,close:()=>void){
 }
 
 type Room={root:HTMLElement,scene:Container,draw:Frame,place:Place}
-const painted=(p:Place)=>p==='village'||p==='captains'
+const painted=(p:Place)=>p==='village'||p==='captains'||p==='spring'
 function discard(room?:Room){
   room?.root.remove()
   room?.scene.destroy({children:true})
@@ -100,6 +102,7 @@ function discard(room?:Room){
 
 export class Screens {
   private root:HTMLElement
+  private tag:HTMLElement
   private visit:Visit
   private scene:Container
   private room?:Room
@@ -108,12 +111,14 @@ export class Screens {
   private portrait?:HTMLImageElement
   private captain?:Shell['save']['captain']
   private top?:number
-  private left=0
+  private left?:number
   private travel?:()=>void
 
   constructor(host: HTMLElement, scene: Container, prices: Prices, send: (c: Command) => void) {
     this.scene=scene
     const root=this.root=add(host,'section','places')
+    this.tag=add(root,'div','test-tag ink','Test coins. Worth nothing.')
+    this.tag.hidden=true
     root.hidden=true
     let pressed:HTMLButtonElement|null=null
     const release=()=>{pressed?.classList.remove('down');pressed=null}
@@ -173,10 +178,16 @@ export class Screens {
     const path=forward?next.place:old.place
     const vertical=path==='village'||path==='jukebox'
     const span=(vertical?h:w)*(forward?1:-1)
-    // The two rigged rooms are painted underneath the HTML. Peel the top layer off first.
+    // The rigged rooms are painted underneath the HTML. Peel the top layer off first.
     const over=painted(next.place)===painted(old.place)?!forward:painted(next.place)
     if(over){old.root.style.zIndex='1';this.scene.addChild(old.scene)}
+    // Both paintings extend past the phone edges. Reveal only the part entering the frame.
+    const front=over?old.scene:next.scene
+    const crop=path==='spring'&&painted(old.place)&&painted(next.place)
+      ?front.addChild(new Graphics().rect(0,0,w,h).fill(0xffffff)):null
+    if(crop)front.mask=crop
     const finish=()=>{
+      if(crop&&!front.destroyed){front.mask=null;crop.destroy()}
       if(this.leaving===old){discard(old);this.leaving=undefined}
     }
     const move=(room:Room,distance:number,enter:boolean)=>{
@@ -208,6 +219,8 @@ export class Screens {
     v.shell=now.shell
     remember(v.shell.save.stars)
     const to=now.shell.title?'title':now.shell.screen
+    const showTest=now.shell.test&&(to==='spring'||to==='stall'||(to==='almanac'&&!!root.querySelector('dialog:modal .tip-jar')))
+    if(this.tag.hidden===!!showTest)this.tag.hidden=!showTest
     if(to==='title'||to==='fight'){
       if(this.room)this.clear()
       return
@@ -226,7 +239,8 @@ export class Screens {
       v.root=add(root,'div','room '+to)
       v.scene=this.scene.addChild(new Container())
       this.room={root:v.root,scene:v.scene,draw:places[to](v),place:to}
-      button(v.root,to==='map'?'Back to title':'Back to map',()=>v.go(to==='map'?'title':'map'),'back','Back')
+      const back=to==='map'?'title':to==='spring'?(old?.place==='village'?'village':'title'):'map'
+      button(v.root,'Back to '+back,()=>v.go(back),'back','Back')
       if(old){
         old.root.getAnimations().forEach(a=>a.cancel())
         old.scene.position.set(0,0)
@@ -243,9 +257,9 @@ export class Screens {
       this.room.root.querySelector('.ascent')!.scrollTop=this.top
       this.top=undefined
     }
-    if(to==='village'&&this.left){
+    if(to==='village'&&this.left!==undefined){
       this.room.root.querySelector('.lane')!.scrollLeft=this.left
-      this.left=0
+      this.left=undefined
     }
     this.travel?.()
   }

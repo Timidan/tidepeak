@@ -29,10 +29,10 @@ export async function connect(name?: string) {
 /** The free test wallet: made once, filled by our server, and kept in this browser. */
 export async function trial(again = false) {
   if (!test) throw new Error('Only on the test network'); const { Ed25519Keypair } = await import('@mysten/sui/keypairs/ed25519'), old = keep.get('trial'); if (again && !old) return null;
-  const key = old ? Ed25519Keypair.fromSecretKey(old) : Ed25519Keypair.generate(), address = key.toSuiAddress(); keep.set('trial', key.getSecretKey());
-  mine = { address, sign: async transaction => { const r = await (await sui()).signAndExecuteTransaction({ transaction, signer: key, include: { effects: true } }); if (!r.Transaction) throw new Error(JSON.stringify(r.FailedTransaction?.status)); return r.Transaction.digest; } };
-  if (!again) { const r = await fetch(SERVER + '/drip', { method: 'POST', body: JSON.stringify({ address }) }); if (!r.ok) throw new Error(await r.text()); await (await sui()).waitForTransaction({ digest: (await r.json()).digest }); }
-  return look();
+  const key = old ? Ed25519Keypair.fromSecretKey(old) : Ed25519Keypair.generate(), address = key.toSuiAddress();
+  const wallet = { address, sign: async (transaction: Transaction) => { const r = await (await sui()).signAndExecuteTransaction({ transaction, signer: key, include: { effects: true } }); if (!r.Transaction) throw new Error(JSON.stringify(r.FailedTransaction?.status)); return r.Transaction.digest; } };
+  if (!again) { const r = await fetch(SERVER + '/drip', { method: 'POST', body: JSON.stringify({ address }) }); if (!r.ok) throw new Error(await r.text()); await (await sui()).waitForTransaction({ digest: (await r.json()).digest }); keep.set('trial', key.getSecretKey()); }
+  mine = wallet; return look();
 }
 
 async function ask(query: string, variables: Record<string, unknown> = {}): Promise<any> {
@@ -63,16 +63,23 @@ async function pay(build: (tx: Transaction) => void | Promise<void>): Promise<st
   const digest = await mine.sign(tx), r = await (await sui()).waitForTransaction({ digest }); if (!r.Transaction) throw new Error('Sui turned it away'); return digest;
 }
 const coins = (tx: Transaction, amount: bigint | number, type = chain.lofi) => tx.coin({ type, balance: BigInt(amount) });
-/** The least USDC the wells may get: today's price in the two pools, less 3 in 100 for movement while the player signs. */
-async function least(half: number) { const [a, b] = await Promise.all([json(chain.lofiPool), json(chain.usdcPool)]), rate = (o: any) => (Number(o.current_sqrt_price) / 2 ** 64) ** 2; return BigInt(Math.floor(half * rate(a) / rate(b) * .97)); }
-/** Buys a look. The tip goes to the jar of `yeti`; the wells' half is swapped and sent before the purchase is over. */
-export const buy = (good: GoodKind, price: number, yeti: number) => pay(async tx => {
-  const [jar, floor] = await Promise.all([yetiObject(yeti), least(price * ONE / 2)]);
-  const [flow] = tx.moveCall({ target: P + '::stall::buy', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.string(good), tx.pure.id(jar), coins(tx, price * ONE)] });
-  tx.moveCall({ target: P + '::wells::pour', typeArguments: [chain.lofi, SUI, chain.usdc], arguments: [flow, tx.object(chain.cetusConfig), tx.object(chain.lofiPool), tx.object(chain.usdcPool), tx.pure.u64(floor), tx.object.clock()] });
-});
+/** What the stall takes. Test coins are free, so there a player who has run out picks up another handful on the way. */
+async function lofi(tx: Transaction, amount: number) {
+  if (!test || Number((await (await sui()).getBalance({ owner: mine!.address, coinType: chain.lofi })).balance.balance) >= amount) return coins(tx, amount);
+  const handful = tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] }), [paid] = tx.splitCoins(handful, [tx.pure.u64(BigInt(amount))]); tx.transferObjects([handful], mine!.address); return paid;
+}
+/** Buys a look. The tip goes to the jar of `yeti`; the wells' half is swapped and sent before the purchase is over. It is tried out first, and the wells must get what that try gave them, less 3 in 100 for movement while the player signs. */
+export async function buy(good: GoodKind, price: number, yeti: number) {
+  const jar = await yetiObject(yeti), order = (floor: bigint) => async (tx: Transaction) => {
+    const paid = await lofi(tx, price * ONE), [flow] = tx.moveCall({ target: P + '::stall::buy', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.string(good), tx.pure.id(jar), paid] });
+    tx.moveCall({ target: P + '::wells::pour', typeArguments: [chain.lofi, SUI, chain.usdc], arguments: [flow, tx.object(chain.cetusConfig), tx.object(chain.lofiPool), tx.object(chain.usdcPool), tx.pure.u64(floor), tx.object.clock()] });
+  };
+  if (!mine || !selling()) throw new Error('Not open'); const { Transaction } = await import('@mysten/sui/transactions'), tx = new Transaction(); tx.setSender(mine.address); await order(1n)(tx);
+  const tried = await (await sui()).simulateTransaction({ transaction: tx, include: { events: true } }), poured = tried.Transaction?.events.find(e => e.eventType.endsWith('::wells::Poured'))?.json as any; if (!poured) throw new Error('Sui turned it away');
+  return pay(order(BigInt(poured.usdc) * 97n / 100n));
+}
 /** A tip that goes whole into one yeti's jar. */
-export const cheer = (yeti: number, lofi: number) => pay(async tx => { tx.moveCall({ target: P + '::stall::cheer', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.id(await yetiObject(yeti)), coins(tx, lofi * ONE)] }); });
+export const cheer = (yeti: number, tip: number) => pay(async tx => { const paid = await lofi(tx, tip * ONE); tx.moveCall({ target: P + '::stall::cheer', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.id(await yetiObject(yeti)), paid] }); });
 
 // --- the Warm Spring ---
 let mySpring: string | null = null, went: string | null = null;

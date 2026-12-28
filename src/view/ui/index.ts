@@ -7,6 +7,7 @@ import { available, itemName, placement, supply, type Item } from './placement.t
 import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
 import { towerIcon } from '../towers/index.ts'
+import { postLabel } from './screens/board.ts'
 import './ui.css'
 
 type Point = { x: number; y: number }
@@ -291,10 +292,15 @@ export class Ui implements UiPart {
               dare.className='dare'
               intro.append(dare)
             }
+            const doors=document.createElement('div')
+            doors.className='doors'
+            doors.append(
+              button('restart','Daily',()=>this.send({c:'level',mode:'daily',id:this.now.shell.today.daily})),
+              button('restart','Warm Spring',()=>this.send({c:'go',to:'spring'})))
             intro.append(button('sign','Play',()=>{
               if (!reduced.matches) this.play(intro)
               this.send({c:'play'})
-            }),this.sound)
+            }),doors,this.sound)
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
@@ -313,6 +319,14 @@ export class Ui implements UiPart {
     if (title && rival) {
       text(this.find('.intro .sign'),!rival.old&&rival.day!==s.shell.today.day?'Watch':'Play')
       text(this.find('.dare'),rival.old?'Your friend’s run is from an older Tidepeak':rival.score===null?'A friend sent you a run':rival.day===s.shell.today.day?'Beat your friend’s '+rival.score:'Your friend scored '+rival.score)
+    }
+    if (end && !wait && !title && !paused && s.shell.mode==='daily' && !s.shell.watching) {
+      const post=this.find('.post-score') as HTMLButtonElement
+      const label=postLabel(s.shell.posting)
+      if(post.hidden===!!label)post.hidden=!label
+      const busy=s.shell.posting==='asking'||s.shell.posting==='posted'
+      if(post.disabled!==busy)post.disabled=busy
+      text(post,label)
     }
     if (!this.modal.hidden) return
     text(this.speed,speed+'×')
@@ -1051,7 +1065,7 @@ export class Ui implements UiPart {
     const sign=intro.querySelector('button')!
     move(sign,[{}, {transform:'translateY(-8px) rotate(-7deg)',offset:.25,easing:'ease-in'},
       {transform:'translate(-14px,32vh) rotate(24deg)'}],325,()=>sign.style.opacity='0')
-    intro.querySelectorAll('.best,.dare').forEach(el=>move(el,[{opacity:1},{opacity:0}],160,()=>el.remove()))
+    intro.querySelectorAll('.best,.dare,.doors').forEach(el=>move(el,[{opacity:1},{opacity:0}],160,()=>el.remove()))
   }
 
   private cards(offer: CardKind[]) {
@@ -1140,7 +1154,15 @@ export class Ui implements UiPart {
       this.send(next?{c:'level',id:next,mode}:{c:'again'})
     })
     if (next) main.setAttribute('aria-label','Next · '+LEVELS[next][0])
-    routes.append(main,this.go('map'),this.go('village'))
+    routes.append(main)
+    if (mode==='daily') {
+      routes.classList.add('daily-routes')
+      const daily=document.createElement('div')
+      daily.append(button('route','Today’s board',()=>this.send({c:'go',to:'board'})))
+      if (!shell.watching) daily.append(button('route post-score','',()=>this.send({c:'post'})))
+      routes.append(daily)
+    }
+    routes.append(this.go('map'),this.go('village'))
     if (shell.tapes?.last && !shell.watching && !shell.friend) {
       routes.append(button('route','Watch',()=>this.send({c:'watch',what:'last'})))
       if (mode==='daily' && shell.tapes.send) {
