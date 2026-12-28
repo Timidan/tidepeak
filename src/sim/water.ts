@@ -5,7 +5,7 @@ const CAP = 3, POOL = 9, WIDE = 3; // deepest water; how many cells the basin be
 
 /** Water as amounts moving from cell to cell, never made or lost on the way. Deep water runs faster, so a released pool arrives as a wave. */
 export class Channel {
-  v = new Float32Array(CELLS); flux = new Float32Array(CELLS + 1); cold = new Float32Array(CELLS); shut = new Set<number>(); readonly wide: number[];
+  v = new Float32Array(CELLS); flux = new Float32Array(CELLS + 1); cold = new Float32Array(CELLS); shut = new Set<number>(); wind = new Set<number>() /* cells where a dry wind holds the water back */; readonly wide: number[];
   /** what leaves its lower end, 1 = a full bed */ get out() { return this.flux[CELLS] / SPEED; }
   constructor(weirs: number[]) { this.wide = Array.from({ length: CELLS }, (_, i) => weirs.some(w => i <= w && i > w - POOL) ? WIDE : 1); }
   step(inflow: number, chill = 0): number { // returns the water that didn't fit
@@ -13,6 +13,7 @@ export class Channel {
     flux[CELLS] = v[CELLS - 1] * SPEED * Math.sqrt(Math.max(v[CELLS - 1], .15));
     for (let i = CELLS - 1; i > 0; i--) { let f = v[i - 1] * SPEED * Math.sqrt(Math.max(v[i - 1], .15));
       if (this.shut.has(i - 1)) f = v[i - 1] > CAP - .15 ? Math.min(f, SPEED) : .03 * v[i - 1];
+      if (this.wind.has(i - 1) && v[i - 1] < CAP - .3) f *= .12;
       flux[i] = Math.min(f, v[i - 1] * wide[i - 1], full(i) + flux[i + 1]); }
     flux[0] = Math.min(inflow * SPEED, full(0) + flux[1]);
     for (let i = CELLS - 1; i >= 0; i--) { const have = v[i] * wide[i] - flux[i + 1], next = have + flux[i];
