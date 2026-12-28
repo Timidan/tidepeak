@@ -32,7 +32,7 @@ export const CLIMBS: Record<LevelId, Climb> = {
     [['glider', 8, 1, 1.2, 0], ['wraith', 8, 0, 1.2, 4], ['boilover', 4, 1, 3.8, 8], ['walker', 12, 0, 1.1, 14]],
     [['phantom', 1, 0, 1, 2], ['walker', 14, 1, 1.4, 4], ['furnace', 3, 0, 6, 14], ['wraith', 8, 1, 1.4, 24], ['medic', 3, 0, 5, 16]],
   ]),
-  drydock: climb(.82, [...early, 'kettleShrapnel', 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
+  drydock: climb(.74, [...early, 'kettleShrapnel', 'boilingBackfire', 'tubVolley'], [2, 5, 8], [
     [['walker', 8, 0, 2.4, 0]],
     [['skater', 5, 1, 2.2, 0], ['walker', 5, 0, 2, 6]],
     [['sponge', 2, 0, 6, 0], ['walker', 8, 1, 1.8, 3]],

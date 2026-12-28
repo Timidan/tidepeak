@@ -16,8 +16,8 @@ export const ENEMIES: Record<EnemyKind, Foe> = {
   furnace: { heat: 384, speed: 42, lives: 2, shards: 18, flood: .6, knock: .5 }, sponge: { heat: 260, speed: 50, lives: 2, shards: 16, flood: .6, knock: .6 }, blower: { heat: 268, speed: 46, lives: 1, shards: 14, flood: .8, knock: .8 },
   cinder: { heat: 33, speed: 88, lives: .34, shards: 1, flood: 1.2, knock: 1.3 }, stack: { heat: 230, speed: 52, lives: 3, shards: 8, flood: .8, knock: .7 }, mini: { heat: 58, speed: 104, lives: 1, shards: 3 },
   medic: { heat: 210, speed: 56, lives: 1, shards: 15 }, skater: { heat: 152, speed: 68, lives: 1, shards: 9 }, mirror: { heat: 220, speed: 55, lives: 2, shards: 14, flood: .9, knock: .9 },
-  volcanic: boss(2600, 30), jackfrost: boss(2100, 30), bubble: boss(1100, 32, 8, 110), phantom: boss(1900, 32), diamond: boss(1150, 31, 8, 110), matrix: boss(2000, 32), slime: boss(2700, 27),
-  queen: boss(2700, 31), zeues: boss(2700, 32), origami: boss(1050, 36, 8, 110), legend: boss(2000, 32, 8, 130), dam: { ...boss(5200, 24, 20, 400), flood: .1, knock: .05 },
+  volcanic: boss(2600, 30), jackfrost: boss(1200, 30), bubble: boss(1100, 32, 8, 110), phantom: boss(1900, 32), diamond: boss(1150, 31, 8, 110), matrix: boss(2000, 32), slime: boss(2700, 27),
+  queen: boss(2700, 31), zeues: boss(2700, 32), origami: boss(1050, 36, 8, 110), legend: boss(2000, 32, 8, 130), dam: { ...boss(4500, 24, 20, 400), flood: .1, knock: .05 },
 };
 export const RANGE: Record<TowerKind, number> = { siphon: 360, mortar: 390, bell: 260, wheel: 230, bathhouse: 300, brazier: 225, kettle: 330, harpoon: 520, organ: 300, vault: 300, prism: 330, noodle: 390 };
 /** amount at levels 1, 2 and 3, and for each final form */
