@@ -7,8 +7,10 @@ import frames from './parts.json'
 import { siphon, mortar, bell, wheel } from './machines.ts'
 import * as second from './second.ts'
 import * as village from './village.ts'
+import { towerStates, type Move } from './states.ts'
 
-const machines = { siphon, mortar, bell, wheel, ...second.machines, ...village.machines } as Partial<Record<TowerKind, typeof wheel>>
+const wrap = (build: typeof wheel): typeof wheel => (root,tier,muzzle,t) => towerStates(root,build(root,tier,muzzle,t),muzzle)
+const machines = { siphon: wrap(siphon), mortar: wrap(mortar), bell: wrap(bell), wheel: wrap(wheel), ...second.machines, ...village.machines } as Record<TowerKind, typeof wheel>
 
 export { loadTowers } from './art.ts'
 export { makeProps } from './props.ts'
@@ -45,7 +47,7 @@ export function makeTower(initial: Tower, live = false): StageTower {
     }
   }
   let move: ReturnType<typeof mortar>
-  function update(t: Tower, dt: number) {
+  function update(t: Tower, dt: number, beat?: number) {
     const next = t.final ? 3+t.final : t.level
     if (next !== tier) {
       for (const child of machine.removeChildren()) child.destroy({children:true})
@@ -54,7 +56,7 @@ export function makeTower(initial: Tower, live = false): StageTower {
       shadow.texture = second.cast(t.kind,tier) ?? village.cast(t.kind,tier) ?? casts[row*5+tier-1]
       shadow.scale.set(2*machine.scale.x,1.5)
       shadow.x = -105*machine.scale.x
-      move = (machines[t.kind] ?? siphon)(machine, tier, local, t)
+      move = machines[t.kind](machine, tier, local, t)
       load=bellFace=undefined
       if (live) useStageShots(machine)
     }
@@ -62,7 +64,7 @@ export function makeTower(initial: Tower, live = false): StageTower {
     time += dt
     const power = clamp(t.power)
     machine.tint = power < .04 ? 0x8793a0 : 0xffffff
-    move(t, dt, elapsed, shot, time)
+    ;(move as Move)(t, dt, elapsed, shot, time, beat)
     if (load) load.visible=elapsed>(tier===5?.8:.5)
     muzzle[0] = (bellFace?.x??local[0]) * machine.scale.x
     muzzle[1] = bellFace ? bellFace.y+(.5-bellFace.anchor.y)*bellFace.height : local[1]

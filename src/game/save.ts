@@ -1,8 +1,8 @@
 // What a player keeps between fights, on this phone. No account and no wallet: everything here can be earned by playing.
-import type { BuildingKind, CaptainKind, LevelId, Save, TowerKind } from '../shared/seam.ts';
+import type { BuildingKind, CaptainKind, CardKind, LevelId, Mode, Save, Shell, TowerKind, TuneKind } from '../shared/seam.ts';
 import { PRICES } from '../sim/data.ts';
+import { LEVEL_ORDER } from './today.ts';
 
-export const LEVEL_ORDER: LevelId[] = ['cork', 'glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'];
 export const keep = { get: (k: string) => { try { return localStorage.getItem('tidepeak.' + k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem('tidepeak.' + k, v); } catch { /* private page */ } } };
 const START: Save = { stars: {}, frost: 0, village: {}, captain: 'lofi', captains: ['lofi'], machines: ['siphon', 'mortar', 'bell', 'wheel'], crew: [52, 194, 524], met: [], bosses: [], tunes: ['keys'], mix: ['keys'], endless: 0, daily: null, expedition: null, wearing: [] };
 export function open(): Save { try { return { ...structuredClone(START), ...JSON.parse(keep.get('save') ?? '{}') }; } catch { return structuredClone(START); } }
@@ -11,13 +11,21 @@ const CLIMB_OPENS: Partial<Record<LevelId, TowerKind[]>> = { cork: ['bathhouse',
 const VILLAGE_OPENS: Partial<Record<BuildingKind, TowerKind>> = { noodles: 'noodle', falls: 'vault', workshop: 'prism', porch: 'organ' };
 const TEAHOUSE: CaptainKind[][] = [['tashi', 'mina'], ['bram', 'sora'], ['kael']];
 export const reached = (s: Save, id: LevelId) => id === 'cork' || !!s.stars[LEVEL_ORDER[LEVEL_ORDER.indexOf(id) - 1]];
+const TUNES: TuneKind[] = ['keys', 'harp', 'drums', 'bass', 'bells', 'flute', 'shaker', 'crackle']; // one from each level, in the order of the climb
 const add = <T>(list: T[], more: T[]) => { for (const m of more) if (!list.includes(m)) list.push(m); };
 
-/** After a fight on the climb: stars for lives saved, frost for the village, and what the level opens. */
-export function finish(s: Save, id: LevelId, won: boolean, lives: number, wave: number) {
-  const stars = !won ? 0 : lives >= 18 ? 3 : lives >= 10 ? 2 : 1, before = s.stars[id] ?? 0, lamps = 1 + .1 * (s.village.lanterns ?? 0);
-  s.frost += Math.round((won ? 40 + lives + 20 * Math.max(0, stars - before) : 3 * wave) * lamps);
-  if (stars > before) s.stars[id] = stars as 1 | 2 | 3; if (won) add(s.machines, CLIMB_OPENS[id] ?? []); store(s);
+export interface Ended { mode: Mode; level: LevelId; won: boolean; lives: number; wave: number; score: number; cards: CardKind[]; today: Shell['today'] }
+/** What a fight brings home: stars, frost for the village, new machines and a part of the music, and which mountain is next. */
+export function finish(s: Save, f: Ended): NonNullable<Shell['reward']> {
+  const lamps = 1 + .1 * (s.village.lanterns ?? 0), had = [...s.machines], pay = (n: number) => { const frost = Math.round(n * lamps); s.frost += frost; return frost; }, out: NonNullable<Shell['reward']> = { stars: 0, frost: 0, machines: [], tune: null, next: null };
+  if (f.mode === 'climb' || f.mode === 'together') {
+    const stars = !f.won ? 0 : f.lives >= 18 ? 3 : f.lives >= 10 ? 2 : 1, before = s.stars[f.level] ?? 0, at = LEVEL_ORDER.indexOf(f.level); out.stars = stars; out.frost = pay(f.won ? 40 + f.lives + 20 * Math.max(0, stars - before) : 3 * f.wave);
+    if (stars > before) s.stars[f.level] = stars as 1 | 2 | 3;
+    if (f.won) { add(s.machines, CLIMB_OPENS[f.level] ?? []); const tune = TUNES[at]; if (!s.tunes.includes(tune)) { s.tunes.push(tune); s.mix.push(tune); out.tune = tune; } out.next = LEVEL_ORDER[at + 1] ?? null; }
+  } else if (f.mode === 'daily') { out.frost = pay(6 * f.wave + (f.won ? 30 : 0)); s.daily = { day: f.today.day, score: Math.max(f.score, s.daily?.day === f.today.day ? s.daily.score : 0) }; }
+  else if (f.mode === 'endless') { out.frost = pay(6 * f.wave); s.endless = Math.max(s.endless, f.wave); }
+  else { const at = s.expedition?.at ?? 0; out.frost = pay(f.won ? 50 + 50 * at : 4 * f.wave); s.expedition = f.won && at < 2 ? { at: (at + 1) as 1 | 2, cards: f.cards, lives: f.lives } : null; if (s.expedition) out.next = f.today.expedition[s.expedition.at]; }
+  out.machines = s.machines.filter(m => !had.includes(m)); store(s); return out;
 }
 export function raise(s: Save, what: BuildingKind): boolean {
   const level = s.village[what] ?? 0, price = (PRICES.village[what] as number[])[level] as number | undefined; if (price === undefined || s.frost < price) return false;

@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Sim } from '../src/sim/sim.ts';
 import { POWERS } from '../src/sim/powers.ts';
-import { PLANS, play } from '../tools/play.ts';
+import { layoutOf, PLANS, play } from '../tools/play.ts';
+import { CLIMBS, dice } from '../src/sim/climbs.ts';
+import { nth } from '../src/shared/book.ts';
 
 test('the level can be won with every tool, and building alone is not enough', () => {
   assert.equal(play(PLANS['good mix, all tools'], 1).s.phase, 'won');
@@ -28,4 +30,19 @@ test('water is neither made nor lost while a gate holds it back', () => {
 test('every trait a real yeti can have does something', () => {
   const words: Record<string, string[]> = JSON.parse(readFileSync(new URL('../src/data/yetis.json', import.meta.url), 'utf8')).words, strip = (m: string) => m.replace(/^(Blue|Pink|Purple) /, '');
   for (const slot of ['fur', 'eyes', 'mouth', 'head', 'clothes', 'aura'] as const) for (const w of words[slot]) assert.ok(POWERS[slot][slot === 'mouth' ? strip(w) : w], `${slot}: ${w}`);
+});
+
+test('random hands never break a level, and the same hands give the same game', () => {
+  const kinds = ['siphon', 'mortar', 'bell', 'wheel', 'bathhouse', 'brazier', 'kettle', 'harpoon', 'organ', 'vault', 'prism', 'noodle'] as const, crowd = Array.from({ length: 40 }, (_, i) => nth(i * 97));
+  for (const [n, id] of (['glass', 'baths', 'drydock', 'cistern', 'whirl', 'cascade', 'dam'] as const).entries()) {
+    const layout = layoutOf(id), roll = dice(n + 1), int = (k: number) => Math.floor(roll() * k), make = () => new Sim({ layout, climb: CLIMBS[id], crew: crowd.slice(0, 3), crowd, bosses: {}, seed: n, machines: [...kinds], captain: 'tashi', mate: 'mina' }), sim = make();
+    while (sim.steps < 2400) {
+      const t = int(12) + 1, x = int(1080), y = int(2400);
+      const some: any[] = [{ c: 'build', pad: int(layout.pads.length), kind: kinds[int(12)] }, { c: 'upgrade', tower: t }, { c: 'valve', valve: int(3) }, { c: 'weir', weir: int(3) }, { c: 'twist', spot: int(4) }, { c: 'trap', kind: 'stickyRice', x, y }, { c: 'move', x, y }, { c: 'pop' }, { c: 'next' }, { c: 'sell', tower: t }];
+      sim.step(sim.steps % 7 ? [] : [[some[int(some.length)], int(2) as 0 | 1]]);
+      assert.ok([...sim.enemies.flatMap(e => [e.x, e.y, e.heat]), ...sim.channels.flatMap(c => [...c.v])].every(Number.isFinite), `${id}: a broken number at step ${sim.steps}`);
+    }
+    const again = make(), by = new Map<number, any[]>(); for (const [step, c, who] of sim.log) by.set(step, [...(by.get(step) ?? []), [c, who]]);
+    while (again.steps < sim.steps) again.step(by.get(again.steps)); assert.equal(again.mark(), sim.mark(), id);
+  }
 });

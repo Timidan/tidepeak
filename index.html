@@ -9,7 +9,7 @@
 <style>
 html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #game { position: fixed; inset: 0; touch-action: none; }
-#wait{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;color:#fff3cf;font:900 24px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}#wait img{width:min(92vw,400px);aspect-ratio:840/443}</style>
+#wait{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;color:#fff3cf;font:900 24px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}#wait[hidden]{display:none}#wait{z-index:5;background:#0b2233}#wait img{width:min(92vw,400px);aspect-ratio:840/443}</style>
 </head>
 <body>
 <main id="game"></main>

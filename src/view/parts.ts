@@ -12,7 +12,7 @@ export interface CaptainSprite { root: Container; act(a: GameState['captain']['a
 
 /** src/view/towers/index.ts exports `loadTowers(): Promise<void>`, `makeTower(t: Tower): TowerSprite`, `towerIcon(kind, level, final): string` (a picture address), `makeProps(): Props`.
  *  Every tower picture stands on the point (tower.x, tower.y): the middle of its base. `deck` is where its yeti stands, from that point. */
-export interface TowerSprite { root: Container; deck: [number, number]; muzzle: [number, number]; update(t: Tower, dt: number): void; fire(): void; destroy(): void }
+export interface TowerSprite { root: Container; deck: [number, number]; muzzle: [number, number]; update(t: Tower, dt: number, beat?: number): void; fire(): void; destroy(): void }
 /** One valve and two gates to a set; the stage asks for another set when a level has more. Side 0 turns to the left, 1 to the right. */
 export interface Props { valve(side: 0 | 1, ready: number): Container; weir(side: 0 | 1): Container; setWeir(side: 0 | 1, closed: boolean): void; turnValve(side: 0 | 1): void; tub(): Container; drop(): Container; cork(share: number): Container }
 
