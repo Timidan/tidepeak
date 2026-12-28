@@ -1,7 +1,7 @@
 // What is on today: the day's tide, the week's three mountains, and the six yetis anyone may borrow.
 import type { CaptainKind, CardKind, LevelId, Mode, Save, Shell, TowerKind, Traits } from '../shared/seam.ts';
 import { BOSS_IDS, bossOf, nth, RARE, WALKING, yeti } from '../shared/book.ts';
-import { CLIMBS, daily, dice, ENDLESS, expedition, seedOf } from '../sim/climbs.ts';
+import { CLIMBS, daily, dice, ENDLESS, expedition, PRACTICE, seedOf } from '../sim/climbs.ts';
 import { opsOf, type Ops } from '../sim/powers.ts';
 import type { Setup } from '../sim/sim.ts';
 import type { Begin } from './friend.ts';
@@ -30,6 +30,7 @@ export function setupFor(mode: Mode, level: LevelId, layout: Layout, save: Save,
   if (duo) return { layout, climb: CLIMBS[level], crew: duo.crew.flatMap(id => yeti(id) ?? []), crowd: crowdOf(duo.seed), rare: guestOf(duo.seed), bosses, seed: duo.seed, machines: duo.machines, captain: duo.captain, mate: duo.mate };
   const crew = save.crew.flatMap(id => yeti(id) ?? []), mine = { layout, crew, bosses, captain: save.captain, machines: save.machines, sight: save.village.lookout ?? 0 };
   if (mode === 'daily') { const s = seedOf('tide ' + now.day), roll = dice(s), six = bench(now.day); return { layout, climb: daily(now.day, layout.ways.length), crew: [six[0], six[2], six[5]].map(id => yeti(id)!), crowd: crowdOf(s), rare: guestOf(s), bosses, seed: s, machines: [...FIRST, ...some(LATER, 5, roll)], captain: CAPTAINS[Math.floor(roll() * 6)] }; }
+  if (mode === 'lesson') return { ...mine, climb: PRACTICE, machines: PRACTICE.machines, crowd: crowdOf(seed), seed };
   if (mode === 'endless') return { ...mine, climb: ENDLESS, crowd: crowdOf(seed), rare: guestOf(seed, save.met), seed };
   if (mode === 'expedition') { const half = save.expedition, at = half?.at ?? 0; return { ...mine, climb: expedition(level, at), crowd: crowdOf(seed), rare: guestOf(seed, save.met), seed, cards: half?.cards as CardKind[] | undefined, lives: half?.lives }; }
   return { ...mine, climb: CLIMBS[level], crowd: crowdOf(seed), rare: guestOf(seed, save.met), seed };

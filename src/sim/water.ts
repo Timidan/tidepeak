@@ -12,7 +12,7 @@ export class Channel {
     const { v, wide, flux, cold } = this, full = (i: number) => Math.max(0, (CAP - v[i]) * wide[i]);
     flux[CELLS] = v[CELLS - 1] * SPEED * Math.sqrt(Math.max(v[CELLS - 1], .15));
     for (let i = CELLS - 1; i > 0; i--) { let f = v[i - 1] * SPEED * Math.sqrt(Math.max(v[i - 1], .15));
-      if (this.shut.has(i - 1)) f = v[i - 1] > CAP - .15 ? Math.min(f, SPEED) : .03 * v[i - 1];
+      if (this.shut.has(i - 1)) f = Math.min(f, .03 * v[i - 1] + SPEED * Math.max(0, this.held(i - 1) / this.room(i - 1) * 4 - 3)); // it leaks a little, and spills over once the basin is nearly full
       if (this.wind.has(i - 1) && v[i - 1] < CAP - .3) f *= .12;
       flux[i] = Math.min(f, v[i - 1] * wide[i - 1], full(i) + flux[i + 1]); }
     flux[0] = Math.min(inflow * SPEED, full(0) + flux[1]);
@@ -24,6 +24,7 @@ export class Channel {
   add(cell: number, amount: number) { this.v[cell] = Math.min(CAP, this.v[cell] + amount / this.wide[cell]); }
   /** How hard water runs through a cell: 1 is the plain stream. */
   push(cell: number) { return this.flux[cell + 1] / SPEED; }
+  private room(cell: number) { let s = 0; for (let i = Math.max(0, cell - POOL); i <= cell; i++) s += (CAP - 1) * this.wide[i]; return s; }
   held(cell: number) { let s = 0; for (let i = Math.max(0, cell - POOL); i <= cell; i++) s += Math.max(0, this.v[i] - 1) * this.wide[i]; return s; }
 }
 export const trunk = () => new Float32Array(TRUNK_CELLS).fill(1);

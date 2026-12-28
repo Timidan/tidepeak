@@ -130,7 +130,7 @@ export class Sim {
 
   private runWaves() {
     const s = this.s, { climb } = this.setup;
-    if (s.phase === 'calm') { if (s.wave > 0 || this.towers.length) s.countdown -= STEP; if (s.countdown > 0 || (s.waves && s.wave >= s.waves)) return;
+    if (s.phase === 'calm') { if (!climb.held && (s.wave > 0 || this.towers.length)) s.countdown -= STEP; if (s.countdown > 0 || (s.waves && s.wave >= s.waves)) return;
       this.waveTime = 0; this.queue = this.wave(s.wave).flatMap(([kind, n, way, gap, first]) => Array.from({ length: n }, (_, i) => ({ at: first + (i + (i ? (this.rand() - .5) * .6 : 0)) * gap, kind, way }))).sort((a, b) => a.at - b.at); s.wave++; s.phase = 'wave'; s.countdown = 0; if (s.wave > 1) this.clean = this.leaked ? 0 : this.clean + 1; this.leaked = false; if ((s.supply.portableWeir ?? 0) < 3 && this.towers.some(t => t.ops.gate)) s.supply.portableWeir = (s.supply.portableWeir ?? 0) + 1; this.events.push({ e: 'wave', n: s.wave }); }
     if (s.phase !== 'wave') return;
     this.waveTime += STEP;
@@ -190,7 +190,7 @@ export class Sim {
   patch(kind: Patch['kind'], road: number, x: number, y: number, r: number, left: number) { const near = this.s.patches.find(p => p.kind === kind && p.road === road && far(p.x, p.y, x, y) < r * .6); if (near) near.left = Math.max(near.left, left); else this.s.patches.push({ id: this.ids++, kind, road, x, y, r, left }); }
   roadNear(x: number, y: number) { return this.roads.map((r, road) => ({ road, ...r.near(x, y) })).sort((a, b) => a.d - b.d)[0]; }
   /** Heat left in the well's guests is lives lost. Little ones cost a part of a life each. */
-  lose(lives: number) { this.debt += lives; const whole = Math.floor(this.debt + 1e-6); this.debt -= whole; this.s.lives -= whole; this.leaked = true; }
+  lose(lives: number) { if (this.setup.climb.held) return; this.debt += lives; const whole = Math.floor(this.debt + 1e-6); this.debt -= whole; this.s.lives -= whole; this.leaked = true; }
   link(kind: Link['kind'], from: Pt, to: Pt, share: number, left: number) { this.links.push({ kind, from, to, share, left }); }
   heatNow(kind: EnemyKind) { return Math.round(ENEMIES[kind].heat * tougher(this.s.wave) * (this.setup.climb.hard ?? 1)); }
 

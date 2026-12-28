@@ -69,7 +69,11 @@ export type Twist =
 
 /** Around the fight rather than in it. `title` shows the living level behind the logo until the player starts. */
 export type Screen = 'title' | 'map' | 'fight' | 'village' | 'almanac' | 'jukebox' | 'captains' /* captain and crew */ | 'stall' /* what $LOFI buys: looks only */;
-export type Mode = 'climb' | 'daily' | 'endless' | 'expedition' | 'together';
+export type Mode = 'climb' | 'daily' | 'endless' | 'expedition' | 'together' | 'lesson' /* the practice: no lives to lose, no clock, nothing to win */;
+/** What the hand points at. A lesson lists these in the order the player gets to them (the stone, then the machine in its menu), and the last one that is on the screen now is the one to touch. */
+export type Target = { at: 'pad' | 'valve' | 'weir' | 'spot' /* the level's own thing */; i: number } | { at: 'drop'; id: number } | { at: 'road'; x: number; y: number } | { at: 'build'; kind: TowerKind } | { at: 'upgrade' | 'crew' /* in a machine's menu */ | 'move' /* the captain's portrait */ | 'next' | 'bag' };
+/** One line the captain says, and what it is about. In the practice they follow each other; on a mountain each is said once ever, when it first matters. */
+export interface Lesson { n: number /* a new one for every new line */; say: string; at: Target[] /* empty: just watch */; end?: boolean /* the practice is over: one button leads into the climb */ }
 export type BuildingKind = 'tubs' | 'lanterns' | 'noodles' | 'falls' | 'teahouse' | 'workshop' | 'porch' | 'lookout';
 /** What the player keeps between fights, on this phone. */
 /** The parts of the music a player can mix. One comes with each level. */
@@ -81,7 +85,8 @@ export interface Shell { title: boolean; screen: Screen; mode: Mode; level: Leve
   bench: number[] /* the six yetis anyone may borrow today */; today: { day: string; daily: LevelId; expedition: [LevelId, LevelId, LevelId]; week: string };
   reward: { stars: 0 | 1 | 2 | 3; frost: number; machines: TowerKind[]; tune: TuneKind | null; next: LevelId | null } | null /* what the fight just finished brought */;
   wallet: { address: string; lofi: number; yetis: number[]; goods: GoodKind[] } | null; paying: 'no' | 'asking' | 'sent' | 'failed'; wallets?: string[] /* the Sui wallets this browser has */; note?: string /* why connecting or paying didn't work, ready to show */; selling?: boolean /* the stall's contract is live */;
-  friend: { code: string; state: 'waiting' | 'here' | 'gone' } | null /* playing together: the code to send a friend */ }
+  friend: { code: string; state: 'waiting' | 'here' | 'gone' } | null /* playing together: the code to send a friend */;
+  lesson?: Lesson | null }
 
 export interface Captain { kind: CaptainKind; x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop' /* its big move */; at: number /* seconds into it */; pop: number /* 0..1 ready */ }
 export interface GameState {
@@ -108,7 +113,7 @@ export type Command =
   | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ } | { c: 'tapTower'; tower: number } /* lets a vault go, thaws a frozen machine */
   | { c: 'valve'; valve: number } | { c: 'weir'; weir: number } | { c: 'twist'; spot: number } /* taps this level's own thing */ | { c: 'move'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number }
   | { c: 'supply'; kind: SupplyKind; bed?: number; at?: number /* channel and cell, for a gate */; tower?: number /* for a copy */; x?: number; y?: number } | { c: 'trap'; kind: TrapKind; x: number; y: number } | { c: 'next' }
-  | { c: 'play' } | { c: 'again' } | { c: 'watch'; what: 'last' | 'daily' | 'rival' } | { c: 'share'; said: (word: string) => void } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } | { c: 'go'; to: Screen } | { c: 'level'; id: LevelId; mode?: Mode } | { c: 'captain'; kind: CaptainKind } | { c: 'crew'; ids: number[] } | { c: 'raise'; what: BuildingKind } | { c: 'mix'; tune: TuneKind } | { c: 'wear'; good: GoodKind } | { c: 'wallet'; name?: string /* which one, when shell.wallets has several */ } /* connect or leave */ | { c: 'buy'; good: GoodKind } | { c: 'cheer'; yeti: number /* a tip in $LOFI for a yeti */ } | { c: 'friend'; code?: string /* join this one; without it, start one */ } /* these go to the shell, not the rules */;
+  | { c: 'play' } | { c: 'learn' } /* open the practice */ | { c: 'skip' } /* leave it, at any point or at its end */ | { c: 'again' } | { c: 'watch'; what: 'last' | 'daily' | 'rival' } | { c: 'share'; said: (word: string) => void } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } | { c: 'go'; to: Screen } | { c: 'level'; id: LevelId; mode?: Mode } | { c: 'captain'; kind: CaptainKind } | { c: 'crew'; ids: number[] } | { c: 'raise'; what: BuildingKind } | { c: 'mix'; tune: TuneKind } | { c: 'wear'; good: GoodKind } | { c: 'wallet'; name?: string /* which one, when shell.wallets has several */ } /* connect or leave */ | { c: 'buy'; good: GoodKind } | { c: 'cheer'; yeti: number /* a tip in $LOFI for a yeti */ } | { c: 'friend'; code?: string /* join this one; without it, start one */ } /* these go to the shell, not the rules */;
 
 /** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps.
  *  `prev` and `now` are separate snapshots, safe to keep until the next call. Things keep their id, so match by id. Each event is handed over exactly once, in the frame after it happened. */
@@ -116,5 +121,6 @@ export interface View {
   start(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void): Promise<void>;
   frame(prev: GameState, now: GameState, events: GameEvent[], blend: number, dt: number): void;
   resize(): void; destroy(): void;
+  /** Fetches a level's pictures ahead of time, so its start is quick. */ warm(layout: Layout): Promise<unknown>;
 }
 export interface Prices { build: Record<TowerKind, number>; upgrade: Record<TowerKind, [number, number]>; final: Record<TowerKind, [number, number]>; supply: Record<SupplyKind, number>; trap: Record<TrapKind, number>; village: Record<BuildingKind, [number, number, number]> }

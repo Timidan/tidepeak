@@ -93,6 +93,8 @@ export class Ui implements UiPart {
   private bonus: HTMLElement
   private lastShards = -1
 
+  reach: UiPart['reach'] = null
+
   constructor(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void) {
     this.layout = layout
     this.prices = prices
@@ -127,7 +129,7 @@ export class Ui implements UiPart {
     this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
     this.bag.setAttribute('aria-label','Supplies and traps')
     this.bag.setAttribute('aria-expanded','false')
-    this.next = button('call sign', 'Call now<span>+<b></b>'+icon('shard',' shards')+'</span>', () => this.act({c:'next'}))
+    this.next = button('call sign', 'Start wave<span>+<b></b>'+icon('shard',' shards')+'</span>', () => this.act({c:'next'}))
     this.find('.dock').append(this.bag,this.next)
     this.bonus = this.find('.call b')
     const pause = button('pause','<i></i>',()=>this.act({c:'pause'}))
@@ -805,7 +807,7 @@ export class Ui implements UiPart {
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)
     this.find('.tip').hidden = true
-    if (this.menu.hidden) return
+    if (this.menu.hidden) return false
     this.find('.pin').hidden=true
     this.anchor = undefined
     this.placing=undefined
@@ -816,6 +818,7 @@ export class Ui implements UiPart {
     this.menu.hidden = true
     this.menu.onclick = null
     this.menu.replaceChildren()
+    return true
   }
   destroy() {
     clearTimeout(this.hold)

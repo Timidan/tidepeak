@@ -1,5 +1,5 @@
 import { Application, Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
-import { WORLD, type GameState, type Pt, type View } from '../shared/seam.ts'
+import { WORLD, type GameState, type Layout, type Pt, type View } from '../shared/seam.ts'
 import { loadFx } from './fx/art.ts'
 import { effects } from './fx/index.ts'
 import { actors, type Parts } from './stage/actors.ts'
@@ -23,18 +23,20 @@ async function realParts(): Promise<Parts> {
   return {makeCaptain,makeVolcanic,makeYeti,makeProps,makeTower:t=>makeTower(t,true),Ui}
 }
 
+const fronts = import.meta.glob('/public/art/levels/*/front.webp',{query:'?url'})
+const pictures = (layout:Layout) => {
+  const front = layout.painting.replace(/ground\.webp$/,'front.webp')
+  return [Assets.load<Texture>(layout.painting),fronts['/public/'+front] ? Assets.load<Texture>(front) : undefined,loadDetails(layout.id)] as const
+}
+
 function createView():View {
   let draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
   return {
     async start(host,layout,prices,send) {
       dispose?.()
       const app = new Application()
-      const fronts = import.meta.glob('/public/art/levels/*/front.webp',{query:'?url'})
-      const front = layout.painting.replace(/ground\.webp$/,'front.webp')
-      const [parts,texture,overlay,flow] = await Promise.all([
-        realParts(), Assets.load<Texture>(layout.painting),
-        fronts['/public/'+front] ? Assets.load<Texture>(front) : undefined,
-        Assets.load<Texture>('art/fx/flow.webp'),loadFx(),loadDetails(layout.id),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
+      const [parts,flow,texture,overlay] = await Promise.all([
+        realParts(),Assets.load<Texture>('art/fx/flow.webp'),...pictures(layout),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
           autoStart:false,backgroundAlpha:0,antialias:false, eventMode:'none'})
       ])
       const canvas = app.canvas as HTMLCanvasElement
@@ -102,13 +104,13 @@ function createView():View {
           const d = Math.hypot(x-a,Math.max(0,y-b,b-height-y))
           if (d<=Math.max(r,24/s)) actions.push({d,run})
         }
-        ui.close()
+        const open = ui.close() // a tap that puts a menu away does nothing else, unless it picks another machine
         for (const drop of state.drops) {
           const flask=people.drops.get(drop.id)
           offer([flask?.x??drop.x,flask?.y??drop.y],79,()=>send({c:'pickup',drop:drop.id}),52)
         }
-        for (const [valve,{at}] of layout.valves.entries()) offer(at,92,()=>send({c:'valve',valve}),78)
-        for (const [weir,{at}] of layout.weirs.entries()) offer(at,74,()=>send({c:'weir',weir}),37)
+        if (!open) for (const [valve,{at}] of layout.valves.entries()) offer(at,92,()=>send({c:'valve',valve}),78)
+        if (!open) for (const [weir,{at}] of layout.weirs.entries()) offer(at,74,()=>send({c:'weir',weir}),37)
         for (const [i,p] of layout.pads.entries()) {
           const tower = state.towers.find(t=>t.pad===i)
           const at = {x:world.x+p.at[0]*s,y:world.y+p.at[1]*s}
@@ -118,8 +120,8 @@ function createView():View {
             offer(p.at,77,()=>direct?send({c:'tapTower',tower:tower.id}):tower?ui.openTower(tower,at):ui.openPad(i,p.kind,at),tower?135:0)
         }
         const reach = state.twist.k==='glass' ? 84 : state.twist.k==='whirl' ? 150 : state.twist.k==='cascade' ? 120 : 0
-        if (reach) for (const [spot,at] of layout.spots.entries()) offer(at,reach,()=>send({c:'twist',spot}))
-        if (x>=0 && x<=WORLD.w) for (const road of river.roads) {
+        if (reach && !open) for (const [spot,at] of layout.spots.entries()) offer(at,reach,()=>send({c:'twist',spot}))
+        if (!open && x>=0 && x<=WORLD.w) for (const road of river.roads) {
           const hit = road.nearest(x,y)
           offer(road.at(hit.f),78,()=>send({c:'move',x,y}))
         }
@@ -163,6 +165,7 @@ function createView():View {
       }
     },
     frame(prev,now,events,blend,dt) { draw?.(prev,now,events,blend,dt) },
+    warm(layout) { return Promise.all(pictures(layout)).catch(()=>{}) },
     resize() { resize?.() },
     destroy() { dispose?.() }
   }

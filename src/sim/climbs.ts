@@ -114,3 +114,5 @@ export const ENDLESS: Climb = { shards: 320, machines: FIRST, cards: every, card
 export function daily(day: string, ways: number): Climb { const seed = seedOf(day); return { shards: 600, machines: FIRST, cards: every, cardsAfter: [1, 3], waves: [2, 4, 6, 8, 10].map(w => more(w, ways, seed)) }; }
 /** One mountain of the week's three: six waves of that level, harder each time. */
 export function expedition(id: LevelId, at: number): Climb { const c = CLIMBS[id], w = c.waves; return { ...c, shards: 420 + 80 * at, hard: (c.hard ?? 1) * (.9 + .12 * at), cardsAfter: [2], cork: id === 'cork' ? 3 : undefined, waves: [w[1], w[3], w[5], w[6], w[7], w[w.length - 1]] }; }
+/** The practice on The Cork Terrace: src/game/school.ts says when each of these comes. */
+export const PRACTICE: Climb = { shards: 400, machines: ['siphon'], hard: .75, held: true, cards: [], cardsAfter: [], waves: [], endless: w => [[['walker', 3, 0, 1.6, 0]], [['walker', 3, 1, 1.6, 0]], [['walker', 4, 1, 1.2, 0]]][w - 1] as Group[] ?? [['walker', 5, 1, 1.1, 0]] };

@@ -1,6 +1,6 @@
 import 'pixi.js/unsafe-eval'; // pages that forbid eval still get a picture
 import { Assets, DOMAdapter } from 'pixi.js';
-import { STEP, type Command, type GameEvent, type GameState, type BossKind, type Layout, type LevelId, type Mode, type Shell, type TowerKind } from '../shared/seam.ts';
+import { STEP, type Command, type GameEvent, type GameState, type BossKind, type Layout, type LevelId, type Mode, type Screen, type Shell, type TowerKind } from '../shared/seam.ts';
 import { GOODS, LEVELS } from '../shared/names.ts';
 import { PRICES } from '../sim/data.ts';
 import { Sim, type Player, type Setup } from '../sim/sim.ts';
@@ -12,6 +12,7 @@ import { bench, setupFor, today } from './today.ts';
 import * as wallet from './wallet.ts';
 import { pack, unpack, type Run } from './run.ts';
 import { canPlay, Friend, type Begin } from './friend.ts';
+import { Practice, School } from './school.ts';
 
 Assets.setPreferences({ preferWorkers: false });
 const early = (window as unknown as { early?: Record<string, Promise<Response>> }).early ?? {}, plain = DOMAdapter.get(); // index.html has already asked for the biggest pictures
@@ -20,27 +21,35 @@ const layouts = import.meta.glob<Layout>('../data/levels/*.json', { eager: true,
 
 const save = open(), now0 = today(), best = (id: LevelId) => Number(keep.get('best.' + id) ?? (id === 'cork' ? keep.get('best') : 0)) || 0;
 const shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: best('cork'), save, bench: bench(now0.day), today: now0, reward: null, wallet: null, paying: 'no', friend: null };
-const audio = new Audio(); audio.sound(shell.sound);
+const audio = new Audio(), school = new School(); audio.sound(shell.sound);
 let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false, drawn: LevelId = 'cork', friend: Friend | null = null, duo: Begin | undefined;
 /** A finished run: what it started from and every tap with its step. The rules play it again exactly. */
 type Tape = { day?: string; score?: number; setup: Setup; log: [number, Command, Player][]; steps: number; level: LevelId; mode: Mode; reward: Shell['reward'] };
-let setup: Setup, done: Tape | null = null, film: Tape | null = null, held = 0;
+let setup: Setup, done: Tape | null = null, film: Tape | null = null, held = 0, soon: Command | null = null /* tapped a moment too early */, drag = 0 /* seconds left of a slow moment */;
 /** A friend's run plays through quietly while the title shows, to learn its score at the end of each wave. */
 let rival: { tape: Tape; sim: Sim; marks: number[]; new: boolean } | null = null;
 
 /** The crew is borrowed for a day, so yesterday's makes room for today's. */
 function crew() { const may = [...shell.bench, ...shell.wallet?.yetis ?? []], stay = save.crew.filter(id => may.includes(id)); save.crew = [...stay, ...[0, 2, 5, 3].map(i => shell.bench[i]).filter(id => id !== undefined && !stay.includes(id))].slice(0, 3); }
-function fresh(tape: Tape | null = null) { crew(); film = tape; shell.watching = !!tape; if (!tape && shell.speed === 4) shell.speed = 2; setup = tape?.setup ?? setupFor(shell.mode, shell.level, plan(shell.level), save, shell.today, crypto.getRandomValues(new Uint32Array(1))[0], duo); setup.machines &&= [...setup.machines]; sim = new Sim(setup); waiting = []; spare = 0; shell.reward = null; prev = now = snapshot(); }
+function fresh(tape: Tape | null = null) { crew(); film = tape; shell.watching = !!tape; if (!tape && shell.speed === 4) shell.speed = 2; setup = tape?.setup ?? setupFor(shell.mode, shell.level, plan(shell.level), save, shell.today, crypto.getRandomValues(new Uint32Array(1))[0], duo); setup.machines &&= [...setup.machines]; sim = new Sim(setup); school.begin(shell.mode === 'lesson' && !tape ? new Practice(sim, setup.layout) : null); shell.lesson = null; soon = null; drag = 0; waiting = []; spare = 0; shell.reward = null; prev = now = snapshot(); }
 /** Each phone sees its own captain as the captain and the friend's as the mate. */
 const snapshot = (): GameState => { const s = sim.look(); return { ...s, ...duo?.who && s.mate ? { captain: s.mate, mate: s.captain } : {}, shell: { ...shell } }; };
-const wait = document.getElementById('wait')!, word = wait.querySelector('span')!;
+const wait = document.getElementById('wait')!, word = wait.querySelector('span')!, still = matchMedia('(prefers-reduced-motion: reduce)'), CLOSE = 320, OPEN = 420, nap = (ms: number) => new Promise(r => setTimeout(r, still.matches ? 0 : ms));
+/** Covers the picture, changes what is behind the cover, and opens it again. One change at a time. */
+let cover = Promise.resolve();
+const lift = async () => { wait.dataset.now = 'opening'; await nap(OPEN); wait.hidden = true; };
+const behind = (name: string, change: () => unknown) => cover = cover.then(async () => { word.textContent = name; wait.dataset.now = 'closing'; wait.hidden = false; await nap(CLOSE); wait.dataset.now = 'closed'; try { await change(); } catch (e) { console.error(e); } last = performance.now(); await lift(); });
+/** The next mountain's pictures arrive while the map or the reward is being looked at. */
+const warm = () => { const id = Object.keys(LEVELS).find(l => !save.stars[l as LevelId]) as LevelId | undefined; if (id && id !== drawn) void view.warm(plan(id)); };
+/** Between the mountain and the places around it. */
+const visit = (to: Screen) => { const change = () => { shell.screen = to; shell.title = to === 'title'; shell.paused = false; if (to === 'map') warm(); }, out = (s: Screen) => s === 'title' || s === 'fight'; if (out(shell.screen) === out(to)) change(); else void behind('', change); };
 /** Puts a level on the screen and starts its fight. */
 async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin, tape: Tape | null = null) {
   if (mode === 'together' && !begin && !tape) { if (friend) return friend.say({ level: id }); mode = 'climb'; } duo = begin; // the relay answers both phones with the same start
   const day = today(); if (day.day !== shell.today.day) { shell.today = day; shell.bench = bench(day.day); }
   if (tape) { /* its own level */ } else if (mode === 'daily') id = day.daily; else if (mode === 'expedition') id = day.expedition[save.expedition?.at ?? 0]; else if (!begin && !reached(save, id)) return;
-  const same = drawn === id; shell.level = id; shell.mode = mode; shell.best = best(id); fresh(tape); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (setup.rare) void loadOnes(); /* ready before the guest arrives in the third wave */ if (same) return;
-  ready = false; word.textContent = LEVELS[id][0]; wait.hidden = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; wait.hidden = true;
+  const change = async () => { shell.level = id; shell.mode = mode; shell.best = best(id); fresh(tape); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (setup.rare) void loadOnes(); /* ready before the guest arrives in the third wave */ if (drawn === id) return; ready = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; };
+  if (shell.title && drawn === id) await change(); /* the title already shows this mountain */ else await behind(LEVELS[id][0], change);
 }
 /** Everything that waits for the player's wallet ends here, with the reason in words when it didn't work. */
 async function sui(work: () => Promise<unknown>, paid = false) {
@@ -71,12 +80,16 @@ function share(said: (word: string) => void) {
   const run = keep.get('daily.run'); if (!run) return; const url = location.href.split('#')[0] + '#run=' + run, copy = () => navigator.clipboard.writeText(url).then(() => said('Copied'), () => said('Not copied'));
   if (navigator.share) navigator.share({ title: 'Tidepeak', text: `I scored ${save.daily?.score ?? 0} on today’s tide in Tidepeak. Beat it.`, url }).catch(e => { if (e?.name !== 'AbortError') void copy(); }); else void copy();
 }
+/** Seconds until a valve or a gate can be turned again. A tap a little too early waits for it instead of being lost. */
+const wait4 = (c: Command) => c.c === 'valve' ? now.valves[c.valve]?.ready ?? 0 : c.c === 'weir' ? now.weirs[c.weir]?.ready ?? 0 : 0;
 function send(c: Command) {
-  if (c.c === 'play') { void audio.start(); if (rival?.new) { rival.new = false; if (rival.tape.day === today().day) void climb(shell.today.daily, 'daily'); else { send({ c: 'watch', what: 'rival' }); rival = shell.rival = null; } /* that day is over: nothing left to race */ } else if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
+  if (c.c === 'play') { void audio.start(); if (rival?.new) { rival.new = false; if (rival.tape.day === today().day) void climb(shell.today.daily, 'daily'); else { send({ c: 'watch', what: 'rival' }); rival = shell.rival = null; } /* that day is over: nothing left to race */ } else if (shell.title && !save.stars.cork) void climb('cork', keep.get('practised') ? 'climb' : 'lesson'); else visit('map'); }
+  else if (c.c === 'learn') void climb('cork', 'lesson');
+  else if (c.c === 'skip') { keep.set('practised', '1'); if (save.stars.cork) visit('map'); else void climb('cork'); }
   else if (c.c === 'again') void climb(shell.level, shell.mode);
   else if (c.c === 'watch') { const t = c.what === 'last' ? done : c.what === 'rival' ? rival?.tape : dailyTape(); if (t && !friend) void climb(t.level, t.mode, undefined, t); }
   else if (c.c === 'share') share(c.said);
-  else if (c.c === 'go') { shell.screen = c.to; shell.title = c.to === 'title'; shell.paused = false; }
+  else if (c.c === 'go') visit(c.to);
   else if (c.c === 'level') void climb(c.id, c.mode);
   else if (c.c === 'captain') { if (save.captains.includes(c.kind)) { save.captain = c.kind; store(save); } }
   else if (c.c === 'crew') { save.crew = c.ids.slice(0, 3); store(save); }
@@ -90,10 +103,13 @@ function send(c: Command) {
   else if (duo && friend && (c.c === 'pause' || c.c === 'speed')) friend.say({ [c.c]: true });
   else if (c.c === 'pause') shell.paused = !shell.paused; else if (c.c === 'speed') shell.speed = shell.speed === 1 ? 2 : shell.speed === 2 && film ? 4 : 1;
   else if (c.c === 'sound') { shell.sound = !shell.sound; audio.sound(shell.sound); keep.set('sound', shell.sound ? 'on' : 'off'); }
-  else if (shell.screen === 'fight' && !shell.paused && !film) { const tap = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : v])) as unknown as Command; if (duo && friend) friend.say({ do: tap }); else waiting.push(tap); }
+  else if (school.practice && (c.c === 'next' || c.c === 'sell')) return; // the practice decides when they come
+  else if (shell.screen === 'fight' && !shell.paused && !film) { const early = wait4(c); if (early > 0 && early < .6) { soon = c; return; } const tap = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v) : v])) as unknown as Command; if (duo && friend) friend.say({ do: tap }); else waiting.push(tap); }
 }
 function frame(time: number) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (time - last) / 1000 || 0); last = time; if (!ready) return;
+  requestAnimationFrame(frame); let dt = Math.min(.1, (time - last) / 1000 || 0); last = time; if (!ready) return;
+  if (drag > 0) { const slow = drag > .5 ? .3 : 1 - .7 * drag / .5; drag -= dt; dt *= slow; }
+  if (soon && wait4(soon) <= 0) { const c = soon; soon = null; send(c); }
   if (!shell.paused && (shell.title || shell.screen === 'fight')) spare += dt * shell.speed;
   if (duo && friend) { const behind = friend.ahead(sim.steps); if (behind > 9) spare += STEP; else if (behind <= 0) spare = Math.min(spare, STEP * .99); } // wait for the relay, or hurry after it
   if (now.phase !== 'cards') held = 0; else if (!duo && (film ? (held += dt) < 1.4 : !waiting.length)) { spare = 0; prev = now; } // time stands still over the cards, so a run never holds the wait
@@ -101,10 +117,12 @@ function frame(time: number) {
   while (spare >= STEP && (!duo || !friend || friend.ahead(sim.steps) > 0)) {
     spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else if (film) { const next = film.log.find(l => l[0] >= sim.steps)?.[0] ?? film.steps; if (!now.wave && !now.towers.length) while (sim.steps < next - 30) sim.step(); /* nobody watches someone think */ const at = sim.steps; sim.step(film.log.filter(l => l[0] === at).map(l => [l[1], l[2]] as const)); if (sim.steps > film.steps + 30) send({ c: 'go', to: 'map' }); /* recorded under older rules */ } else { const me = duo?.who ?? 0; sim.step(waiting.map(c => [c, me] as const)); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
     if (film) { if (now.phase === 'won' || now.phase === 'lost') shell.reward = film.reward && { ...film.reward, frost: 0, machines: [], tune: null }; } else for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
-      if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); if (e.e === 'won' || e.e === 'lost') tape(); }
+      if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); if (e.e === 'won' || e.e === 'lost') tape(); if (e.e === 'won') warm(); }
+    if (!duo && sim.events.some(e => e.e === 'lost' || (e.e === 'cooled' && e.enemy.boss))) drag = 1;
     if (rival?.tape.day === shell.today.day && !film && shell.mode === 'daily' && prev.phase === 'wave' && now.phase !== 'wave') shell.rival = { ...shell.rival!, gap: now.score - (rival.marks[now.wave] ?? rival.sim.look().score) };
     if (!film && now.phase === 'won' && shell.mode === 'climb' && now.lives > shell.best) { shell.best = now.lives; keep.set('best.' + shell.level, String(now.lives)); }
   }
+  if (shell.screen === 'fight' && !shell.title && !shell.paused) shell.lesson = film ? null : school.look(now, plan(shell.level), events);
   shell.wallets = wallet.names(); shell.selling = wallet.selling(); now.shell = { ...shell }; const beat = audio.beat(); if (beat !== null) prev.beat = now.beat = beat;
   view.frame(prev, now, events, spare / STEP, shell.paused ? 0 : dt * shell.speed); audio.frame(now, events); events = [];
 }
@@ -114,8 +132,7 @@ host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'a
 addEventListener('pointerdown', () => void audio.start(), { once: true });
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, plan('cork'), PRICES, send); ready = true;
-wait.hidden = true;
-requestAnimationFrame(frame);
+requestAnimationFrame(frame); void lift();
 
 // For checking late waves by hand: tide.skip(9) builds a full terrace and plays up to that wave.
 if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fresh(); shell.title = false; shell.screen = 'fight'; const s = (sim as any).s, L = plan(shell.level); s.shards = 1e5;

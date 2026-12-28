@@ -29,7 +29,7 @@ export const REST: Record<TowerKind, [number, number, number]> = { siphon: [.4, 
 
 export type Group = [EnemyKind, number, number, number, number]; // who, how many, which way in, seconds between, seconds before the first
 /** One fight: who comes, what can be built, and when things change. */
-export interface Climb { waves: Group[][]; cards: CardKind[]; cardsAfter: number[]; cork?: number /* the wave after which the old ice cork bursts */; shards: number; machines: TowerKind[]; hard?: number /* heat of everyone here, against The Cork Terrace */; /** waves without end, made up as they come: which wave, how many ways in, the seed */ endless?(wave: number, ways: number, seed: number): Group[] }
+export interface Climb { waves: Group[][]; cards: CardKind[]; cardsAfter: number[]; cork?: number /* the wave after which the old ice cork bursts */; shards: number; machines: TowerKind[]; held?: boolean /* the practice: no clock, and nobody who reaches the well costs a life */; hard?: number /* heat of everyone here, against The Cork Terrace */; /** waves without end, made up as they come: which wave, how many ways in, the seed */ endless?(wave: number, ways: number, seed: number): Group[] }
 export const CORK: Climb = { shards: 270, hard: .9, machines: ['siphon', 'mortar', 'bell', 'wheel'], cards: ['flashFreeze', 'steamToSnow', 'upwardSiphon'], cardsAfter: [2, 6], cork: 5, waves: [
   [['walker', 6, 0, 3.1, 0]],
   [['walker', 5, 1, 2.8, 0], ['walker', 4, 0, 2.8, 5], ['boilover', 1, 0, 1.4, 12]],
