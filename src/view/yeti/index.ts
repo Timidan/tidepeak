@@ -6,7 +6,8 @@ import * as climbers from './climbers.ts'
 import * as bosses from './bosses.ts'
 import * as captains from './captains.ts'
 import * as helpers from './helpers.ts'
-import type { Now } from './dress.ts'
+import { fit, lookOf, ones } from './ones.ts'
+import type { Body, Dress, Sheet, Now } from './dress.ts'
 import { auras, hats, crownSocket, shirts, eyeVariants } from './traits.ts'
 import { ease, pulse, springs, swingAt, unit } from './spring.ts'
 import { strideFor } from './stride.ts'
@@ -17,13 +18,20 @@ const offsets: Record<string, number[]> = atlas.offsets
 let pending: Promise<void> | undefined
 export function loadYetis(): Promise<void> {
   const sheets = [{url:'art/yeti/parts.webp',rect:atlas.rect as Record<string,number[]>},...climbers.sheets,...bosses.sheets,...captains.sheets,...helpers.sheets]
-  return pending ??= Promise.all(sheets.map(async ({url,rect}) => {
-    const sheet = await Assets.load<Texture>(url)
-    sheet.source.autoGenerateMipmaps = true
-    for (const [name, [x,y,w,h]] of Object.entries(rect)) {
-      textures[name] = new Texture({ source:sheet.source, frame:new Rectangle(x,y,w,h) })
-    }
-  })).then(()=>{}).catch(error => { pending = undefined; throw error })
+  return pending ??= Promise.all(sheets.map(loadSheet)).then(()=>{}).catch(error => { pending = undefined; throw error })
+}
+
+async function loadSheet({url,rect}:Sheet) {
+  const sheet = await Assets.load<Texture>(url)
+  sheet.source.autoGenerateMipmaps = true
+  for (const [name, [x,y,w,h]] of Object.entries(rect)) {
+    textures[name] = new Texture({ source:sheet.source, frame:new Rectangle(x,y,w,h) })
+  }
+}
+
+let rare:Promise<void>|undefined
+export function loadOnes() {
+  return rare ??= loadSheet(ones).catch(error=>{rare=undefined; throw error})
 }
 
 const {sin, cos, PI, max} = Math
@@ -51,12 +59,13 @@ type Motion = YetiPose | Act
 const dresses = {...climbers.dresses,...bosses.dresses}
 const gaits = ['weary','stamp','waddle','drag','wipe','look']
 function rig(t:Traits, kind?:EnemyKind|'lofi') {
-  const dress = kind && kind!=='lofi' ? dresses[kind] : undefined
+  const one=!kind||kind==='walker'?lookOf(t.one):undefined
+  const dress:Dress|undefined = one ?? (kind && kind!=='lofi' ? dresses[kind] : undefined)
   const hero=kind==='lofi', boss=!!kind&&!hero&&!!ENEMIES[kind as EnemyKind].boss, fast=kind==='sprinter', boil=kind==='boilover'
   const height=dress?dress.height:boss?340:hero?196:boil?206:fast?133:170
   const root=new Container(), figure=root.addChild(new Container()), behind=figure.addChild(new Container())
   const skin=dress?.skin??(boss?'rock':'')
-  const fur=colors[t.fur] ?? 0xffffff
+  const fur=one?.fur ?? colors[t.fur] ?? 0xffffff
   const aura=boss||dress?.bare?undefined:auras[t.aura]
   const lights=figure.addChild(new Container())
   if(aura==='portal'||aura==='sunlight') {
@@ -118,11 +127,11 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const headJoint=joint('head',120,110)
   const head=figure.addChild(new Container())
   const curls=hero||boss||dress?.quiet?[]:[-1,1,-1].map(()=>sprite(head,'curl',19))
-  const face=boss?'Pink':pad(t.face)
+  const face=boss?'Pink':pad(one?.face??t.face)
   decal(head,'pad'+face,72,40)
   const flush=decal(head,'flushed',72,40)
   const eyes=head.addChild(new Container())
-  const look=fast?'wild':boss?'normal':eyeVariants[t.eyes]
+  const look=fast?'wild':boss?'normal':one?.eyes??eyeVariants[t.eyes]
   for(const side of [-1,1]) {
     const x=side===-1?-1:31, y=side===-1?-10:-12, w=side===-1?36:29
     if(look==='wild'||look==='cross'||look==='blank') {
@@ -145,7 +154,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   blink.anchor.y=0
   blink.y=-14
   const sweat=hero||boss||dress?.quiet?[]:[-1,1,-1].map(()=>sprite(head,'drop',8))
-  const lips=decal(head,'lip'+pad(t.mouth.split(' ')[0]),76,31)
+  const expression=one?.mouth??t.mouth
+  const lips=decal(head,'lip'+pad(expression.split(' ')[0]),76,31)
   lips.anchor.y=0
   lips.y=1
   const mouth=sprite(head,'open',59,14,15,15)
@@ -155,9 +165,9 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const hatName=boss||dress?.bare?undefined:hats[t.head]
   const hat=hatName?sprite(head,hatName,...crownSocket[hatName]):null
   const cloud=hatName==='cloud'
-  const smile=t.mouth.endsWith('Smile')
-  const yell=t.mouth.endsWith('Yelling')
-  const smirk=t.mouth.endsWith('Smirk')||t.mouth.endsWith('Frown')
+  const smile=expression.endsWith('Smile')
+  const yell=expression.endsWith('Yelling')
+  const smirk=expression.endsWith('Smirk')||expression.endsWith('Frown')
   const bubbles=Array.from({length:boil?7:0},(_,i)=>{
     const b=sprite(figure,'bubble',12+i%4*2)
     const glint=sprite(figure,'shine',5)
@@ -208,11 +218,12 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     const arm=hands[side===1?0:1]
     bend(arm,x,y,angle,!!arm.grip)
   }
-  const worn=dress?.wear?.({hold,root,figure,head,torso:torso.group,behind,scale,sprite,joints:{
+  const body=():Body=>({hold,root,figure,head,torso:torso.group,behind,scale,sprite,joints:{
     skull:headJoint.group,
     arms:hands.map(({side,upper,lower,hand})=>({side,upper:upper.group,lower:lower.group,hand:hand.group})),
     legs:legs.map(({side,foot,thigh})=>({side,foot:foot.group,thigh:thigh.group}))
   }})
+  let worn=dress?.wear?.(body())
   const told:Now={phase:0,strike:0,dt:0,time:0,heat:0,wet:false,frozen:false,pose:'pant',at:0,speed:0,face:1,head:{x:0,y:0,tilt:0},chest:0,hands:{near:{x:0,y:0},far:{x:0,y:0}}}
   let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, crank=0
   let carry=0, started=false
@@ -464,6 +475,15 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       worn(told)
     }
   }
+  if(one) {
+    // Keep the live pose, stride and platform links while the clothes arrive.
+    if(textures[one.layers[0].key]) worn=fit(one,body())
+    else void loadOnes().then(()=>{
+      if(root.destroyed) return
+      worn=fit(one,body())
+      draw(0,0)
+    },()=>{}) // Leave the coloured rig intact. The next request retries.
+  }
   draw(0,0)
   started=false
   return {
@@ -508,15 +528,18 @@ export function makeVolcanic(t:Traits):YetiSprite { return rig(t,'volcanic') }
 
 // The menu can request a portrait before a Pixi renderer exists.
 export async function yetiIcon(t:Traits,px:number):Promise<HTMLCanvasElement> {
-  await loadYetis()
+  const one=lookOf(t.one)
+  await Promise.all([loadYetis(),one&&loadOnes()])
   const actor=makeYeti(t)
-  actor.pose('walk',1)
+  actor.pose(one?'cooled':'walk',1)
   actor.tick(0,0)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=px
   const ctx=canvas.getContext('2d')!
-  ctx.scale(px/164,px/164)
-  ctx.translate(78,hats[t.head]?217:185)
+  if(one) ctx.imageSmoothingQuality='high'
+  const span=one?216:164
+  ctx.scale(px/span,px/span)
+  ctx.translate(one?108:78,one?221:hats[t.head]?217:185)
   function paint(node:Container) {
     if(!node.visible||!node.alpha) return
     ctx.save()
