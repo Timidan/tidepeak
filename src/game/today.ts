@@ -26,10 +26,10 @@ const crowdOf = (seed: number) => { const roll = dice(seed); return Array.from({
 const guestOf = (seed: number, met: number[] = []) => { const left = RARE.filter(id => !met.includes(id)), from = left.length ? left : RARE; return yeti(from[Math.floor(dice(seedOf('guest ' + seed))() * from.length)])!; };
 const bosses = Object.fromEntries((Object.keys(BOSS_IDS) as (keyof typeof BOSS_IDS)[]).map(k => [k, bossOf(k)]));
 /** Everything a fight needs. Two people with the same day get exactly the same tide. */
-export function setupFor(mode: Mode, level: LevelId, layout: Layout, save: Save, now: Shell['today'], seed: number, duo?: Begin): Setup {
+export function setupFor(mode: Mode, level: LevelId, layout: Layout, save: Save /* the daily never looks at it */, now: Shell['today'], seed: number, duo?: Begin): Setup {
   if (duo) return { layout, climb: CLIMBS[level], crew: duo.crew.flatMap(id => yeti(id) ?? []), crowd: crowdOf(duo.seed), rare: guestOf(duo.seed), bosses, seed: duo.seed, machines: duo.machines, captain: duo.captain, mate: duo.mate };
-  const crew = save.crew.flatMap(id => yeti(id) ?? []), mine = { layout, crew, bosses, captain: save.captain, machines: save.machines, sight: save.village.lookout ?? 0 };
   if (mode === 'daily') { const s = seedOf('tide ' + now.day), roll = dice(s), six = bench(now.day); return { layout, climb: daily(now.day, layout.ways.length), crew: [six[0], six[2], six[5]].map(id => yeti(id)!), crowd: crowdOf(s), rare: guestOf(s), bosses, seed: s, machines: [...FIRST, ...some(LATER, 5, roll)], captain: CAPTAINS[Math.floor(roll() * 6)] }; }
+  const crew = save.crew.flatMap(id => yeti(id) ?? []), mine = { layout, crew, bosses, captain: save.captain, machines: save.machines, sight: save.village.lookout ?? 0 };
   if (mode === 'lesson') return { ...mine, climb: PRACTICE, machines: PRACTICE.machines, crowd: crowdOf(seed), seed };
   if (mode === 'endless') return { ...mine, climb: ENDLESS, crowd: crowdOf(seed), rare: guestOf(seed, save.met), seed };
   if (mode === 'expedition') { const half = save.expedition, at = half?.at ?? 0; return { ...mine, climb: expedition(level, at), crowd: crowdOf(seed), rare: guestOf(seed, save.met), seed, cards: half?.cards as CardKind[] | undefined, lives: half?.lives }; }

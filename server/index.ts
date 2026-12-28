@@ -1,6 +1,6 @@
 // Two small jobs for Tidepeak. The relay keeps two phones on the same fight, and the referee replays a daily run before its score counts.
 // node --experimental-strip-types server/index.ts        PORT, and REFEREE_KEY (a 32-byte ed25519 seed in hex) to seal scores
-import { createHash, createPrivateKey, createPublicKey, randomInt, sign } from 'node:crypto';
+import { createPrivateKey, createPublicKey, randomInt, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +12,7 @@ import { PRICES } from '../src/sim/data.ts';
 import { CLIMBS } from '../src/sim/climbs.ts';
 import { Sim, type Player } from '../src/sim/sim.ts';
 import { setupFor, today } from '../src/game/today.ts';
+import { pack, type Run } from '../src/game/run.ts';
 
 const STEPS = 3 /* rules steps in a turn */, TURN = 100 /* ms */, FIGHT = new Set(['build', 'upgrade', 'sell', 'slot', 'tapTower', 'valve', 'weir', 'supply', 'trap', 'twist', 'move', 'pop', 'next', 'pickup', 'card']), CAPTAINS = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina'];
 /** A command as a fight may use it: a known name, and only whole or plain numbers and short words with it. */
@@ -48,27 +49,36 @@ let odd = false;
 const clock = setInterval(() => { odd = !odd; for (const r of rooms.values()) { if (Date.now() - r.last > 30 * 60e3) { for (const g of r.guests) g?.ws.close(); rooms.delete(r.code); } else if (r.on && !r.paused && (r.fast || odd)) { tell(r, { turn: r.turn++, do: r.heard }); r.heard = []; } } }, TURN / 2);
 
 // --- the referee ---
-const DAY = /^\d{4}-\d\d-\d\d$/, layouts = new Map<string, Layout>(), layout = (id: LevelId): Layout => layouts.get(id) ?? (layouts.set(id, JSON.parse(readFileSync(new URL(`../src/data/levels/${id}.json`, import.meta.url), 'utf8'))), layouts.get(id)!);
+const ID = /^0x[0-9a-f]{64}$/, DAY = /^\d{4}-\d\d-\d\d$/, layouts = new Map<string, Layout>(), layout = (id: LevelId): Layout => layouts.get(id) ?? (layouts.set(id, JSON.parse(readFileSync(new URL(`../src/data/levels/${id}.json`, import.meta.url), 'utf8'))), layouts.get(id)!);
 /** Plays a daily run again from its taps. Returns the score the rules give it, whatever the phone said. */
 export function replay(day: string, log: [number, Command, Player?][], steps: number) {
   if (!DAY.test(day) || !Array.isArray(log) || log.length > 4000 || !(steps > 0 && steps <= 30000)) throw new Error('not a run');
-  const now = today(new Date(day + 'T12:00:00Z')), sim = new Sim(setupFor('daily', now.daily, layout(now.daily), { crew: [], captain: 'lofi', machines: [] } as any, now, 0)), at = new Map<number, Command[]>();
+  const now = today(new Date(day + 'T12:00:00Z')), sim = new Sim(setupFor('daily', now.daily, layout(now.daily), {} as any, now, 0)), at = new Map<number, Command[]>();
   for (const [step, c] of log) if (fair(c)) at.set(step, [...at.get(step) ?? [], c]);
   while (sim.steps < steps && sim.look().phase !== 'won' && sim.look().phase !== 'lost') sim.step(at.get(sim.steps) ?? []);
-  const { phase, score, wave } = sim.look(); return { phase, score, wave };
+  const { phase, score, wave } = sim.look(); if (phase !== 'won' && phase !== 'lost') throw new Error('not finished'); return { phase, score, wave, steps: sim.steps };
+}
+/** Keeps a run on Walrus, where anyone can fetch it and play it back without asking us. Returns its blob ID. */
+export async function keepRun(run: Run): Promise<Buffer> {
+  const r = await fetch(`${process.env.WALRUS ?? 'https://publisher.walrus-testnet.walrus.space'}/v1/blobs?epochs=${process.env.WALRUS_EPOCHS ?? 53}`, { method: 'PUT', body: pack(run), signal: AbortSignal.timeout(40e3) }), said: any = await r.json(), id = said.newlyCreated?.blobObject.blobId ?? said.alreadyCertified?.blobId;
+  if (!id) throw new Error('Walrus did not take it'); return Buffer.from(id, 'base64url');
 }
 const seed = process.env.REFEREE_KEY, key = seed ? createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(seed, 'hex')]), format: 'der', type: 'pkcs8' }) : null;
 /** The bytes `tidepeak::board::post` checks: board, day, player, score, run. */
 export function seal(board: string, day: string, player: string, score: number, run: Buffer) { if (!key) return null; const said = Buffer.concat([bcs.Address.serialize(board).toBytes(), bcs.string().serialize(day).toBytes(), bcs.Address.serialize(player).toBytes(), bcs.u64().serialize(score).toBytes(), bcs.vector(bcs.u8()).serialize(run).toBytes()]); return sign(null, said, key).toString('hex'); }
 export const referee = () => key && createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 
+/** Asks for a score in the last minute, from each address and from everybody. */ const asked = new Map<string, number>(); setInterval(() => asked.clear(), 60e3).unref();
 const http = createServer((q, r) => {
   r.setHeader('access-control-allow-origin', '*'); r.setHeader('access-control-allow-headers', 'content-type'); if (q.method === 'OPTIONS') return void r.writeHead(204).end();
   if (q.url === '/health') return void r.end('ok'); if (q.method !== 'POST' || q.url !== '/score') return void r.writeHead(404).end();
-  let body = ''; q.on('data', d => { body += d; if (body.length > 3e5) q.destroy(); }); q.on('end', () => {
+  const who = String(q.headers['x-forwarded-for'] ?? q.socket.remoteAddress).split(',').pop()!.trim(); if ((asked.get(who) ?? 0) >= 6 || (asked.get('all') ?? 0) >= 60) return void r.writeHead(429).end('wait a minute'); for (const k of [who, 'all']) asked.set(k, (asked.get(k) ?? 0) + 1);
+  let body = ''; q.on('data', d => { body += d; if (body.length > 3e5) q.destroy(); }); q.on('end', async () => {
     // ponytail: replays on the relay's own thread, about half a second a run; a worker thread when many arrive at once
-    try { const { day, log, steps, player, board } = JSON.parse(body), got = replay(day, log, steps), run = createHash('sha256').update(JSON.stringify([day, log, steps])).digest(); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ ...got, run: run.toString('hex'), seal: player && board ? seal(board, day, player, got.score, run) : null })); }
-    catch (e) { r.writeHead(400).end('that is not a run'); } });
+    let run: Run, got: ReturnType<typeof replay>, player: string, board: string;
+    try { const said = JSON.parse(body); ({ player, board } = said); if (player && !(ID.test(player) && ID.test(board))) throw new Error('not an address'); got = replay(said.day, said.log, said.steps); run = { day: said.day, steps: got.steps, score: got.score, log: said.log.filter((l: any) => fair(l[1]) && l[0] < got.steps) }; } catch { return void r.writeHead(400).end('that is not a run'); }
+    try { r.setHeader('content-type', 'application/json'); if (!player || !board) return void r.end(JSON.stringify(got)); const id = await keepRun(run); r.end(JSON.stringify({ ...got, run: id.toString('hex'), seal: seal(board, run.day, player, got.score, id) })); }
+    catch (e) { console.log('score', (e as Error).message); r.writeHead(502).end('the run could not be kept'); } });
 });
 new WebSocketServer({ server: http, maxPayload: 4096 }).on('connection', welcome);
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) http.listen(Number(process.env.PORT) || 4795, process.env.HOST ?? '127.0.0.1', () => console.log('Tidepeak server on', (http.address() as any).port)); else clearInterval(clock);
