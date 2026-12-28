@@ -46,11 +46,15 @@ export function village(v:Visit):Frame {
   })
   let fromX=0,fromY=0
   const balance=add(purse,'span')
+  const previews=new Map<BuildingKind,HTMLImageElement>()
   function inspect(k:BuildingKind){
     const {village,frost}=v.shell.save,stage=village[k]??0
     const sheet=v.show(VILLAGE[k][0])
     const preview=add(sheet,'div','row preview')
-    picture(preview,art(k+Math.min(stage+1,3)))
+    const img=previews.get(k)!
+    const lot=art(k+stage)
+    const current=picture(preview,Assets.cache.has(lot)?lot:ui('mallet'))
+    void img.decode().then(()=>current.replaceWith(img)).catch(()=>{})
     const machine=machines[k]
     if(machine) picture(preview,towerIcon(machine,1))
     add(sheet,'p','',VILLAGE[k][1])
@@ -102,13 +106,22 @@ export function village(v:Visit):Frame {
     const k=lots[i],plot=plots[i],{group,b}=plot
     const raising=plot.stage>=0&&!still.matches
     plot.stage=stage
+    // Decode the next picture while the player walks. The current lot fills the same slot until then.
+    const preview=new Image()
+    preview.alt=''
+    preview.draggable=false
+    preview.fetchPriority='low'
+    preview.src=art(k+Math.min(stage+1,3))
+    previews.set(k,preview)
+    void preview.decode().catch(()=>{})
     for(const part of group.removeChildren()) part.destroy({children:true})
     b.querySelectorAll('img').forEach(a=>a.remove())
     b.classList.toggle('empty',!stage)
-    const size=[95,130,169,190][stage]
+    const size=[121,130,169,190][stage]
     shadow(group,0,-8,size*.42)
     if(!stage){
-      plot.lumber.position.set(group.x+3,group.y)
+      piece(group,art(k+stage),-6,-3,size,100)
+      plot.lumber.position.set(group.x-53,group.y+2)
       picture(b,ui('mallet'))
       if(k==='tubs'&&wearing.includes('jadeTubs')) piece(group,art('jadeTubs'),-60,-24,98)
       return

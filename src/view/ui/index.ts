@@ -155,7 +155,10 @@ export class Ui implements UiPart {
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="notice" role="status" hidden></div>
       <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"><span></span></div></div>
-      <div class="dipper" hidden><img src="art/ui/dipper.svg" alt=""><i></i></div>
+      <div class="dipper" hidden aria-hidden="true"><div><i></i><img src="art/ui/dipper.svg" alt="">
+        <svg viewBox="0 0 26 49"><path d="M12 2Q7 7 10 17T9 40L2 44Q9 48 24 44L16 40Q18 29 15 16T16 2" fill="#10cddc" stroke="#063952" stroke-width="1.5"/>
+        <path d="M12 4C8 11 16 25 11 40L7 43M16 38L21 33M7 38L3 35" fill="none" stroke="#e3ffff" stroke-width="2.5" stroke-linecap="round"/></svg>
+      </div></div>
       <div class="strike">${icon('mallet')}</div><div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="stowed" hidden></div><div class="modal" hidden></div>`
     this.lookout.hidden=true
     this.lookout.ontoggle=()=>{this.aimDirty=true}
@@ -281,6 +284,7 @@ export class Ui implements UiPart {
       this.find('.dock').hidden = !this.modal.hidden || !!s.shell.watching
       if (!this.modal.hidden) {
         this.teach(null)
+        this.scroll.hidden=true
         this.close()
         if (title || paused) {
           if (title) {
@@ -382,7 +386,6 @@ export class Ui implements UiPart {
       }
     }
     if (calm && !practice) this.preview(s.coming,s.later)
-    if (!end) this.notice(s)
     const [lives,wave] = this.counters
     text(lives,s.lives)
     this.income(s,events)
@@ -443,6 +446,7 @@ export class Ui implements UiPart {
       }
     }
     this.towerHandles(s)
+    if (!end) this.notice(s)
     if (this.selectedTower) {
       const before = this.selectedTower
       const t=s.towers.find(t=>t.id===before.id)
@@ -473,7 +477,11 @@ export class Ui implements UiPart {
     if (!notice.hidden && !notice.inert && (s.t>=this.noticeUntil || !this.menu.hidden || s.shell.lesson) && !(s.mate && s.shell.note))
       retire(notice,[{}, {transform:'translate(-7px,2px)',offset:.24},{opacity:0,transform:'translate(34px,-12px) rotate(2deg)'}],165)
     // Two phones that no longer agree matter more than a newcomer's introduction.
-    if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); if (notice.inert || notice.hidden) restore(notice); this.noticeUntil=s.t+1 }
+    if (s.mate && s.shell.note) {
+      if (notice.textContent!==s.shell.note) {notice.replaceChildren(s.shell.note);this.aimDirty=true}
+      if (notice.inert || notice.hidden) {restore(notice);this.aimDirty=true}
+      this.noticeUntil=s.t+1
+    }
     else if (!this.practice && !s.shell.lesson && notice.hidden && this.menu.hidden) {
       const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
       if (guest && this.greeted!==guest.yeti.id) {
@@ -487,10 +495,12 @@ export class Ui implements UiPart {
         remember('seen',JSON.stringify([...this.seen]))
       } else return
       restore(notice)
+      this.aimDirty=true
       move(notice,[{opacity:0,transform:'translate(-48px,6px) rotate(-3deg)'},
           {opacity:1,transform:'translate(4px,-1px)',offset:.71},{}],235)
       this.noticeUntil=s.t+4.5*speed
     }
+    if(this.aimDirty&&!notice.hidden&&!notice.inert)this.fitMessage(notice)
   }
 
   private leak(road:number) {
@@ -578,6 +588,7 @@ export class Ui implements UiPart {
       if (!s.towers.some(t=>t.id===id && (t.iced || t.kind==='vault'))) {
         b.remove()
         this.handles.delete(id)
+        this.aimDirty=true
       }
     }
     for (const t of s.towers) {
@@ -594,6 +605,7 @@ export class Ui implements UiPart {
         b.style.cssText=`left:${Math.max(24,Math.min(w-24,x))}px;top:${y}px`
         this.find('.handles').append(b)
         this.handles.set(id,b)
+        this.aimDirty=true
       }
       // Leave the cord below the reading and the operator beside it.
       b.classList.toggle('trimmed',s.shell.save.wearing.includes('festivalDecks'))
@@ -617,6 +629,7 @@ export class Ui implements UiPart {
   private teach(line?:Lesson|null) {
     const board=this.scroll, tool=this.dipper
     if (!line) {
+      this.aimDirty=false
       if (this.line<0) return
       this.line=-1
       board.getAnimations().forEach(a=>a.cancel())
@@ -645,18 +658,20 @@ export class Ui implements UiPart {
     if (!changing && !this.aimDirty && line.at.at(-1)?.at!=='drop') return
     this.aimDirty=false
     const w=this.root.clientWidth,h=this.root.clientHeight, m=this.menu, l=this.layout
-    let x=0,y=0,stone=-1,aim=false
+    let x=0,y=0,stone=-1,aim=false,button=false
+    const scale=Math.min(w/WORLD.w,h/WORLD.playH)
+    let width=Math.max(58,186*scale),height=width*.72,landing=0
     for (const t of line.at) {
-      let b:HTMLElement|null=null, point:Point|undefined, gap=20
+      let b:HTMLElement|null=null, point:Point|undefined, rise=0
       if ('i' in t) {
         if (t.at==='pad') stone=t.i
         const xy=t.at==='spot'?l.spots[t.i]:l[t.at==='pad'?'pads':t.at==='valve'?'valves':'weirs'][t.i]?.at
         if (xy) point=this.project(...xy)
-        gap=t.at==='pad'?(this.now.towers.some(v=>v.pad===t.i)?66:3):t.at==='valve'?16:10
-      } else if (t.at==='road') {point=this.project(t.x,t.y);gap=9}
+        rise=t.at==='pad'?(this.now.towers.some(v=>v.pad===t.i)?115:0):t.at==='valve'?70:t.at==='weir'?45:0
+      } else if (t.at==='road') point=this.project(t.x,t.y)
       else if (t.at==='drop') {
         for (const d of this.now.drops) if (d.id===t.id) point=this.project(d.x,d.y)
-        gap=32
+        rise=70
       } else if (t.at==='bag') {
         if (this.bag.getAttribute('aria-expanded')!=='true') b=this.bag
       }
@@ -664,48 +679,80 @@ export class Ui implements UiPart {
       else if (t.at==='move') b=this.pop
       else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
         b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
+        if(b?.hidden)b=m.querySelector('.turn')
       }
-      if (b && b.offsetWidth && m.contains(b)) {
-        const bx=b.offsetLeft-m.scrollLeft+b.offsetWidth/2, by=b.offsetTop-m.scrollTop
-        if (bx<0 || bx>m.clientWidth || by+b.offsetHeight/2<0 || by+b.offsetHeight/2>m.clientHeight) continue
-        x=m.offsetLeft+bx
-        y=m.offsetTop+by-3
-        if (b.classList.contains('crew')) {x+=b.parentElement!.offsetLeft;y+=b.parentElement!.offsetTop}
-        aim=true
-      } else if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
-        const dock=this.find('.dock')
-        x=dock.offsetLeft+b.offsetLeft+b.offsetWidth/2
-        y=dock.offsetTop+b.offsetTop-(b===this.pop?0:4)
-        aim=true
+      if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
+        // Layout offsets stay put while the rack and its buttons settle.
+        const menu=m.contains(b),parent=menu?m:this.find('.dock')
+        const plank=b.offsetParent===parent?null:b.offsetParent as HTMLElement
+        const bx=b.offsetLeft+(plank?.offsetLeft??0)-parent.scrollLeft+b.offsetWidth/2
+        const by=b.offsetTop+(plank?.offsetTop??0)-parent.scrollTop+b.offsetHeight/2
+        if(menu && (bx<0 || bx>m.clientWidth || by<0 || by>m.clientHeight))continue
+        const extra=b===this.pop?b.offsetHeight*.28:0
+        width=b.offsetWidth+(menu?4:12)
+        height=b.offsetHeight+extra+8
+        x=parent.offsetLeft+bx
+        y=parent.offsetTop+by-extra/2
+        landing=-height/2+(menu?6:b===this.pop?12:18)
+        aim=button=true
       } else if (point && point.x>=0 && point.x<=w && point.y>=0 && point.y<=h) {
-        x=point.x;y=point.y-gap;aim=true
+        x=point.x
+        y=point.y-rise*scale/2
+        height+=rise*scale
+        landing=rise?-height/2+7:0
+        aim=true
       }
-    }
-    tool.hidden=!aim
-    if (aim) {
-      tool.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) scaleX('+(x>w*.55?-1:1)+')'
-    }
-    // Keep the lesson in its current clear strip. Reserve the whole ladle stroke.
-    const heat=this.find('.heat')
-    const first=Math.max(this.controls.offsetTop+this.controls.offsetHeight,heat.offsetTop+heat.offsetHeight,
-      this.hand?this.find('.tokens').offsetTop+44:0)+9
-    const reserve=this.lookout.open?this.lookout.querySelector('section')!.offsetHeight+152:this.practice?38:100
-    const last=this.find('.dock').offsetTop-board.offsetHeight-reserve-(line.end?78:0)
-    const clear=(top:number)=>{
-      const bottom=top+board.offsetHeight+(line.end?78:0)
-      return top>=first && top<=last && (!aim || bottom<y-72 || top>y+75) &&
-        (m.hidden || bottom<m.offsetTop-8 || top>m.offsetTop+m.offsetHeight+8)
     }
     const old=board.offsetTop
-    if (clear(old)) return
-    // Make room for the last button on the same side as the last line.
-    let top=old>last && clear(last)?last:clear(first)?first:last
-    if (!clear(top)) for (let i=first+12;i<last;i+=12) if(clear(i)){top=i;break}
-    board.style.top=top+'px'
+    const above=this.fitMessage(board,line.end,aim?y:Infinity,height,landing)
+    const top=board.offsetTop
+    tool.hidden=!aim
+    if (aim) {
+      const side=y+landing<above+58
+      tool.classList.toggle('control',button)
+      tool.classList.toggle('pool',!landing)
+      tool.classList.toggle('short',y+landing<above+98)
+      tool.classList.toggle('side',side)
+      if(side)landing=Math.max(landing,above+16-y)
+      tool.style.cssText=`left:${x}px;top:${y}px;width:${width}px;height:${height}px;--land:${landing}px;scale:${x>w*.55?-1:1} 1`
+    }
     if (!enteringBoard && old!==top) {
       const from=line.end && Math.abs(old-top)<100?'translateY('+(old-top)+'px)':'translateX(-104%)'
       move(board,[{transform:from},{}],185)
     }
+  }
+
+  private fitMessage(board:HTMLElement,end=false,y=Infinity,height=0,landing=0) {
+    const w=this.root.clientWidth,m=this.menu
+    const scale=Math.min(w/WORLD.w,this.root.clientHeight/WORLD.playH)
+    const heat=this.find('.heat'),tokens=this.find('.tokens')
+    const first=Math.max(this.controls.offsetTop+this.controls.offsetHeight,
+      Math.max(heat.offsetTop+heat.offsetHeight,tokens.offsetTop+tokens.offsetHeight)+(this.find('.friend').hidden?0:18))+10
+    // Fit the portrait, paper and final sign together. Prefer a gap between the water controls.
+    const reserve=this.practice||!m.hidden?38:this.lookout.hidden?70:
+      125+(this.lookout.open?this.lookout.querySelector('section')!.offsetHeight:0)
+    const span=board.offsetHeight+(end?78:0)
+    const last=this.find('.dock').offsetTop-span-reserve
+    const fixtures=[...this.layout.valves,...this.layout.weirs].map(v=>({...this.project(...v.at)}))
+    const paper=board===this.scroll?board.querySelector('div')!.offsetHeight:span
+    const handles=Array.from(this.handles.values(),b=>b.getBoundingClientRect())
+    const origin=this.root.getBoundingClientRect().top
+    const old=board.offsetTop
+    let top=first,best=Infinity
+    for(let i=first;i<=last;i+=5){
+      const bottom=i+span
+      if(!m.hidden && bottom>m.offsetTop-8 && i<m.offsetTop+m.offsetHeight+8)continue
+      if(bottom>y+landing-34 && i<y+height/2+9)continue
+      const tight=bottom>y+landing-100 && i<y
+      const covers=fixtures.some(f=>i+(f.x<w*.29?span:paper)>f.y-100*scale && i<f.y+38*scale)
+      const handle=handles.some(r=>bottom>r.top-origin && i<r.bottom-origin)
+      const cost=(handle?4:0)+(tight?2:0)+(covers?1:0)+(i===old?0:.5)
+      if(cost<best){best=cost;top=i}
+    }
+    // Tuck behind a tall open rack or lookout only while it takes up the whole strip.
+    board.style.visibility=best===Infinity&&(!m.hidden||this.lookout.open)?'hidden':''
+    board.style.top=top+'px'
+    return top<y?top+span:first
   }
 
   private preview(coming:GameState['coming'],later:GameState['later']) {

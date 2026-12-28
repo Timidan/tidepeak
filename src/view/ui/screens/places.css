@@ -85,7 +85,7 @@
   & .lot{position:absolute;width:11%;height:39%;translate:-50% -92%;display:flex;align-items:end;justify-content:center;font-size:clamp(16px,3cqh,23px)}
   & .lot img{position:absolute;bottom:25%;width:25%;right:21%;rotate:12deg}
   & .lot.empty{height:25%;translate:-50% -83%}
-  & .lot.empty img{bottom:16%;right:31%}
+  & .lot.empty img{bottom:16%;right:9%}
   & .lot.empty span{color:#ffecb8}
   & .purse{position:absolute;top:var(--top);left:50%;translate:-30%;display:flex;align-items:center;gap:5px;font-size:clamp(18px,5cqw,25px)}
   & .purse img{width:36px;height:44px}
@@ -265,4 +265,30 @@
   & .counter .secondary{min-height:40px;font-size:15px}
   & .tip-jar [role=status]{scroll-margin-bottom:18px}
   & .tip-jar .action{font-size:19px;padding-inline:22px}
+}
+.places {
+  & .tip-jar:has(.jar) [role=status]{min-height:1.2em;margin-bottom:0}
+  & .jar-balance{display:flex;justify-content:center;align-items:center;gap:14px;margin:14px auto 2px}
+  & .jar-balance p{margin:0;width:12em;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  & .jar{position:relative;flex:none;width:68px;height:64px;filter:drop-shadow(2px 4px 1px #061928a1)}
+  & .jar img{width:100%;height:100%}
+  & .jar i{position:absolute;left:19px;top:-4px;width:16px;height:15px;border-radius:50%;border:2px solid #441f16;
+    background:#ffaa23;box-shadow:inset 1px 2px #fff499,inset -2px -2px #bc5416;rotate:-24deg;opacity:0}
+  & .jar i:nth-child(3){left:33px;top:-5px;rotate:34deg;background:#64edff;box-shadow:inset 2px 1px white,inset -2px -3px #087fbc}
+  & .jar i:last-child{left:26px;top:3px;height:9px;rotate:4deg}
+  & .jar.full i{opacity:1}
+  & .jar.tipped{animation:tipJar .94s ease-in-out}
+  & .jar.tipped i{animation:spillCoin .38s .32s ease-in backwards}
+  & .jar.tipped i:nth-child(3){animation-delay:.38s}
+  & .jar.tipped i:last-child{animation-delay:.43s}
+}
+@keyframes tipJar{
+  13%{transform:translateY(2px) rotate(-10deg)}
+  42%,69%{transform:translate(-11px,-11px) rotate(122deg)}
+  90%{transform:translateY(2px) rotate(-5deg)}
+}
+@keyframes spillCoin{
+  0%{opacity:1;transform:none}
+  65%{opacity:1}
+  100%{opacity:0;translate:31px -34px;transform:rotate(160deg) scaleX(.45)}
 }

@@ -47,6 +47,7 @@ function createView():View {
       const canvas = app.canvas as HTMLCanvasElement
       texture.source.autoGenerateMipmaps = true
       const backdrop = document.createElement('div')
+      backdrop.className = 'range '+layout.id
       const position = host.style.position
       if (getComputedStyle(host).position==='static') host.style.position = 'relative'
       backdrop.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#092033;pointer-events:none'

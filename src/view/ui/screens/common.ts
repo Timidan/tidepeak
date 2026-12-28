@@ -66,16 +66,27 @@ export function tipJar(v:Visit,host:HTMLElement,yeti:number){
   if(!mine())return
   host.classList.add('tip-jar')
   let asked=false
-  const holds=add(host,'p')
+  const row=add(host,'div','jar-balance')
+  const pot=add(row,'div','jar')
+  pot.setAttribute('aria-hidden','true')
+  picture(pot,art('spring-jar'))
+  for(let i=0;i<3;i++)add(pot,'i')
+  const holds=add(row,'p')
+  holds.setAttribute('aria-live','polite')
   const b=button(host,'Empty the jar',()=>{asked=true;v.send({c:'empty',yeti})},'action')
   const status=add(host,'p','warm')
   status.setAttribute('role','status')
   const tick=()=>{
     const {paying,note,coin='$LOFI'}=v.shell,jar=mine()
     if(!jar)return
-    const inside=[jar.lofi&&jar.lofi.toLocaleString('en',{maximumFractionDigits:2})+' '+coin,jar.sui&&jar.sui.toLocaleString('en',{maximumFractionDigits:9})+' SUI'].filter(Boolean).join(' and ')
+    const inside=[jar.lofi&&jar.lofi.toLocaleString('en',{maximumFractionDigits:9})+' '+coin,jar.sui&&jar.sui.toLocaleString('en',{maximumFractionDigits:9})+' SUI'].filter(Boolean).join(' and ')
     const words=inside?'In its tip jar: '+inside:'Its tip jar is empty'
-    if(holds.textContent!==words)holds.textContent=words
+    if(holds.textContent!==words){
+      // Wait for the refreshed balance. A request or a rejected signature leaves the coins in place.
+      pot.classList.toggle('tipped',asked&&!inside&&pot.classList.contains('full'))
+      pot.classList.toggle('full',!!inside)
+      holds.textContent=words
+    }
     b.disabled=!inside||paying==='asking'
     const said=!asked?'':paying==='asking'?'Check your wallet':paying==='sent'?'The tips are in your wallet':paying==='failed'?note||'The jar didn’t open':''
     if(status.textContent!==said)status.textContent=said

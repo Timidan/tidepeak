@@ -23,7 +23,7 @@ const rest=()=>new Promise<void>(resolve=>{
   else setTimeout(resolve,30)
 })
 async function prepare({save,bench}:Shell){
-  const paths=[...['ascent','arch','cloud','back','horizon','village','almanac','jukebox','stall'].map(art),
+  const paths=[...['ascent','arch','cloud','back','village','almanac','jukebox','stall'].map(art),
     ui('captain-'+save.captain),ui('shelf'),ui('sign'),'art/ui/brass-star.svg',ui('mallet'),art('peg'),
     ...['tea','folio','music','market',...keys(TUNES),...keys(GOODS)].map(art),...keys(GOODS).map(k=>ui('try-'+k))]
   void document.fonts.load('900 18px Peak')
