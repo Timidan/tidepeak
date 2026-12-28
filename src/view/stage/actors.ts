@@ -1,6 +1,7 @@
 import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
-import { CELLS, GROUND, STEP, type Enemy, type GameEvent, type GameState, type Layout, type Tower, type Traits } from '../../shared/seam.ts'
-import type { LofiSprite, MakeYeti, Props, TowerSprite, UiMaker, YetiSprite } from '../parts.ts'
+import { CELLS, GROUND, STEP, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
+import type { LofiSprite, MakeYeti, Props, UiMaker, YetiSprite } from '../parts.ts'
+import type { StageTower } from '../towers/index.ts'
 import type { streams } from '../water/index.ts'
 import { mark } from '../fx/art.ts'
 import atlas from '../yeti/atlas.json' with { type: 'json' }
@@ -11,7 +12,7 @@ export interface Parts {
   makeLofi(): LofiSprite
   makeYeti: MakeYeti
   makeVolcanic(t:Traits): YetiSprite
-  makeTower(t:Tower): TowerSprite
+  makeTower(t:Tower): StageTower
   makeProps(): Props & {setWeir(side:0|1,closed:boolean,volume?:number):void}
   Ui: UiMaker
 }
@@ -94,8 +95,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   }
   const drops = new Map<number,Container>()
-  const towers = new Map<number,{node:Container; tower:TowerSprite; display:Tower; crew?:YetiSprite; id?:number}>()
-  function machines(prev:GameState,now:GameState,blend:number,dt:number) {
+  const towers = new Map<number,{node:Container; tower:StageTower; display:Tower; muzzle:Pt; crew?:YetiSprite; id?:number}>()
+  function machines(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number) {
     if (last?.valve!==now.valve) props.turnValve(now.valve)
 
     for (const side of sides) {
@@ -134,7 +135,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       let entry = towers.get(t.id)
       if (!entry) {
         const tower = parts.makeTower(t)
-        entry = {tower,display:{...t},node:stand(tower.root,t.x,t.y,198)}
+        entry = {tower,muzzle:[0,0],display:{...t},node:stand(tower.root,t.x,t.y,198)}
         towers.set(t.id,entry)
       }
       const {tower,node} = entry
@@ -142,9 +143,12 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       place(node,mix(p.x,t.x,blend),mix(p.y,t.y,blend))
       const turn = t.aim-p.aim
       const display = Object.assign(entry.display,t)
-      display.aim=p.aim+blend*Math.atan2(Math.sin(turn),Math.cos(turn))
+      display.aim=t.cooldown>p.cooldown?t.aim:p.aim+blend*Math.atan2(Math.sin(turn),Math.cos(turn))
       display.power=mix(p.power,t.power,blend)
+      for (const e of events) if (e.e==='fire' && e.tower===t.id) tower.fire()
       tower.update(display,dt)
+      entry.muzzle[0]=node.x+tower.muzzle[0]*node.scale.x
+      entry.muzzle[1]=node.y+tower.muzzle[1]*node.scale.y
       if (entry.id!==t.yeti?.id) {
         entry.crew?.destroy()
         entry.crew = t.yeti ? parts.makeYeti(t.yeti) : undefined
@@ -186,7 +190,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         if (frame.x===rect[0] && frame.y===rect[1]) feet.push(part)
       }
     }
-    return {sheet,feet,raised:[false,false],impact:[0,0]}
+    return {sheet,feet,runoff:node.addChild(new Container()),raised:[false,false],impact:[0,0]}
   }
   const heroWake = wake(hero)
   function wade(node:Container,trail:ReturnType<typeof wake>,side:number,dt:number) {
@@ -226,7 +230,39 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     const rig = e.kind==='volcanic' ? parts.makeVolcanic(e.yeti) : parts.makeYeti(e.yeti,e.kind)
     const node = stand(rig.root,e.x,e.y,rig.height*.88)
     const sheet = wake(node,rig.height/160)
-    return {node,rig,sheet,soaked:0,face:(e.side?-1:1) as -1|1}
+    const runs: {drop:Sprite;age:number;side:number;drift:number;height:number}[]=[]
+    let next=0
+    function drench(dx:number,rain=0) {
+      const fresh=!runs.some(r=>r.age<.46)
+      for (let i=0;i<(fresh?3:1);i++) {
+        const r=runs[next]??(runs[next]={drop:sheet.runoff.addChild(mark('drop',10)),age:0,side:0,drift:0,height:0})
+        r.drop.visible=false
+        r.side=next%2
+        r.height=rain?rig.height*.78:40/node.scale.y
+        r.age=-.033*i-rain
+        r.drift=dx*13+Math.random()*12-6
+        next=(next+1)%5
+      }
+      return fresh
+    }
+    function drain(dt:number) {
+      for (const r of runs) {
+        if (r.age>=.46) continue
+        const t=r.age+=dt, d=r.drop
+        d.visible=t>=0 && t<.46
+        if (!d.visible) continue
+        const sole=sheet.feet[r.side], figure=sole?.parent
+        const toe=figure?sole.x*figure.scale.x:(r.side?1:-1)*24
+        const ground=figure?figure.y+(sole.y+9)*figure.scale.y:0
+        const u=unit(t/.34), fall=unit((t-.34)/.12)
+        const peel=Math.sin(Math.PI*u)
+        d.position.set(toe*u+r.drift*peel,mix(-r.height,ground,u*u)+15*fall*fall)
+        d.rotation=Math.PI-.24-.35*Math.sign(toe)*(1-u)
+        d.setSize(11-4*u,12+17*peel+5*fall)
+        d.alpha=1-fall*fall
+      }
+    }
+    return {node,rig,sheet,drench,drain,soaked:0,face:(e.side?-1:1) as -1|1}
   }
   const walking = new Map<number,ReturnType<typeof walker>>()
   const flights: {rig:YetiSprite; node:Container; e:Enemy; tub:number; age:number; duration:number}[] = []
@@ -248,12 +284,13 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       rig.pose(speed>1?'walk':'pant',actor.face)
       rig.heat(unit(e.heat/e.max))
       actor.soaked=Math.max(0,actor.soaked-dt)
-      const wet=unit(actor.soaked*1.45)
+      const wet=unit(actor.soaked*3)
       rig.root.tint=0xffffff-(Math.round(wet*68)<<16)-(Math.round(wet*40)<<8)-Math.round(wet*18)
-      rig.wet(e.wet>0 || wet>0)
+      rig.wet(e.wet>0 && sheet.sheet.visible)
       rig.frozen(e.frozen>0)
       rig.tick(dt,speed)
       wade(node,sheet,e.side,dt)
+      actor.drain(dt)
     }
     if (last) for (const {id} of last.enemies) if (!byId(now.enemies,id)) {
       const a=walking.get(id)
@@ -279,6 +316,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     walking.delete(e.id)
     sky.addChild(node)
     trail.sheet.visible = false
+    trail.runoff.visible=false
     rig.root.tint=0xffffff
     node.children[0].visible = false
     rig.heat(0)
@@ -364,18 +402,9 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       inset = undefined
     }
     clock += dt
-    machines(prev,now,blend,dt)
+    machines(prev,now,events,blend,dt)
     barriers(now)
     for (const e of events) {
-      if (e.e==='hit') {
-        let nearest=91, hit
-        for (const enemy of now.enemies) {
-          const distance=Math.hypot(enemy.x-e.x,enemy.y-e.y)
-          if (distance<nearest) { nearest=distance; hit=walking.get(enemy.id) }
-        }
-        if (hit) hit.soaked=.98
-      }
-      if (e.e==='fire') towers.get(e.tower)?.tower.fire()
       if (e.e==='cooled') launch(e.enemy,e.tub)
       if (e.e==='leak') launch(e.enemy,-1)
       if (e.e==='boss') entrance(e.enemy)
@@ -400,5 +429,5 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     inset?.rig.destroy()
     for (const {tower,crew} of towers.values()) { tower.destroy(); crew?.destroy() }
   }
-  return {root,sky,portrait,drops,frame,destroy}
+  return {root,sky,portrait,drops,towers,walking,hero,frame,destroy}
 }

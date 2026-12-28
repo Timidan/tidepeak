@@ -3,6 +3,7 @@ import { WORLD, type GameState, type Pt, type View } from '../shared/seam.ts'
 import { loadFx } from './fx/art.ts'
 import { effects } from './fx/index.ts'
 import { actors, type Parts } from './stage/actors.ts'
+import { centerY } from './stage/path.ts'
 import { weather } from './stage/air.ts'
 import { streams } from './water/index.ts'
 
@@ -17,7 +18,7 @@ async function realParts(): Promise<Parts> {
     const atlas = Assets.get<Texture>(path)
     if (atlas) atlas.source.autoGenerateMipmaps = true
   }
-  return {makeLofi,makeVolcanic,makeYeti,makeProps,makeTower,Ui}
+  return {makeLofi,makeVolcanic,makeYeti,makeProps,makeTower:t=>makeTower(t,true),Ui}
 }
 
 export function createView(test?:{parts:Parts; painting?:Texture}):View {
@@ -75,7 +76,7 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
         const scale = Math.min(w/WORLD.w,h/WORLD.playH)
         app.renderer.resize(w,h,Math.min(devicePixelRatio,2))
         world.scale.set(scale)
-        world.position.set((w-WORLD.w*scale)/2,(h-WORLD.h*scale)/2)
+        world.position.set((w-WORLD.w*scale)/2,centerY(w,h)-WORLD.h*scale/2)
         people.portrait.y = Math.max(295,(122-world.y)/scale)
         paused = false
         for (const end of ends) {
@@ -130,7 +131,7 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
         const step = motion.matches ? dt*.25 : dt
         river.frame(prev,now,f,step)
         people.frame(prev,now,events,f,dt,motion.matches)
-        fx.frame(prev,now,f,dt,low,events)
+        fx.frame(prev,now,f,dt,low,events,people)
         air.frame(step,low)
         ui.update(now,events)
         app.render()

@@ -87,7 +87,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     return Object.assign(move,{group})
   }
   const steam=Array.from({length:hero?0:boil?9:boss?5:4},()=>sprite(figure,'steam',34))
-  const air=hero?null:figure.addChild(new Graphics())
+  const air=hero||boss?null:figure.addChild(new Graphics())
   const legs=[-1,1].map(side=>({side,foot:joint('foot',boss?62:56,29),thigh:joint('leg',boss?50:44,50)}))
   const arm=(side:number)=>({side,upper:joint('upper',boss?49:39,50),lower:joint('lower',boss?45:35,47)})
   const far=arm(1)

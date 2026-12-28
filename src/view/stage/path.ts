@@ -1,5 +1,9 @@
 import { GROUND, type Pt } from '../../shared/seam.ts'
 
+// Keep the top bathers below the compact controls. Use the same centre
+// when projecting a pad or converting a tap back to channel coordinates.
+export const centerY = (w:number,h:number) => h/2 + (w<=360 && h<=640 ? 44 : 0)
+
 export const mix = (a: number, b: number, f: number) => a + (b - a) * f
 export const unit = (n: number) => Math.max(0, Math.min(n, 1))
 

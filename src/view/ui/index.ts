@@ -2,7 +2,7 @@ import { CELLS, WORLD, type CardKind, type Command, type GameEvent, type GameSta
 import type { UiPart } from '../parts.ts'
 import cork from '../../data/levels/cork.json'
 import { powersOf } from '../../sim/powers.ts'
-import { path } from '../stage/path.ts'
+import { centerY, path } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
 import { towerIcon } from '../towers/index.ts'
 import './ui.css'
@@ -228,7 +228,7 @@ export class Ui implements UiPart {
   private position(resize = false) {
     const {clientWidth:w,clientHeight:h} = this.root
     const scale = Math.min(w/WORLD.w,h/WORLD.playH)
-    const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:h/2+(y-WORLD.h/2)*scale})
+    const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:centerY(w,h)+(y-WORLD.h/2)*scale})
     if (resize && this.anchor) this.anchor = project(cork.pads[this.selectedPad].at)
     if (!this.guide.hidden) {
       const pad = this.guide.dataset.hint === 'pad'
@@ -288,7 +288,7 @@ export class Ui implements UiPart {
       const box = m.getBoundingClientRect()
       const scale = Math.min(box.width/WORLD.w,box.height/WORLD.playH)
       const x = (e.clientX-box.left-box.width/2)/scale+WORLD.w/2
-      const y = (e.clientY-box.top-box.height/2)/scale+WORLD.h/2
+      const y = (e.clientY-box.top-centerY(box.width,box.height))/scale+WORLD.h/2
       const hits = channels.map(c=>c.nearest(x,y))
       const side = hits[0].distance < hits[1].distance ? 0 : 1
       const hit = hits[side]
