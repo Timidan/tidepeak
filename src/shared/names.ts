@@ -2,7 +2,7 @@
 import type { BossKind, BuildingKind, CaptainKind, CardKind, ClimberKind, GoodKind, LevelId, SupplyKind, TowerKind, TrapKind, TuneKind } from './seam.ts';
 
 export const TOWERS: Record<TowerKind, { name: string; does: string; finals: [[string, string], [string, string]] }> = {
-  siphon: { name: 'Bamboo siphon', does: 'Rapid jets at one yeti', finals: [['Pressure needle', 'Goes through everyone in a line'], ['Split nozzle', 'Three jets at once']] },
+  siphon: { name: 'Bamboo siphon', does: 'Rapid jets at one yeti. Weaker below another siphon', finals: [['Pressure needle', 'Goes through everyone in a line'], ['Split nozzle', 'Three jets at once']] },
   mortar: { name: 'Slush mortar', does: 'Splashes a crowd', finals: [['Avalanche bowl', 'Knocks a crowd downhill'], ['Glacier lobber', 'Leaves ice on the road']] },
   bell: { name: 'Copper steam bell', does: 'Pushes back and shows the hidden', finals: [['Resonance bell', 'Rung yetis soak up more water'], ['Sub-bass drum', 'Stops everyone near for a moment']] },
   wheel: { name: 'Sluice wheel', does: 'Sprays and earns shards in running water', finals: [['Hydro turbine', 'Earns double and pumps water uphill'], ['Mist cannon', 'A wide, slowing spray']] },

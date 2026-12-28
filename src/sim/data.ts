@@ -21,7 +21,7 @@ export const ENEMIES: Record<EnemyKind, Foe> = {
 };
 export const RANGE: Record<TowerKind, number> = { siphon: 360, mortar: 390, bell: 260, wheel: 230, bathhouse: 300, brazier: 225, kettle: 330, harpoon: 520, organ: 300, vault: 300, prism: 330, noodle: 390 };
 /** amount at levels 1, 2 and 3, and for each final form */
-export const FORCE: Record<TowerKind, [number, number, number, number, number]> = { siphon: [9, 13, 18, 29, 15], mortar: [36, 52, 72, 106, 88], bell: [6, 9, 13, 20, 20], wheel: [5, 8, 11, 12, 28],
+export const FORCE: Record<TowerKind, [number, number, number, number, number]> = { siphon: [9, 13, 18, 29, 15], mortar: [40, 58, 80, 117, 97], bell: [6, 9, 13, 20, 20], wheel: [5, 8, 11, 12, 28],
   bathhouse: [15, 22, 31, 44, 38], brazier: [7, 10, 14, 18, 20], kettle: [23, 33, 46, 48, 66], harpoon: [36, 52, 72, 100, 124], organ: [23, 34, 47, 60, 64], vault: [190, 270, 370, 560, 540], prism: [9, 13, 18, 20, 28], noodle: [24, 34, 46, 60, 52] };
 export const REST: Record<TowerKind, [number, number, number]> = { siphon: [.4, .4, .36], mortar: [2.2, 2.2, 2], bell: [2.6, 2.6, 2.4], wheel: [.5, .5, .5], // seconds: level 1-3, final 1, final 2
   bathhouse: [1, 1, 1], brazier: [.5, .5, .5], kettle: [1.7, 1.6, 1.6], harpoon: [3.2, 2.8, 3], organ: [1, 1, 1], vault: [1, 1, 1], prism: [.5, .5, .5], noodle: [2.5, 2.3, 2.4] };
