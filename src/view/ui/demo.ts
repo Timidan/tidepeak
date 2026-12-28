@@ -29,7 +29,7 @@ const s: GameState = {
   enemies:[], towers:[], shots:[], helpers:[], patches:[], traps:[], links:[], drops:[], soaking:[],
   captain:{kind:'lofi',x:538,y:1310,act:'idle',face:1,at:0,pop:.65},mate:null,score:14750,
   machines, cards:[], offer:[], crew:crew.map(id=>yeti(id)!), supply:{portableWeir:1}, surge:0, pressure:1, cork:0,
-  portable:[],plugs:[],coming:[[],[]],beat:0,twist:{k:'cork'},
+  portable:[],plugs:[],coming:[[],[]],later:[],beat:0,twist:{k:'cork'},
   water:{trunk:new Float32Array(TRUNK_CELLS).fill(1),beds:layout.channels.map((_,i)=>new Float32Array(CELLS).fill(i%2?.1:.9)),cold:layout.channels.map(()=>new Float32Array(CELLS)),frozen:0},
   shell:{title:false,screen:'fight',mode:'climb',level:layout.id,paused:false,speed:1,sound:true,best:18,
     bench:crew,today:{day:'demo',daily:'cork',expedition:['cork','baths','glass'],week:''},

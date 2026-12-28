@@ -26,7 +26,7 @@ export type Cooling = Shot['kind'] | 'flood' | 'ford' | 'air' | 'pop';
 export type Player = 0 | 1;
 export interface Setup {
   layout: Layout; climb: Climb; crew: Traits[]; crowd: Traits[]; bosses: Partial<Record<BossKind, Traits>>; seed: number;
-  machines?: TowerKind[] /* what the player has earned; without it, what the climb names */; captain?: CaptainKind; mate?: CaptainKind /* a friend's captain */; cards?: CardKind[]; lives?: number /* carried over from the fight before */;
+  machines?: TowerKind[] /* what the player has earned; without it, what the climb names */; captain?: CaptainKind; mate?: CaptainKind /* a friend's captain */; cards?: CardKind[]; lives?: number /* carried over from the fight before */; sight?: number /* waves seen beyond the next one */;
 }
 export interface Snare extends Trap { cell: number; pos: number; wait: number }
 type Rules = Omit<GameState, 'water' | 'enemies' | 'towers' | 'shots' | 'shell' | 'helpers' | 'links' | 'traps'>;
@@ -58,7 +58,7 @@ export class Sim {
     this.goals = [[...home], [home[0] + 110, home[1]]];
     this.s = { t: 0, phase: 'calm', wave: 0, waves: climb.endless ? 0 : climb.waves.length, countdown: 14, lives, maxLives: 20, shards: climb.shards, score: 0, valves: L.valves.map(v => ({ to: v.to[0], ready: 0 })), weirs: L.weirs.map(() => ({ closed: false, ready: 0 })), machines: setup.machines ?? climb.machines, twist: startTwist(L),
       patches: [], drops: [], soaking: [], captain: stand(setup.captain ?? 'lofi', home[0]), mate: setup.mate ? stand(setup.mate, home[0] + 110) : null, cards: [...setup.cards ?? []], offer: [], crew: setup.crew, supply: { portableWeir: 1 }, surge: 0, pressure: 1, cork: 0,
-      portable: [], plugs: [], coming: [], beat: 0 };
+      portable: [], plugs: [], coming: [], later: [], beat: 0 };
     this.plan(0); for (let i = 0; i < 200; i++) this.flow(1);
   }
 
@@ -66,7 +66,7 @@ export class Sim {
   look(): Omit<GameState, 'shell'> {
     const plain = <T extends object>(o: T): T => ({ ...o }), s = this.s;
     return { ...s, valves: s.valves.map(plain), weirs: s.weirs.map(plain), helpers: this.helpers.map(plain), traps: this.traps.map(plain), links: this.links.map(plain), twist: structuredClone(s.twist), patches: s.patches.map(plain), drops: s.drops.map(plain), soaking: [...s.soaking], captain: { ...s.captain }, mate: s.mate && { ...s.mate }, cards: [...s.cards], offer: [...s.offer], supply: { ...s.supply },
-      portable: s.portable.map(plain), plugs: s.plugs.map(plain), coming: s.coming.map(c => [...c]), enemies: this.enemies.map(plain), towers: this.towers.map(plain), shots: this.shots.map(plain),
+      portable: s.portable.map(plain), plugs: s.plugs.map(plain), coming: s.coming.map(c => [...c]), later: s.later, enemies: this.enemies.map(plain), towers: this.towers.map(plain), shots: this.shots.map(plain),
       water: { trunk: this.trunk.slice(), beds: this.channels.map(c => c.v.slice()), cold: this.channels.map(c => c.cold.slice()), frozen: this.frozen } };
   }
   /** A short fingerprint of everything that matters, to compare two runs. */
@@ -78,7 +78,8 @@ export class Sim {
   rand() { let t = this.rng = this.rng + 0x6d2b79f5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   has(card: CardKind) { return this.s.cards.includes(card); }
   private wave(n: number) { const { climb } = this.setup; return climb.waves[n] ?? climb.endless?.(n + 1, this.setup.layout.ways.length, this.setup.seed) ?? []; }
-  private plan(n: number) { this.s.coming = this.setup.layout.ways.map(() => []); for (const [kind, many, way] of this.wave(n)) for (let i = 0; i < many; i++) this.s.coming[way].push(kind); }
+  private plan(n: number) { this.s.coming = this.setup.layout.ways.map(() => []); for (const [kind, many, way] of this.wave(n)) for (let i = 0; i < many; i++) this.s.coming[way].push(kind);
+    this.s.later = Array.from({ length: this.setup.sight ?? 0 }, (_, i) => { const all = new Map<EnemyKind, number>(); for (const [kind, many] of this.wave(n + 1 + i)) all.set(kind, (all.get(kind) ?? 0) + many); return [...all]; }).filter(w => w.length); }
   nope(why: 'shards' | 'busy' | 'wrongPad' | 'cooling' | 'locked') { this.events.push({ e: 'nope', why }); }
   pay(n: number) { if (this.s.shards < n) { this.nope('shards'); return false; } this.s.shards -= n; return true; }
 

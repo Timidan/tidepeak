@@ -48,7 +48,7 @@ export const LEVELS: Record<LevelId, [string, string]> = {
 };
 export const VILLAGE: Record<BuildingKind, [string, string]> = {
   tubs: ['Cedar tubs', 'Room for more bosses to stay'], lanterns: ['Copper lanterns', 'Light the village, and earn a little more frost'], noodles: ['Noodle stall', 'Opens the noodle catapult'], falls: ['Waterfall', 'Opens the walrus vault'],
-  teahouse: ['Tea house', 'Captains come to stay'], workshop: ['Workshop', 'Opens the seal prism'], porch: ['Music porch', 'Opens the coral organ and the jukebox'], lookout: ['Lookout', 'See who climbs in the next three waves'],
+  teahouse: ['Tea house', 'Captains come to stay'], workshop: ['Workshop', 'Opens the seal prism'], porch: ['Music porch', 'Opens the coral organ and the jukebox'], lookout: ['Lookout', 'See who climbs after the next wave. Each stage sees one wave further'],
 };
 export const TUNES: Record<TuneKind, string> = { keys: 'Warm keys', harp: 'Mountain harp', drums: 'Water drums', bass: 'Deep bass', bells: 'Ice bells', flute: 'Cedar flute', shaker: 'Rice shaker', crackle: 'Record crackle' };
 /** name, what it looks like, price in $LOFI */

@@ -26,7 +26,7 @@ const bosses = Object.fromEntries((Object.keys(BOSS_IDS) as (keyof typeof BOSS_I
 /** Everything a fight needs. Two people with the same day get exactly the same tide. */
 export function setupFor(mode: Mode, level: LevelId, layout: Layout, save: Save, now: Shell['today'], seed: number, duo?: Begin): Setup {
   if (duo) return { layout, climb: CLIMBS[level], crew: duo.crew.flatMap(id => yeti(id) ?? []), crowd: crowdOf(duo.seed), bosses, seed: duo.seed, machines: duo.machines, captain: duo.captain, mate: duo.mate };
-  const crew = save.crew.flatMap(id => yeti(id) ?? []), mine = { layout, crew, bosses, captain: save.captain, machines: save.machines };
+  const crew = save.crew.flatMap(id => yeti(id) ?? []), mine = { layout, crew, bosses, captain: save.captain, machines: save.machines, sight: save.village.lookout ?? 0 };
   if (mode === 'daily') { const s = seedOf('tide ' + now.day), roll = dice(s), six = bench(now.day); return { layout, climb: daily(now.day, layout.ways.length), crew: [six[0], six[2], six[5]].map(id => yeti(id)!), crowd: crowdOf(s), bosses, seed: s, machines: [...FIRST, ...some(LATER, 5, roll)], captain: CAPTAINS[Math.floor(roll() * 6)] }; }
   if (mode === 'endless') return { ...mine, climb: ENDLESS, crowd: crowdOf(seed), seed };
   if (mode === 'expedition') { const half = save.expedition, at = half?.at ?? 0; return { ...mine, climb: expedition(level, at), crowd: crowdOf(seed), seed, cards: half?.cards as CardKind[] | undefined, lives: half?.lives }; }

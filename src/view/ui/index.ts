@@ -234,7 +234,7 @@ export class Ui implements UiPart {
         heat.style.setProperty('--heat',percent+'%')
       }
     }
-    this.preview(s.coming)
+    this.preview(s.phase==='wave'?[]:s.coming) // while they climb, the climbers themselves are there to look at
     const notice=this.find('.notice')
     if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
     if (notice.hidden && this.menu.hidden) {

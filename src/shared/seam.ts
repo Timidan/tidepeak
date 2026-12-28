@@ -92,7 +92,7 @@ export interface GameState {
   machines: TowerKind[] /* what can be built here */; cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: Partial<Record<SupplyKind, number>> /* owned; more can be bought */; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
   portable: { bed: number; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
   plugs: { bed: number; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
-  coming: EnemyKind[][] /* who comes in each way in the next wave, or still has to in this one */;
+  coming: EnemyKind[][] /* who comes in each way in the next wave, or still has to in this one */; later: [EnemyKind, number][][] /* the waves after that, as far as the Lookout sees */;
   water: Water; twist: Twist; beat: number /* counts up at 85 a minute, in time with the music once it plays */;
   shell: Shell;
 }

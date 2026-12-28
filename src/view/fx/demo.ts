@@ -34,7 +34,7 @@ function sample(t:number):GameState {
     enemies:[],towers:[],shots:[],patches:[],helpers:[],traps:[],links:[],drops:[],soaking:[],
     captain:{kind:'lofi',x:382,y:863,face:1,act:'idle',at:t,pop:.6},mate:null,score:0,
     machines:['siphon','bell','mortar','wheel'],cards:[],offer:[],crew,supply:{},surge:0,pressure:1,cork:0,portable:[],plugs:[],
-    coming:layout.ways.map(()=>[]),water:{trunk:new Float32Array(8).fill(1),beds:beds.map(()=>new Float32Array(48).fill(1)),cold:beds.map(()=>new Float32Array(48)),frozen:0},
+    later:[],coming:layout.ways.map(()=>[]),water:{trunk:new Float32Array(8).fill(1),beds:beds.map(()=>new Float32Array(48).fill(1)),cold:beds.map(()=>new Float32Array(48)),frozen:0},
     twist:{k:'cork'},beat:t*85/60,shell:{title:false,screen:'fight',mode:'climb',level:layout.id,paused:false,speed:1,sound:audible,best:0,save,bench:[],today:{day:'',daily:'cork',expedition:['cork','glass','baths'],week:''},reward:null,wallet:null,paying:'no',friend:null}
   }
   const at=(time:number)=>t>=time && t-STEP<time-1e-7

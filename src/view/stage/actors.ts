@@ -464,7 +464,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         actor.source=46+80*(e.id%3)
         actor.split=0
       }
-      place(node,x,y)
+      place(node,Math.max(62,Math.min(1018,x)),y) // roads that bend past the edge keep the whole climber in sight
       if(actor.split<1){
         const u=actor.split=unit(actor.split+dt/(.35+actor.source*.0013))
         node.x+=actor.splitX*(1-u)+Math.sin(u*Math.PI)*((e.id%3)-1)*52
