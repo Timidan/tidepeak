@@ -5,6 +5,10 @@ import { casts, clamp, part } from './art.ts'
 import { fxUrl, vapour } from './fx.ts'
 import frames from './parts.json'
 import { siphon, mortar, bell, wheel } from './machines.ts'
+import * as second from './second.ts'
+import * as village from './village.ts'
+
+const machines = { siphon, mortar, bell, wheel, ...second.machines, ...village.machines } as Partial<Record<TowerKind, typeof wheel>>
 
 export { loadTowers } from './art.ts'
 export { makeProps } from './props.ts'
@@ -47,10 +51,10 @@ export function makeTower(initial: Tower, live = false): StageTower {
       for (const child of machine.removeChildren()) child.destroy({children:true})
       tier = next
       const row = Math.max(0,['siphon','mortar','bell','wheel'].indexOf(t.kind))
-      shadow.texture = casts[row*5+tier-1]
+      shadow.texture = second.cast(t.kind,tier) ?? village.cast(t.kind,tier) ?? casts[row*5+tier-1]
       shadow.scale.set(2*machine.scale.x,1.5)
       shadow.x = -105*machine.scale.x
-      move = (({ siphon, mortar, bell, wheel } as Partial<Record<TowerKind,typeof wheel>>)[t.kind] ?? siphon)(machine, tier, local, t)
+      move = (machines[t.kind] ?? siphon)(machine, tier, local, t)
       load=bellFace=undefined
       if (live) useStageShots(machine)
     }

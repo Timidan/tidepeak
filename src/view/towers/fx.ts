@@ -1,17 +1,14 @@
 import { Assets, Graphics, Sprite, type Container, type Texture } from 'pixi.js'
-import type { Shot } from '../../shared/seam.ts'
+import { shots } from './shots.ts'
 
-// World sizes. Shots point along +X, centred on (shot.x, shot.y - shot.z).
-export const shots = {
-  jet: [100, 23], slush: [53, 50], spray: [119, 72], ladle: [132, 83], beam: [190, 24],
-} satisfies Partial<Record<Shot['kind'], [number, number]>>
 const sizes = { ...shots, bead: [12, 12], cloud: [130, 79], steam: [41, 69], fall: [44, 81] }
 type Effect = keyof typeof sizes
 export const fxUrl = (id: Effect) => 'art/towers/fx/' + id + '.webp'
 const textures = {} as Record<Effect, Texture>
+const made = import.meta.glob('/public/art/towers/fx/*.webp', {query:'?url'})
 
 export async function loadEffects() {
-  await Promise.all((Object.keys(sizes) as Effect[]).map(async id => {
+  await Promise.all((Object.keys(sizes) as Effect[]).filter(id => made['/public/'+fxUrl(id)]).map(async id => {
     textures[id] = await Assets.load<Texture>(fxUrl(id))
     textures[id].source.autoGenerateMipmaps = true
   }))

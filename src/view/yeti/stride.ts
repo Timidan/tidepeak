@@ -9,8 +9,8 @@ const gait=[
   [57,13,.24,5],[69,24,.15,6],[49,16,.12,11],
   [61,17,.21,7],[64,18,.19,5],[72,18,.11,6]
 ]
-export function strideFor(root:Container,id:number,scale:number,hero:boolean,boss:boolean,fast:boolean){
-  const style=boss?1:hero?5:id%6
+export function strideFor(root:Container,id:number,scale:number,hero:boolean,boss:boolean,fast:boolean,own=-1){
+  const style=own>=0?own:boss?1:hero?5:id%6
   const seed=(id*.618033989)%1
   const [length,lift,lean,sway]=gait[style]
   const cycle=hero?131:boss?36:fast?78:length*(.94+seed*.12)

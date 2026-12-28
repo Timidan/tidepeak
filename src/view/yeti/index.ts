@@ -1,7 +1,12 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
-import type { EnemyKind, GameState, Traits, YetiPose } from '../../shared/seam.ts'
+import type { Enemy, EnemyKind, GameState, Traits, YetiPose } from '../../shared/seam.ts'
 import type { MakeCaptain, YetiSprite } from '../parts.ts'
 import { ENEMIES } from '../../sim/data.ts'
+import * as climbers from './climbers.ts'
+import * as bosses from './bosses.ts'
+import * as captains from './captains.ts'
+import * as helpers from './helpers.ts'
+import type { Now } from './dress.ts'
 import { auras, hats, crownSocket, shirts, eyeVariants } from './traits.ts'
 import { ease, pulse, springs, swingAt, unit } from './spring.ts'
 import { strideFor } from './stride.ts'
@@ -11,16 +16,19 @@ const textures: Record<string, Texture> = {}
 const offsets: Record<string, number[]> = atlas.offsets
 let pending: Promise<void> | undefined
 export function loadYetis(): Promise<void> {
-  return pending ??= Assets.load<Texture>('art/yeti/parts.webp').then(sheet => {
-    for (const [name, [x,y,w,h]] of Object.entries(atlas.rect)) {
+  const sheets = [{url:'art/yeti/parts.webp',rect:atlas.rect as Record<string,number[]>},...climbers.sheets,...bosses.sheets,...captains.sheets,...helpers.sheets]
+  return pending ??= Promise.all(sheets.map(async ({url,rect}) => {
+    const sheet = await Assets.load<Texture>(url)
+    sheet.source.autoGenerateMipmaps = true
+    for (const [name, [x,y,w,h]] of Object.entries(rect)) {
       textures[name] = new Texture({ source:sheet.source, frame:new Rectangle(x,y,w,h) })
     }
-  }).catch(error => { pending = undefined; throw error })
+  })).then(()=>{}).catch(error => { pending = undefined; throw error })
 }
 
 const {sin, cos, PI, max} = Math
 const TAU = PI * 2
-function sprite(parent:Container,name:string,w:number,h?:number,x=0,y=0) {
+export function sprite(parent:Container,name:string,w:number,h?:number,x=0,y=0) {
   const s = parent.addChild(new Sprite(textures[name]))
   s.anchor.set(.5)
   s.setSize(w,h ?? w*s.texture.height/s.texture.width)
@@ -40,13 +48,16 @@ const pad = (value:string) => value==='Purple'||value==='Pink' ? value : 'Blue'
 type Act = GameState['captain']['act']
 type Motion = YetiPose | Act
 
+const dresses = {...climbers.dresses,...bosses.dresses}
+const gaits = ['weary','stamp','waddle','drag','wipe','look']
 function rig(t:Traits, kind?:EnemyKind|'lofi') {
+  const dress = kind && kind!=='lofi' ? dresses[kind] : undefined
   const hero=kind==='lofi', boss=!!kind&&!hero&&!!ENEMIES[kind as EnemyKind].boss, fast=kind==='sprinter', boil=kind==='boilover'
-  const height=boss?340:hero?196:boil?206:fast?133:170
-  const root=new Container(), figure=root.addChild(new Container())
-  const skin=boss?'rock':''
+  const height=dress?dress.height:boss?340:hero?196:boil?206:fast?133:170
+  const root=new Container(), figure=root.addChild(new Container()), behind=figure.addChild(new Container())
+  const skin=dress?.skin??(boss?'rock':'')
   const fur=colors[t.fur] ?? 0xffffff
-  const aura=boss?undefined:auras[t.aura]
+  const aura=boss||dress?.bare?undefined:auras[t.aura]
   const lights=figure.addChild(new Container())
   if(aura==='portal'||aura==='sunlight') {
     const light=sprite(lights,'glow',245,245,0,-97)
@@ -62,16 +73,17 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   }
   const seed=t.id*.618033989%1
   const scale=height/170*(hero||boss?1:.946+seed*.108)
-  const gait=strideFor(root,t.id,scale,hero,boss,fast)
+  const gait=strideFor(root,t.id,scale,hero,boss,fast||dress?.gait==='fast',dress?.gait?gaits.indexOf(dress.gait):-1)
   const spring=hero?springs(root,sprite):null
   const hot:{art:Sprite;level:number}[]=[]
   const level:Record<string,number>={head:0,upper:.22,body:.34,lower:.44,hand:.57,fist:.57,leg:.63,foot:.75}
   function joint(name:string,w:number,h:number) {
     const group=figure.addChild(new Container())
-    if (boss) sprite(group,'cold'+name,w,h)
-    const material=!boss&&textures[t.fur+name]?t.fur:skin
+    if (skin==='rock') sprite(group,'cold'+name,w,h)
+    const material=!boss&&!dress?.skin&&textures[t.fur+name]?t.fur:skin
     const art=sprite(group,material+name,w,h)
-    if (boss) hot.push({art,level:level[name]})
+    if (dress?.skin) { if (textures[skin+'hot'+name]) hot.push({art:sprite(group,skin+'hot'+name,w,h),level:level[name]}) }
+    else if (boss) hot.push({art,level:level[name]})
     else if(!hero) {
       const hair=!!textures['singe'+name]
       if(hair) art.tint=fur
@@ -93,7 +105,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const arm=(side:number)=>({side,upper:joint('upper',boss?49:39,50),lower:joint('lower',boss?45:35,47)})
   const far=arm(1)
   const torso=joint('body',boss?119:104,90)
-  const shirt=!boss&&shirts[t.clothes]?sprite(figure,shirts[t.clothes],111,82):null
+  const shirt=!boss&&!dress?.bare&&shirts[t.clothes]?sprite(figure,shirts[t.clothes],111,82):null
   const near=arm(-1)
   const towels=hero?['towelL','towelR'].map(k=>{
     const s=sprite(figure,k,45,83)
@@ -137,7 +149,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const tongue=sprite(head,'tongue',28,5,15,19)
   if(look==='patch') sprite(head,'patch',55,31,6,-13)
   if(look==='goggles') sprite(head,'goggles',91,41,9,-14)
-  const hatName=boss?undefined:hats[t.head]
+  const hatName=boss||dress?.bare?undefined:hats[t.head]
   const hat=hatName?sprite(head,hatName,...crownSocket[hatName]):null
   const cloud=hatName==='cloud'
   const smile=t.mouth.endsWith('Smile')
@@ -173,6 +185,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   shell.visible=false
   const plunge=hero?root.addChild(new Graphics().rect(-320,-405,660,408).fill(0xffffff)):null
   if(plunge) plunge.visible=false
+  const worn=dress?.wear?.({root,figure,head,torso:torso.group,behind,scale,sprite})
+  const told:Now={dt:0,time:0,heat:0,wet:false,frozen:false,pose:'pant',at:0,speed:0,face:1,head:{x:0,y:0,tilt:0},chest:0,hands:{near:{x:0,y:0},far:{x:0,y:0}}}
   let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, crank=0
   let carry=0, started=false
   let heat=kind&&!hero?1:0, wet=false, frozen=false
@@ -418,6 +432,14 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       s.rotation=toss?dir*(f*2-1):1.4
     })
     spring?.(dt,at,pop,splash,scale,faceDir)
+    if (worn) {
+      const [f,n]=hands
+      Object.assign(told,{dt,time:clock,heat,wet,frozen,pose:motion,at,speed,face:faceDir,chest})
+      Object.assign(told.head,{x,y,tilt})
+      Object.assign(told.hands.far,{x:f.hand.group.x,y:f.hand.group.y})
+      Object.assign(told.hands.near,{x:n.hand.group.x,y:n.hand.group.y})
+      worn(told)
+    }
   }
   draw(0,0)
   started=false
@@ -427,6 +449,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     act(a:Act,elapsed:number,face:1|-1) { motion=a; at=elapsed; faceDir=face },
     heat(share:number) { heat=unit(share) },
     wet(on:boolean) { wet=on },
+    state(e:Enemy) { told.enemy=e },
     frozen(on:boolean) {
       if(frozen===on) return
       frozen=on
@@ -456,7 +479,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   }
 }
 const white:Traits={id:0,fur:'White',face:'Blue',head:'None',clothes:'None',eyes:'Normal',mouth:'Blue Smile',aura:'None'}
-export const makeCaptain:MakeCaptain = () => rig(white,'lofi')
+export const makeCaptain:MakeCaptain = kind => captains.makers[kind]?.() ?? rig(white,'lofi')
 export function makeYeti(t:Traits,kind?:EnemyKind):YetiSprite { return rig(t,kind) }
 export function makeVolcanic(t:Traits):YetiSprite { return rig(t,'volcanic') }
 

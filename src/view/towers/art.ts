@@ -1,13 +1,15 @@
 import { Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import frames from './parts.json'
 import { loadEffects } from './fx.ts'
+import { load as loadSecond } from './second.ts'
+import { load as loadVillage } from './village.ts'
 
 type Part = keyof typeof frames
 const textures = {} as Record<Part, Texture>
 
 export async function loadTowers(): Promise<void> {
   if (textures.deck) return
-  const [atlas, shadows] = await Promise.all([Assets.load<Texture>('art/towers/parts.webp'), Assets.load<Texture>('art/towers/cast.webp'), loadEffects()])
+  const [atlas, shadows] = await Promise.all([Assets.load<Texture>('art/towers/parts.webp'), Assets.load<Texture>('art/towers/cast.webp'), loadEffects(), loadSecond(), loadVillage()])
   for (let i=0;i<20;i++) {
     casts.push(new Texture({source:shadows.source, frame:new Rectangle(i%5*150, Math.floor(i/5)*60,150,60)}))
   }

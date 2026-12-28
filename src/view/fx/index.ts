@@ -3,7 +3,8 @@ import { CELLS, GROUND, STEP, type GameEvent, type GameState, type Layout, type 
 import { mix, unit } from '../stage/path.ts'
 import type { actors } from '../stage/actors.ts'
 import type { streams } from '../water/index.ts'
-import { fxUrl, shots } from '../towers/fx.ts'
+import { fxUrl } from '../towers/fx.ts'
+import { shots } from '../towers/shots.ts'
 import { textures, type Mark } from './art.ts'
 
 type Flight = {
@@ -299,9 +300,7 @@ export function effects(layout: Layout, river: River) {
   const flights=new Map<number,Flight>()
   const patches=Array.from({length:40},()=>sprite(floor))
   const shotArt={} as Partial<Record<Shot['kind'],Texture>>
-  for (const k of Object.keys(shots) as (keyof typeof shots)[]) {
-    shotArt[k]=Assets.get<Texture>(fxUrl(k))
-  }
+  for (const k of Object.keys(shots) as Shot['kind'][]) if (Assets.cache.has(fxUrl(k))) shotArt[k]=Assets.get<Texture>(fxUrl(k))
   function projectiles(prev:GameState,now:GameState,f:number,cast:Cast) {
     for (let i=0;i<patches.length;i++) {
       const s=patches[i], p=now.patches[i]
@@ -353,7 +352,7 @@ export function effects(layout: Layout, river: River) {
       const dx=q.tx-start.x, dy=q.ty-(slush?0:40)-start.y
       s.texture=slush && start.load ? start.load : shotArt[q.kind] ?? shotArt.jet!
       s.anchor.set(.5)
-      const size=shots[q.kind as keyof typeof shots] ?? shots.jet
+      const size=shots[q.kind]
       if (slush) {
         s.position.set(start.x+dx*u,start.y+dy*u-4*164*u*(1-u))
         const load=source?.tower.load

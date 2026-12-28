@@ -2,7 +2,8 @@ import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
 import type { Tower, TowerKind, Shot } from '../../shared/seam.ts'
 import layout from '../../data/levels/cork.json'
 import { loadTowers, makeTower, makeProps } from './index.ts'
-import { shots, effect } from './fx.ts'
+import { effect } from './fx.ts'
+import { shots } from './shots.ts'
 
 const app = new Application()
 await Promise.all([app.init({width:1080,height:2160,resolution:1,background:0x293245}), loadTowers()])
@@ -62,7 +63,7 @@ function arrange() {
 }
 arrange()
 props.setWeir(0,true)
-const samples = (Object.keys(shots) as (keyof typeof shots)[]).map(kind=>bench.addChild(effect(kind)))
+const samples = (['jet','slush','spray','ladle','beam'] as const).map(kind=>bench.addChild(effect(kind)))
 function flip() {
   side = side===0?1:0
   props.turnValve(side)

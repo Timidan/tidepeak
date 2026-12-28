@@ -308,6 +308,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       rig.root.tint=0xffffff-(Math.round(wet*68)<<16)-(Math.round(wet*40)<<8)-Math.round(wet*18)
       rig.wet(e.wet>0 && sheet.sheet.visible)
       rig.frozen(e.frozen>0)
+      rig.state?.(e)
       rig.tick(dt,speed)
       wade(node,sheet,fords[e.road],dt)
       actor.drain(dt)
