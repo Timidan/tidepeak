@@ -73,7 +73,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   }
   const seed=t.id*.618033989%1
   const scale=height/170*(hero||boss?1:.946+seed*.108)
-  const gait=strideFor(root,t.id,scale,hero,boss,fast||dress?.gait==='fast',dress?.gait?gaits.indexOf(dress.gait):-1)
+  const gait=strideFor(root,t.id,scale,hero,boss,fast||dress?.gait==='fast',dress?.gait==='fast'?5:dress?.gait?gaits.indexOf(dress.gait):-1,dress?.slide)
   const spring=hero?springs(root,sprite):null
   const hot:{art:Sprite;level:number}[]=[]
   const level:Record<string,number>={head:0,upper:.22,body:.34,lower:.44,hand:.57,fist:.57,leg:.63,foot:.75}
@@ -82,7 +82,10 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     if (skin==='rock') sprite(group,'cold'+name,w,h)
     const material=!boss&&!dress?.skin&&textures[t.fur+name]?t.fur:skin
     const art=sprite(group,material+name,w,h)
-    if (dress?.skin) { if (textures[skin+'hot'+name]) hot.push({art:sprite(group,skin+'hot'+name,w,h),level:level[name]}) }
+    if (dress?.skin) {
+      // The custom boss skins lose their hot edges from crown to soles.
+      if (textures[skin+'hot'+name]) hot.push({art:sprite(group,skin+'hot'+name,w,h),level:boss?.75-level[name]:level[name]})
+    }
     else if (boss) hot.push({art,level:level[name]})
     else if(!hero) {
       const hair=!!textures['singe'+name]
@@ -99,8 +102,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     }
     return Object.assign(move,{group})
   }
-  const steam=Array.from({length:hero?0:boil?9:boss?5:4},()=>sprite(figure,'steam',34))
-  const air=hero||boss?null:figure.addChild(new Graphics())
+  const steam=Array.from({length:hero||dress?.quiet?0:boil?9:boss?5:4},()=>sprite(figure,'steam',34))
+  const air=hero||boss||dress?.quiet?null:figure.addChild(new Graphics())
   const legs=[-1,1].map(side=>({side,foot:joint('foot',boss?62:56,29),thigh:joint('leg',boss?50:44,50)}))
   const arm=(side:number)=>({side,upper:joint('upper',boss?49:39,50),lower:joint('lower',boss?45:35,47)})
   const far=arm(1)
@@ -114,7 +117,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   }):[]
   const headJoint=joint('head',120,110)
   const head=figure.addChild(new Container())
-  const curls=hero||boss?[]:[-1,1,-1].map(()=>sprite(head,'curl',19))
+  const curls=hero||boss||dress?.quiet?[]:[-1,1,-1].map(()=>sprite(head,'curl',19))
   const face=boss?'Pink':pad(t.face)
   decal(head,'pad'+face,72,40)
   const flush=decal(head,'flushed',72,40)
@@ -141,7 +144,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const blink=decal(head,'blink'+face,64,14)
   blink.anchor.y=0
   blink.y=-14
-  const sweat=hero||boss?[]:[-1,1,-1].map(()=>sprite(head,'drop',8))
+  const sweat=hero||boss||dress?.quiet?[]:[-1,1,-1].map(()=>sprite(head,'drop',8))
   const lips=decal(head,'lip'+pad(t.mouth.split(' ')[0]),76,31)
   lips.anchor.y=0
   lips.y=1
@@ -175,18 +178,42 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   // Bring a wiping forearm in front of the face only during contact.
   const under=figure.getChildIndex(near.lower.group)
   const over=figure.getChildIndex(cup)
-  const hands=[far,near].map(a=>({...a,hand:joint(hero||boss?'fist':'hand',boss?44:28,boss?44:26),
+  const hands=[far,near].map(a=>({...a,shoulderX:0,shoulderY:0,hand:joint(hero||boss?'fist':'hand',boss?44:28,boss?44:26),
     grip:!hero&&!boss?joint('fist',27,26):null}))
-  const drops=Array.from({length:10},()=>sprite(figure,'drop',13,9))
+  const drops=Array.from({length:dress?.quiet?0:10},()=>sprite(figure,'drop',13,9))
   let freezeIndex=t.id%3
   const ice=sprite(root,'ice'+freezeIndex,215*scale,226*scale,0,9*scale)
   ice.anchor.set(.5,.96)
-  const shell=sprite(root,'shell'+freezeIndex,214*scale,219*scale)
+  const shell=sprite(root,'shell'+freezeIndex,214*scale,(dress?.iceHeight??219)*scale)
   shell.visible=false
   const plunge=hero?root.addChild(new Graphics().rect(-320,-405,660,408).fill(0xffffff)):null
   if(plunge) plunge.visible=false
-  const worn=dress?.wear?.({root,figure,head,torso:torso.group,behind,scale,sprite})
-  const told:Now={dt:0,time:0,heat:0,wet:false,frozen:false,pose:'pant',at:0,speed:0,face:1,head:{x:0,y:0,tilt:0},chest:0,hands:{near:{x:0,y:0},far:{x:0,y:0}}}
+  function bend(arm:typeof hands[number],hx:number,hy:number,rotation:number,grasp:boolean,reach=0,wiping=false) {
+    const {side,upper,lower,hand,grip:clasp,shoulderX,shoulderY}=arm
+    const elbowX=(shoulderX+hx)/2+side*(7+reach*24+2*sin((time+seed*6)*4))
+    const elbowY=(shoulderY+hy)/2+(motion==='walk'&&!hero?4+reach*7:11)
+    const a=-Math.atan2(elbowX-shoulderX,elbowY-shoulderY)
+    const b=-Math.atan2(hx-elbowX,hy-elbowY)
+    const length=Math.hypot(hx-elbowX,hy-elbowY)+23
+    upper((shoulderX+elbowX)/2,(shoulderY+elbowY)/2,a-.29*side,-side,(Math.hypot(elbowX-shoulderX,elbowY-shoulderY)+23)/50)
+    lower((hx+elbowX)/2,(hy+elbowY)/2,b-.11*side,-side,length/47)
+    if(wiping) {
+      const layer=reach>.34?over:under
+      if(figure.getChildIndex(lower.group)!==layer) figure.setChildIndex(lower.group,layer)
+    }
+    hand(hx,hy,rotation,grasp?0:-side,grasp?0:1)
+    clasp?.(hx,hy,rotation,grasp?-side:0,grasp?1:0)
+  }
+  function hold(side:-1|1,x:number,y:number,angle=0) {
+    const arm=hands[side===1?0:1]
+    bend(arm,x,y,angle,!!arm.grip)
+  }
+  const worn=dress?.wear?.({hold,root,figure,head,torso:torso.group,behind,scale,sprite,joints:{
+    skull:headJoint.group,
+    arms:hands.map(({side,upper,lower,hand})=>({side,upper:upper.group,lower:lower.group,hand:hand.group})),
+    legs:legs.map(({side,foot,thigh})=>({side,foot:foot.group,thigh:thigh.group}))
+  }})
+  const told:Now={phase:0,strike:0,dt:0,time:0,heat:0,wet:false,frozen:false,pose:'pant',at:0,speed:0,face:1,head:{x:0,y:0,tilt:0},chest:0,hands:{near:{x:0,y:0},far:{x:0,y:0}}}
   let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, crank=0
   let carry=0, started=false
   let heat=kind&&!hero?1:0, wet=false, frozen=false
@@ -218,23 +245,24 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     const sink=tub?pulse(soak,.12,.66,1.11,1.9):0
     const sip=tub?pulse(soak,1.98,2.63,3.11,3.88):0
     const jump=cheer?max(0,sin(beat-.35))*(.77+.23*sin(clock*2.3)):0
-    const stride=gait(walk,dt,hero?145*root.scale.x:speed,faceDir)
+    const flying=dress?.flight&&(told.enemy?.high??1)>0
+    const stride=gait(walk&&!flying,dt,hero?145*root.scale.x:speed,faceDir)
     const {style,shift,weight,bob,strike,phase}=stride
-    const wipe=walk&&style===4&&!fast?pulse((time+seed*.8)%3.7,.35,.83,1.27,1.73):0
-    const glance=walk&&style===5&&!hero?pulse(clock%3.1,.4,.97,1.28,1.97):0
+    const wipe=!dress?.slide&&walk&&style===4&&!fast?pulse((time+seed*.8)%3.7,.35,.83,1.27,1.73):0
+    const glance=dress?.gait!=='fast'&&!dress?.slide&&walk&&style===5&&!hero?pulse(clock%3.1,.4,.97,1.28,1.97):0
     if(operate) crank+=dt*unit(speed)*(1+seed*.16)
     const work=crank%2.12
     const pull=operate?pulse(work,.24,.82,1.03,1.35):0
     const strain=pull*sin(work*39)*.8
     const release=operate?pulse(work,1.03,1.29,1.79,2.12):0
-    const lean=stride.lean+swing*.21-wind*.19+pull*.16-.1*release
+    const lean=(dress?.lean??0)+(dress?.slide?0:stride.lean)+swing*.21-wind*.19+pull*.16-.1*release
     const dip=pop?13*(pulse(at,0,.12,.15,.26)+pulse(at,1.26,1.35,1.36,1.5)):0
     const sway=shift+twist*7+(cheer?sin(beat*.5+seed*5)*9:0)
     const crouch=cheer?max(0,sin(beat+1.03))**5:0
-    const chest=-68+bob+dip+7*crouch-breath*(pant?4:1.6)+5*wind+7*shudder+strain+pull*4
+    const chest=(dress?.crouch??0)-68+bob+dip+7*crouch-breath*(pant?4:1.6)+5*wind+7*shudder+strain+pull*4
     const follow=walk?sin(phase*2-.82)*3:0
     const x=sway*.76+lean*59+twist*8-glance*12+wipe*5
-    const y=chest-47+follow+sip*4+twist*2-heat*4+glance*5-4*jump
+    const y=chest-47+(dress?.tuck??0)+follow+sip*4+twist*2-heat*4+glance*5-4*jump
     const tilt=lean*.64+twist*.39-sip*.2-glance*.28+(walk?sin(phase-.51)*.065:sin(clock*2)*.025)+
       (cheer?.21*sin(beat+seed*5):0)+shudder*.21
     figure.visible=dive<.86
@@ -250,6 +278,12 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       art.alpha=fade*(boil||boss?1:level>=.57?.86:.36)
     }
     for(const foot of stride.soles) {
+      if(flying) {
+        const kick=clock*7+sin(clock*3)
+        foot.x+=foot.side*16*cos(kick)-24
+        foot.y+=foot.side*13*sin(kick)-8
+        foot.roll=.49+.32*sin(kick)*foot.side
+      }
       const {side,x:fx,y:fy,roll,knee}=foot
       const leg=legs[side===-1?0:1]
       const shown=tub?0:1
@@ -329,7 +363,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       ladle.scale.set(1-transfer*.26,shoulder>.5?-1:1)
       if(water) water.alpha=splash?1-pulse(at,.226,.29,.486,.60):1
     }
-    for(const {side,upper,lower,hand,grip:clasp} of hands) {
+    for(const arm of hands) {
+      const {side,grip:clasp}=arm
       const shoulderX=side*35+sway, shoulderY=chest-12-heat*8+6*shudder
       const swingArm=walk?side*sin(phase-1.04)*(fast?24:style===0?10:17):0
       let hx=side*43+sway+swingArm+twist*12, hy=chest+32-swingArm*.53+breath*2-heat*5
@@ -369,20 +404,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
         hy+=(y-22-hy)*wipe
         rotation=wipe*2.25
       }
-      const elbowX=(shoulderX+hx)/2+side*(7+reach*24+2*sin(clock*4))
-      const elbowY=(shoulderY+hy)/2+(walk&&!hero?4+reach*7:11)
-      const a=-Math.atan2(elbowX-shoulderX,elbowY-shoulderY)
-      const b=-Math.atan2(hx-elbowX,hy-elbowY)
-      const length=Math.hypot(hx-elbowX,hy-elbowY)+23
-      upper((shoulderX+elbowX)/2,(shoulderY+elbowY)/2,a-.29*side,-side,(Math.hypot(elbowX-shoulderX,elbowY-shoulderY)+23)/50)
-      lower((hx+elbowX)/2,(hy+elbowY)/2,b-.11*side,-side,length/47)
-      if(side===-1&&style===4) {
-        const layer=reach>.34?over:under
-        if(figure.getChildIndex(lower.group)!==layer) figure.setChildIndex(lower.group,layer)
-      }
-      const grasp=!!clasp&&((operate&&release<.25)||(tub&&side>0))
-      hand(hx,hy,rotation,grasp?0:-side,grasp?0:1)
-      clasp?.(hx,hy,rotation,grasp?-side:0,grasp?1:0)
+      arm.shoulderX=shoulderX; arm.shoulderY=shoulderY
+      bend(arm,hx,hy,rotation,!!clasp&&((operate&&release<.25)||(tub&&side>0)),reach,side===-1&&style===4)
     }
     steam.forEach((s,i)=>{
       const cycle=clock*(.66+i*.071)+i*.437
@@ -423,7 +446,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     drops.forEach((s,i)=>{
       const toss=cooled
       const f=toss?(at-.1-i*.021)/.39:(clock*1.75+i*.31)%1
-      s.visible=toss?f>=0&&f<=1:wet||!!cloud
+      s.visible=toss?f>=0&&f<=1:(wet&&!dress?.slide)||!!cloud
       if(!s.visible) return
       const dir=i%2?1:-1
       s.alpha=1-f*f
@@ -434,7 +457,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     spring?.(dt,at,pop,splash,scale,faceDir)
     if (worn) {
       const [f,n]=hands
-      Object.assign(told,{dt,time:clock,heat,wet,frozen,pose:motion,at,speed,face:faceDir,chest})
+      Object.assign(told,{phase,strike,dt,time:clock,heat,wet,frozen,pose:motion,at,speed,face:faceDir,chest})
       Object.assign(told.head,{x,y,tilt})
       Object.assign(told.hands.far,{x:f.hand.group.x,y:f.hand.group.y})
       Object.assign(told.hands.near,{x:n.hand.group.x,y:n.hand.group.y})
@@ -455,7 +478,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       frozen=on
       if(on) {
         ice.texture=textures['ice'+freezeIndex]
-        ice.setSize((freezeIndex===1?225:211)*scale,219*scale)
+        ice.setSize((freezeIndex===1?225:211)*scale,(dress?.iceHeight??219)*scale)
         ice.scale.x=Math.abs(ice.scale.x)*(freezeIndex===2?-1:1)
         ice.skew.x=(freezeIndex-1)*.07
         shell.texture=textures['shell'+freezeIndex]

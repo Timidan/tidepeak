@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../../../">
+<link rel="icon" href="data:,">
+<title>Tidepeak · Boss walk</title>
+<style>
+*{box-sizing:border-box}
+body{min-width:min(100%,320px);margin:auto;background:#101c27;color:#fff;font:15px system-ui;max-width:min(540px,calc((100dvh - 142px)*.643))}
+nav{display:flex;align-items:center;gap:5px;padding:6px}
+select,button{font:inherit;color:inherit;background:#244254;border:1px solid #638295;border-radius:6px;min-height:40px;padding:5px 8px;cursor:pointer}
+select{flex:1;min-width:0}
+button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true]{background:#ffcb78;color:#331d14}
+canvas{display:block;width:100%;height:auto}
+footer{padding:6px 10px}
+</style>
+</head>
+<body>
+<nav><img width="42" height="40" alt=""><select aria-label="Boss"></select><button id="restart">Entrance</button><button id="pause">Pause</button></nav>
+<main></main>
+<nav><button id="hot">Hot</button><button id="cool">Cool</button><button id="guard">Guard</button><button id="seen">Seen</button><button id="move">Trick</button></nav>
+<footer></footer>
+<script type="module" src="../../../src/view/yeti/bosses-demo.ts"></script>
+</body>
+</html>
