@@ -15,12 +15,10 @@ import { PRICES } from '../src/sim/data.ts';
 import { CLIMBS } from '../src/sim/climbs.ts';
 import { Sim, type Player } from '../src/sim/sim.ts';
 import { setupFor, today } from '../src/game/today.ts';
-import { pack, type Run } from '../src/game/run.ts';
+import { fair, pack, unpack, type Run } from '../src/game/run.ts';
 import chain from '../src/data/chain.json' with { type: 'json' };
 
-const STEPS = 3 /* rules steps in a turn */, TURN = 100 /* ms */, FIGHT = new Set(['build', 'upgrade', 'sell', 'slot', 'tapTower', 'valve', 'weir', 'supply', 'trap', 'twist', 'move', 'pop', 'next', 'pickup', 'card']), CAPTAINS = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina'];
-/** A command as a fight may use it: a known name, and only whole or plain numbers and short words with it. */
-const fair = (c: unknown): c is Command => { if (!c || typeof c !== 'object' || !FIGHT.has((c as Command).c)) return false; const v = Object.values(c); return v.length < 8 && v.every(x => typeof x === 'number' ? Number.isFinite(x) && Math.abs(x) < 1e5 : typeof x === 'string' && x.length < 24); };
+const STEPS = 3 /* rules steps in a turn */, TURN = 100 /* ms */, CAPTAINS = ['lofi', 'tashi', 'bram', 'sora', 'kael', 'mina'];
 
 // --- the relay ---
 type Guest = { ws: WebSocket; captain: string; crew: number[]; machines: string[] };
@@ -53,14 +51,13 @@ let odd = false;
 const clock = setInterval(() => { odd = !odd; for (const r of rooms.values()) { if (Date.now() - r.last > 30 * 60e3) { for (const g of r.guests) g?.ws.close(); rooms.delete(r.code); } else if (r.on && !r.paused && (r.fast || odd)) { tell(r, { turn: r.turn++, do: r.heard }); r.heard = []; } } }, TURN / 2);
 
 // --- the referee ---
-const ID = /^0x[0-9a-f]{64}$/, DAY = /^\d{4}-\d\d-\d\d$/, layouts = new Map<string, Layout>(), layout = (id: LevelId): Layout => layouts.get(id) ?? (layouts.set(id, JSON.parse(readFileSync(new URL(`../src/data/levels/${id}.json`, import.meta.url), 'utf8'))), layouts.get(id)!);
-/** Plays a daily run again from its taps. Returns the score the rules give it, whatever the phone said. */
-export function replay(day: string, log: [number, Command, Player?][], steps: number) {
-  if (!DAY.test(day) || !Array.isArray(log) || log.length > 4000 || !(steps > 0 && steps <= 30000)) throw new Error('not a run');
-  const now = today(new Date(day + 'T12:00:00Z')), sim = new Sim(setupFor('daily', now.daily, layout(now.daily), {} as any, now, 0)), at = new Map<number, Command[]>();
-  for (const [step, c] of log) if (fair(c)) at.set(step, [...at.get(step) ?? [], c]);
-  while (sim.steps < steps && sim.look().phase !== 'won' && sim.look().phase !== 'lost') sim.step(at.get(sim.steps) ?? []);
-  const { phase, score, wave } = sim.look(); if (phase !== 'won' && phase !== 'lost') throw new Error('not finished'); return { phase, score, wave, steps: sim.steps };
+const ID = /^0x[0-9a-f]{64}$/, layouts = new Map<string, Layout>(), layout = (id: LevelId): Layout => layouts.get(id) ?? (layouts.set(id, JSON.parse(readFileSync(new URL(`../src/data/levels/${id}.json`, import.meta.url), 'utf8'))), layouts.get(id)!);
+/** Plays a daily run again from its taps. Returns the run with the score the rules give it, whatever the phone said. It reads the taps the way anyone who fetches the run later will. */
+export function replay(day: string, log: [number, Command, Player?][], steps: number): Run & { phase: string; wave: number } {
+  const run = unpack(pack({ day, steps, score: 0, log: log as Run['log'] })), age = run && Date.parse(today().day) - Date.parse(run.day); if (!run || !(age === 0 || age === 864e5) /* a fight may run past midnight */) throw new Error('not a run');
+  const now = today(new Date(day + 'T12:00:00Z')), sim = new Sim(setupFor('daily', now.daily, layout(now.daily), {} as any, now, 0)), at = Map.groupBy(run.log, l => l[0]), over = () => sim.s.phase === 'won' || sim.s.phase === 'lost';
+  while (sim.steps < run.steps && !over()) sim.step((at.get(sim.steps) ?? []).map(l => l[1]));
+  if (!over()) throw new Error('not finished'); const { phase, score, wave } = sim.look(); return { day, steps: sim.steps, score, log: run.log.filter(l => l[0] < sim.steps), phase, wave };
 }
 /** Keeps a run on Walrus, where anyone can fetch it and play it back without asking us. Returns its blob ID. */
 export async function keepRun(run: Run): Promise<Buffer> {
@@ -79,20 +76,21 @@ function drip(address: string, who: string): Promise<string> {
   if (!purse) throw new Error('closed'); if (given.has(address) || (given.get(who) ?? 0) >= 5 || (given.get('all') ?? 0) >= 200) throw new Error('enough'); given.set(address, 1); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 0) + 1);
   const next = before.then(async () => { const tx = new Transaction(); tx.transferObjects([tx.coin({ balance: 300_000_000n }), tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] })], address);
     const t = await sui.signAndExecuteTransaction({ transaction: tx, signer: purse, include: { effects: true } }); if (!t.Transaction) throw new Error('Sui turned it away'); await sui.waitForTransaction({ digest: t.Transaction.digest }); return t.Transaction.digest; });
-  before = next.catch(() => { given.delete(address); }); return next;
+  before = next.catch(() => { given.delete(address); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 1) - 1); }); return next;
 }
 
-/** Asks for a score in the last minute, from each address and from everybody. */ const asked = new Map<string, number>(); setInterval(() => asked.clear(), 60e3).unref();
+/** Asks in the last minute for a score, and for a wallet, from each address and from everybody. */ const asked = new Map<string, number>(); setInterval(() => asked.clear(), 60e3).unref();
 const http = createServer((q, r) => {
   r.setHeader('access-control-allow-origin', '*'); r.setHeader('access-control-allow-headers', 'content-type'); if (q.method === 'OPTIONS') return void r.writeHead(204).end();
   if (q.url === '/health') return void r.end('ok'); if (q.method !== 'POST' || (q.url !== '/score' && q.url !== '/drip')) return void r.writeHead(404).end();
-  const who = String(q.headers['x-forwarded-for'] ?? q.socket.remoteAddress).split(',').pop()!.trim(); if ((asked.get(who) ?? 0) >= 6 || (asked.get('all') ?? 0) >= 60) return void r.writeHead(429).end('wait a minute'); for (const k of [who, 'all']) asked.set(k, (asked.get(k) ?? 0) + 1);
+  const who = String(q.headers['x-forwarded-for'] ?? q.socket.remoteAddress).split(',').pop()!.trim(); const mine = q.url + who, all = q.url; if ((asked.get(mine) ?? 0) >= 6 || (asked.get(all) ?? 0) >= 60) return void r.writeHead(429).end('wait a minute'); for (const k of [mine, all]) asked.set(k, (asked.get(k) ?? 0) + 1);
   let body = ''; q.on('data', d => { body += d; if (body.length > 3e5) q.destroy(); }); q.on('end', async () => {
-    if (q.url === '/drip') { try { const { address } = JSON.parse(body); if (!ID.test(address)) return void r.writeHead(400).end('that is not an address'); r.setHeader('content-type', 'application/json'); return void r.end(JSON.stringify({ digest: await drip(address, who) })); } catch (e) { const why = (e as Error).message; console.log('drip', why); return void r.writeHead(why === 'enough' ? 429 : 503).end(why); } }
-    // ponytail: replays on the relay's own thread, about half a second a run; a worker thread when many arrive at once
-    let run: Run, got: ReturnType<typeof replay>, player: string, board: string;
-    try { const said = JSON.parse(body); ({ player, board } = said); if (player && !(ID.test(player) && ID.test(board))) throw new Error('not an address'); got = replay(said.day, said.log, said.steps); run = { day: said.day, steps: got.steps, score: got.score, log: said.log.filter((l: any) => fair(l[1]) && l[0] < got.steps) }; } catch { return void r.writeHead(400).end('that is not a run'); }
-    try { r.setHeader('content-type', 'application/json'); if (!player || !board) return void r.end(JSON.stringify(got)); const id = await keepRun(run); r.end(JSON.stringify({ ...got, run: id.toString('hex'), seal: seal(board, run.day, player, got.score, id) })); }
+    let said: any; try { said = JSON.parse(body); } catch { /* answered below */ } if (!said || typeof said !== 'object') return void r.writeHead(400).end('that is not a question');
+    if (q.url === '/drip') { if (!ID.test(said.address)) return void r.writeHead(400).end('that is not an address'); try { const digest = await drip(said.address, who); r.setHeader('content-type', 'application/json'); return void r.end(JSON.stringify({ digest })); } catch (e) { const why = (e as Error).message; console.log('drip', why); return void (why === 'enough' ? r.writeHead(429).end(why) : r.writeHead(503).end('try again in a moment')); } }
+    // ponytail: replays on the relay's own thread, a fifth of a second a run; a worker thread when many arrive at once
+    const { player, board } = said; let got: ReturnType<typeof replay>;
+    try { if (player && !(ID.test(player) && ID.test(board))) throw new Error('not an address'); got = replay(said.day, said.log, said.steps); } catch { return void r.writeHead(400).end('that is not a run'); }
+    try { r.setHeader('content-type', 'application/json'); const { log, ...told } = got; if (!player || !board) return void r.end(JSON.stringify(told)); const id = await keepRun(got); r.end(JSON.stringify({ ...told, run: id.toString('hex'), seal: seal(board, got.day, player, got.score, id) })); }
     catch (e) { console.log('score', (e as Error).message); r.writeHead(502).end('the run could not be kept'); } });
 });
 new WebSocketServer({ server: http, maxPayload: 4096 }).on('connection', welcome);

@@ -7,6 +7,9 @@ export interface Run { day: string; steps: number; score: number /* what it came
 const SHAPES: Record<string, string[]> = { build: ['pad', 'kind'], upgrade: ['tower', 'final'], sell: ['tower'], slot: ['tower', 'yeti'], tapTower: ['tower'], valve: ['valve'], weir: ['weir'], twist: ['spot'], move: ['x', 'y'], pop: [], card: ['pick'], pickup: ['drop'], supply: ['kind', 'bed', 'at', 'tower', 'x', 'y'], trap: ['kind', 'x', 'y'], next: [] };
 const TAPS = Object.keys(SHAPES), WORDS = [PRICES.build, PRICES.supply, PRICES.trap].flatMap(p => Object.keys(p)), LONGEST = 30000, MOST = 4000;
 
+/** A tap as the rules may meet it: a known name, only its own fields, whole numbers and known words. Everything that comes from another phone goes through here or through `unpack`. */
+export const fair = (c: any): c is Command => !!c && Object.hasOwn(SHAPES, c.c) && Object.keys(c).every(k => k === 'c' || (SHAPES[c.c].includes(k) && (k === 'kind' ? WORDS.includes(c[k]) : Number.isInteger(c[k]) && Math.abs(c[k]) < 1e5)));
+
 /** Each tap is the steps since the last one, a capital letter for what it was, and its numbers. */
 export function pack({ day, steps, score, log }: Run): string {
   let last = 0;

@@ -6,7 +6,7 @@ import { POWERS } from '../src/sim/powers.ts';
 import { layoutOf, PLANS, play } from '../tools/play.ts';
 import { CLIMBS, dice } from '../src/sim/climbs.ts';
 import { nth } from '../src/shared/book.ts';
-import { pack, unpack } from '../src/game/run.ts';
+import { fair, pack, unpack } from '../src/game/run.ts';
 
 test('the level can be won with every tool, and building alone is not enough', () => {
   assert.equal(play(PLANS['good mix, all tools'], 1).s.phase, 'won');
@@ -25,6 +25,9 @@ test('a run survives the trip through a link, and a doctored link is refused', (
   const log: any[] = [[3, { c: 'build', pad: 2, kind: 'siphon' }, 0], [40, { c: 'supply', kind: 'portableWeir', bed: 0, at: 17 }, 0], [40, { c: 'move', x: 512, y: -4 }, 0], [900, { c: 'next' }, 0]], run = { day: '2026-12-28', steps: 1200, score: 4210, log };
   assert.deepEqual(unpack(pack(run)), run);
   for (const bad of ['', '2026-13-45.a.0.1A', '2026-12-28.zzzzz.0.1A1,1', '2026-12-28.a.0.1Z', '2026-12-28.a.0.1A1,zz', '2026-12-28.a.0.1D1,2,3']) assert.equal(unpack(bad), null);
+  for (const [, c] of log) assert.ok(fair(c));
+  for (const bad of [{ c: 'trap', kind: 'toString', x: 1, y: 1 }, { c: 'build', pad: 'length', kind: 'siphon' }, { c: 'move', x: .5, y: 1 }, { c: 'toString' }, { c: 'pop', extra: 1 }]) assert.ok(!fair(bad));
+  assert.equal(unpack(pack({ ...run, log: [[3, { c: 'trap', kind: 'toString', x: 1, y: 1 } as any, 0]] })), null);
 });
 
 test('water is neither made nor lost while a gate holds it back', () => {
