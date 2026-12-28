@@ -4,18 +4,18 @@ import { shots } from './shots.ts'
 const sizes = { ...shots, bead: [12, 12], cloud: [130, 79], steam: [41, 69], fall: [44, 81] }
 type Effect = keyof typeof sizes
 export const fxUrl = (id: Effect) => 'art/towers/fx/' + id + '.webp'
-const textures = {} as Record<Effect, Texture>
+export const effectsArt = {} as Record<Effect, Texture>
 const made = import.meta.glob('/public/art/towers/fx/*.webp', {query:'?url'})
 
 export async function loadEffects() {
   await Promise.all((Object.keys(sizes) as Effect[]).filter(id => made['/public/'+fxUrl(id)]).map(async id => {
-    textures[id] = await Assets.load<Texture>(fxUrl(id))
-    textures[id].source.autoGenerateMipmaps = true
+    effectsArt[id] = await Assets.load<Texture>(fxUrl(id))
+    effectsArt[id].source.autoGenerateMipmaps = true
   }))
 }
 
 export function effect(id: Effect) {
-  const sprite = new Sprite(textures[id])
+  const sprite = new Sprite(effectsArt[id])
   sprite.anchor.set(.5)
   sprite.setSize(...sizes[id] as [number, number])
   if (id==='beam') {

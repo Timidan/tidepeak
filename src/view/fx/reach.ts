@@ -64,5 +64,5 @@ export function reach(roads:ReturnType<typeof path>[]) {
     for(const s of steps) s.alpha=.48*unit((r-Math.hypot(x-s.x,(y-s.y)/GROUND))/30)
   }
   root.visible=false
-  return {root,frame,destroy:()=>rim.texture.destroy(true)}
+  return {root,frame,texture:rim.texture,destroy:()=>rim.texture.destroy(true)}
 }

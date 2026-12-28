@@ -2,7 +2,7 @@ import { WORLD, type CardKind, type Command, type GameEvent, type GameState, typ
 import type { UiPart } from '../parts.ts'
 import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
-import { RANGE, RARE_PAYS } from '../../sim/data.ts'
+import { ENEMIES, RANGE, RARE_PAYS } from '../../sim/data.ts'
 import { available, itemName, placement, supply, type Item } from './placement.ts'
 import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
@@ -51,6 +51,15 @@ function move(el:Element, frames:Keyframe[], duration:number, done?:()=>void) {
   if (done) a.onfinish=a.oncancel=done
   return a
 }
+function retire(el:HTMLElement,frames:Keyframe[],ms:number) {
+  el.inert=true
+  move(el,frames,ms,()=>{if (el.inert) el.hidden=true})
+}
+function restore(el:HTMLElement) {
+  el.inert=false
+  el.getAnimations().forEach(a=>{a.oncancel=null;a.cancel()})
+  el.hidden=false
+}
 let font: FontFace | undefined
 
 export class Ui implements UiPart {
@@ -77,6 +86,7 @@ export class Ui implements UiPart {
   private hold?: number
   private speed: HTMLButtonElement
   private menu: HTMLElement
+  private stowed: HTMLElement
   private scroll: HTMLElement
   private dipper: HTMLElement
   private line = -1
@@ -91,6 +101,8 @@ export class Ui implements UiPart {
   private leaked?: EnemyKind
   private lastTime = -1
   private phase = ''
+  private showResultAt=0
+  private bossId=0
   private charge = -1
   private captain = ''
   private hand = ''
@@ -98,6 +110,9 @@ export class Ui implements UiPart {
   private counters: NodeListOf<Element>
   private bonus: HTMLElement
   private lastShards = -1
+  private chips: {el:HTMLElement, value:number, flight?:Animation}[]=[]
+  private spent:HTMLElement
+  private pending=0
 
   reach: UiPart['reach'] = null
 
@@ -123,6 +138,7 @@ export class Ui implements UiPart {
       const b=(e.target as Element).closest('button.down')
       if (b && !b.contains(e.relatedTarget as Node)) release()
     })
+    r.style.setProperty('--lip','url("art/ui/bucket-lip.svg")')
     r.style.setProperty('--paper','url("art/ui/bath-note.svg")')
     r.addEventListener('error',e=>{
       const img=e.target
@@ -131,24 +147,34 @@ export class Ui implements UiPart {
       else if (img.closest('.arrivals,.notice,.leak') && !img.src.endsWith('/plain.webp')) img.src=art('plain')
     },true)
     for (const name of ['sign','shelf','ledge','bucket','peg']) r.style.setProperty('--'+name, `url("${art(name)}")`)
-    r.innerHTML = `<div class="stats"><span>${icon('well','Lives ')}<b></b></span>
+    r.innerHTML = `<div class="stats"><span>${icon('well','Lives ')}<b></b><i class="bead"></i></span>
       <span>${icon('wave','Wave ')}<b></b></span><span>${icon('shard','Shards ')}<b></b></span></div>
-      <div class="handles"></div><div class="friend" hidden></div><div class="controls"></div><div class="dock"></div>
+      <img class="fissure" src="art/ui/fissure.svg" alt=""><div class="handles"></div><div class="friend" hidden></div><div class="controls"></div><div class="dock"></div>
       <div class="arrivals">${layout.ways.map(()=>'<div></div>').join('')}</div>
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="notice" role="status" hidden></div>
-      <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"></div></div>
+      <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"><span></span></div></div>
       <div class="dipper" hidden><img src="art/ui/dipper.svg" alt=""><i></i></div>
-      <div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="modal" hidden></div>`
+      <div class="strike">${icon('mallet')}</div><div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="stowed" hidden></div><div class="modal" hidden></div>`
     this.lookout.hidden=true
+    this.lookout.ontoggle=()=>{this.aimDirty=true}
     this.lookout.innerHTML='<summary>Lookout</summary><section></section>'
     this.find('.arrivals').append(this.lookout)
     this.counters = r.querySelectorAll('.stats b')
+    this.find('.stats span:last-child').insertAdjacentHTML('beforeend','<i class="spent">'+icon('shard')+'</i>')
+    this.spent=this.find('.spent')
+    for (let i=0;i<6;i++) {
+      const el=document.createElement('img')
+      el.className='chip'
+      el.src=art('shard')
+      r.append(el)
+      this.chips.push({el,value:0})
+    }
     this.menu = this.find('.menu')
+    this.stowed=this.find('.stowed')
     this.scroll = this.find('.teacher')
     this.scroll.append(button('sign','Start the climb',()=>this.act({c:'skip'})))
     this.dipper = this.find('.dipper')
-    this.root.addEventListener('transitionend',()=>{this.aimDirty=true})
     this.menu.onscroll=()=>{this.aimDirty=true}
     this.modal = this.find('.modal')
     this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
@@ -175,15 +201,40 @@ export class Ui implements UiPart {
   }
 
   update(s: GameState, events: GameEvent[]) {
-    if (s.t<this.lastTime) {
+    if (s.t<this.lastTime || (this.root.hidden && s.shell.screen==='fight')) {
+      for (const chip of this.chips) {
+        chip.flight?.cancel()
+        chip.flight=undefined
+        chip.value=0
+      }
+      this.bossId=0
+      this.find('.heat').hidden=true
+      this.lastShards=-1
+      this.pending=0
       this.leaked=undefined
+      this.greeted=0
+      this.find('.notice').hidden=true
       this.close()
     }
     this.now = s
     this.lastTime = s.t
     for (const event of events) {
-      if (event.e === 'leak') this.leaked=event.enemy.kind
-
+      if (event.e==='build' || event.e==='sell') this.aimDirty=true
+      if (event.e==='upgrade' && !reduced.matches) {
+        const at=this.project(event.x,event.y), hammer=this.find('.strike')
+        hammer.style.left=at.x+'px'
+        hammer.style.top=at.y-35+'px'
+        move(hammer,[
+          {opacity:0,transform:'translate(7px,-9px) rotate(14deg)'},
+          {opacity:1,transform:'translate(13px,-17px) rotate(36deg)',offset:.28,easing:'ease-in'},
+          {opacity:1,transform:'translateY(6px) rotate(-25deg)',offset:.56},
+          {opacity:1,transform:'rotate(-8deg)',offset:.73},
+          {opacity:0,transform:'translate(8px,-9px) rotate(4deg)'}],250)
+      }
+      if (event.e === 'leak') {
+        this.leaked=event.enemy.kind
+        if (!reduced.matches && s.lives<Number(this.counters[0].textContent)) this.leak(event.enemy.road)
+      }
     }
     const {title,paused,speed,sound,best} = s.shell
     if (!title && s.shell.screen!=='fight') {
@@ -198,21 +249,32 @@ export class Ui implements UiPart {
       this.phase=''
     }
     const rival=s.shell.rival
+    const end=s.phase==='won'||s.phase==='lost'
+    if (!end || title) this.showResultAt=0
+    else if (!this.showResultAt) {
+      this.showResultAt=performance.now()+900
+      this.close()
+    }
+    const wait=end && !reduced.matches && performance.now()<this.showResultAt
     const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') :
-      s.phase==='won'||s.phase==='lost' ? s.phase+':'+JSON.stringify(s.shell.reward) : s.phase
-    if (this.phase !== phase) {
+      wait?'wave':s.phase
+    const changed=this.phase!==phase
+    const pick=changed && this.phase.startsWith('cards:') && phase==='calm' ? s.cards.at(-1) : undefined
+    const draft=pick && !reduced.matches ? this.find('.draft') : null
+    if (changed) {
       this.phase = phase
       this.modal.hidden = phase === 'wave' || phase === 'calm'
       this.modal.classList.toggle('start',title)
       this.controls.hidden = !this.modal.hidden
       this.find('.handles').hidden=!this.modal.hidden
-      if (!this.modal.hidden) this.find('.friend').hidden=true
-      this.find('.arrivals').hidden = !this.modal.hidden
-      this.find('.notice').hidden = true
-      this.find('.heat').hidden = true
+      if (!this.modal.hidden) for (const sel of ['.friend','.arrivals','.notice','.heat']) this.find(sel).hidden=true
       this.find('.tokens').hidden = !this.modal.hidden
       this.aimDirty=true
       if (!title && this.sound.parentElement !== this.controls) this.speed.before(this.sound)
+      if (draft) {
+        draft.inert=true
+        this.root.append(draft)
+      }
       this.modal.replaceChildren()
       this.find('.stats').hidden = !this.modal.hidden
       this.find('.dock').hidden = !this.modal.hidden || !!s.shell.watching
@@ -229,7 +291,10 @@ export class Ui implements UiPart {
               dare.className='dare'
               intro.append(dare)
             }
-            intro.append(button('sign','Play',()=>this.send({c:'play'})),this.sound)
+            intro.append(button('sign','Play',()=>{
+              if (!reduced.matches) this.play(intro)
+              this.send({c:'play'})
+            }),this.sound)
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
@@ -263,6 +328,7 @@ export class Ui implements UiPart {
     const hand=s.cards.join(',')
     if (hand!==this.hand) {
       this.hand=hand
+      this.aimDirty=true
       const tokens=this.find('.tokens')
       tokens.replaceChildren()
       for (const k of new Set(s.cards)) {
@@ -272,9 +338,25 @@ export class Ui implements UiPart {
       }
       tokens.scrollLeft=tokens.scrollWidth
     }
+    if (draft && pick) this.take(draft,pick)
     const boss=s.enemies.find(e=>e.boss)
     const heat=this.find('.heat')
-    if (heat.hidden===!!boss) heat.hidden=!boss
+    if (boss && (this.bossId!==boss.id || heat.hidden)) {
+      this.bossId=boss.id
+      this.aimDirty=true
+      restore(heat)
+      move(heat,[{transform:'translateY(-165px) rotate(-7deg)',easing:'ease-in'},
+        {transform:'translateY(7px) rotate(3deg)',offset:.58},
+        {transform:'translateY(-3px) rotate(-1deg)'},{}],420)
+    } else if (!boss && this.bossId) {
+      this.bossId=0
+      this.aimDirty=true
+      heat.style.setProperty('--heat','0')
+      heat.lastElementChild!.setAttribute('aria-valuenow','0')
+      retire(heat,[{}, {transform:'rotate(1deg)',offset:.26},
+        {transform:'translate(2px,10px) rotate(15deg)',offset:.56,easing:'ease-in'},
+        {transform:'translate(-38px,117px) rotate(43deg)',opacity:0}],435)
+    }
     if (boss) {
       const name=visitors[boss.kind][0],percent=Math.max(0,Math.round(100*boss.heat/boss.max))
       const meter=heat.lastElementChild!
@@ -282,51 +364,57 @@ export class Ui implements UiPart {
       if (meter.getAttribute('aria-label')!==name) meter.setAttribute('aria-label',name)
       if (meter.getAttribute('aria-valuenow')!==String(percent)) {
         meter.setAttribute('aria-valuenow',String(percent))
-        heat.style.setProperty('--heat',percent+'%')
+        heat.style.setProperty('--heat',String(percent/100))
       }
     }
-    if (!practice) this.preview(calm?s.coming:[],calm?s.later:[])
-    const notice=this.find('.notice')
-    if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
-    // Two phones that no longer agree matter more than a newcomer's introduction.
-    if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); notice.hidden=false; this.noticeUntil=s.t+1 }
-    else if (!practice && !s.shell.lesson && notice.hidden && this.menu.hidden) {
-      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
-      if (s.wave<3) this.greeted=0
-      if (guest && this.greeted!==guest.yeti.id) {
-        this.greeted=guest.yeti.id
-        notice.innerHTML=`<div><b>${guest.yeti.one}</b>One of a kind. Pays ${RARE_PAYS}</div>`
-        notice.hidden=false
-        this.noticeUntil=s.t+4.5*speed
-      } else if (newcomer) {
-        const k=newcomer.kind, [name,line]=visitors[k]
-        notice.innerHTML=icon(k)+`<div><b>${name}</b>${line}</div>`
-        notice.hidden=false
-        this.noticeUntil=s.t+4.5*speed
-        this.seen.add(k)
-        remember('seen',JSON.stringify([...this.seen]))
-      }
-    }
-    const [lives,wave,shards] = this.counters
+    if (calm && !practice) this.preview(s.coming,s.later)
+    if (!end) this.notice(s)
+    const [lives,wave] = this.counters
     text(lives,s.lives)
-    text(shards,s.shards)
+    this.income(s,events)
     const number=s.wave+Number(calm)
     text(wave,`${number}${s.waves?'/'+s.waves:''}${calm ? ' · '+Math.ceil(s.countdown)+'s' : ''}`)
-    if (this.next.hidden === calm) this.next.hidden = !calm
-    if (calm) text(this.bonus,Math.max(0,Math.floor(s.countdown*2)))
+    if (changed && !practice) {
+      const faces=this.find('.arrivals')
+      if (calm) {
+        restore(faces)
+        restore(this.next)
+        move(this.next,[{transform:'translateY(100px) rotate(13deg)'},{transform:'translateY(-6px) rotate(-6deg)',offset:.53},
+          {transform:'translateY(2px) rotate(2deg)'},{}],390)
+        move(faces,[{opacity:0,transform:'translateY(-25px)'},{opacity:1,transform:'translateY(3px)',offset:.7},{}],245)
+      } else if (events.some(e=>e.e==='wave')) {
+        this.lookout.open=false
+        retire(this.next,[{}, {transform:'translateY(-5px) rotate(-6deg)',offset:.22,easing:'ease-in'},
+          {transform:'translate(23px,110px) rotate(23deg)'}],245)
+        retire(faces,[{}, {transform:'translateY(4px)',offset:.18},{transform:'translateY(-42px)',opacity:0}],190)
+        move(wave,[{transform:'perspective(90px) rotateX(-86deg)'},{transform:'perspective(90px) rotateX(11deg)',offset:.7},{}],220)
+      } else this.next.hidden=faces.hidden=true
+    }
+    if (calm && !practice) {
+      text(this.bonus,Math.max(0,Math.floor(s.countdown*2)))
+      this.next.classList.toggle('urgent',s.countdown<=3)
+    }
     const captain=CAPTAINS[s.captain.kind]
     if (s.captain.kind!==this.captain) {
       this.captain=s.captain.kind
       this.charge=-1
+      this.aimDirty=true
       const img='captain-'+this.captain
-      const pop=button('pop portrait','<i></i>'+icon(img)+'<b></b>',()=>{if (this.charge===100) this.act({c:'pop'})})
+      const pop=button('pop portrait','<i></i>'+icon(img)+'<em></em><b></b>',()=>{if (this.charge===100) this.act({c:'pop'})})
       this.describe(pop,captain.name+' · '+captain.move[0],captain.move[1])
       if (this.pop) this.pop.replaceWith(pop)
       else this.find('.dock').append(pop)
       this.pop=pop
     }
-    const charge = Math.floor(s.captain.pop * 100)
+    const charge = s.captain.act==='pop'?0:Math.floor(s.captain.pop * 100)
     if (charge !== this.charge) {
+      if (this.charge>=0 && (charge===100 || this.charge===100 && charge<5)) {
+        const full=charge===100
+        move(this.pop.querySelector('em')!,[{opacity:0,transform:'scale(.48,.1) translateY(15px)'},
+          {opacity:1,transform:full?'rotate(-6deg)':'translateY(-14px) scale(1.22,1.3)',offset:.36,easing:'ease-in'},
+          {opacity:0,transform:'translateY(23px) scale(1.12,.8)'}],full?355:255)
+        move(this.pop.querySelector('img')!,[{}, {transform:full?'translateY(-4px) rotate(4deg)':'translateY(8px) rotate(-8deg)'},{}],215)
+      }
       this.charge = charge
       this.pop.setAttribute('aria-disabled',String(charge<100))
       this.pop.style.setProperty('--charge',charge+'%')
@@ -360,7 +448,113 @@ export class Ui implements UiPart {
       }
     }
     this.lastShards = s.shards
-    this.teach(s.shell.watching || this.placing ? null : s.shell.lesson)
+    const line=s.shell.lesson
+    const used=line?.at.at(-1)?.at==='move' && s.captain.act==='pop'
+    this.teach(end || used || s.shell.watching || this.placing ? null : line)
+  }
+
+  private notice(s:GameState) {
+    const {speed}=s.shell
+    const notice=this.find('.notice')
+    if (!notice.hidden && !notice.inert && (s.t>=this.noticeUntil || !this.menu.hidden || s.shell.lesson) && !(s.mate && s.shell.note))
+      retire(notice,[{}, {transform:'translate(-7px,2px)',offset:.24},{opacity:0,transform:'translate(34px,-12px) rotate(2deg)'}],165)
+    // Two phones that no longer agree matter more than a newcomer's introduction.
+    if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); if (notice.inert || notice.hidden) restore(notice); this.noticeUntil=s.t+1 }
+    else if (!this.practice && !s.shell.lesson && notice.hidden && this.menu.hidden) {
+      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
+      if (guest && this.greeted!==guest.yeti.id) {
+        this.greeted=guest.yeti.id
+        notice.innerHTML=`<div><b></b>One of a kind. Pays ${RARE_PAYS}</div>`
+        text(notice.querySelector('b')!,guest.yeti.one!)
+      } else if (newcomer) {
+        const k=newcomer.kind, [name,line]=visitors[k]
+        notice.innerHTML=icon(k)+`<div><b>${name}</b>${line}</div>`
+        this.seen.add(k)
+        remember('seen',JSON.stringify([...this.seen]))
+      } else return
+      restore(notice)
+      move(notice,[{opacity:0,transform:'translate(-48px,6px) rotate(-3deg)'},
+          {opacity:1,transform:'translate(4px,-1px)',offset:.71},{}],235)
+      this.noticeUntil=s.t+4.5*speed
+    }
+  }
+
+  private leak(road:number) {
+    const lives=this.counters[0], crack=this.find('.fissure')
+    const side=this.layout.roads[road].at(-1)![0]<this.layout.well[0]?-1:1
+    crack.style.left=side<0?'0':'auto'
+    crack.style.right=side<0?'auto':'0'
+    crack.style.scale=side<0?'1':'-1 1'
+    move(crack,[{opacity:1,transform:'translate(-36%,-24%)'},{opacity:1,transform:'none',offset:.17},
+      {opacity:.96,offset:.58},{opacity:0,transform:'translateY(6px)'}],540)
+    move(lives.parentElement!,[{}, {transform:`translate(${side*7}px,5px) rotate(${side*9}deg)`,offset:.14},
+      {transform:`translate(${-side*3}px,-3px) rotate(${-side*4}deg)`}, {transform:'translateY(2px)'},{}],240)
+    move(lives,[{transform:'translateY(-16px)'},{transform:'translateY(4px)',offset:.68},{}],160)
+    move(this.find('.stats .bead'),[{opacity:1,transform:'scale(.4)'},
+      {opacity:1,transform:'translate(2px,7px) scaleY(1.3)',easing:'ease-in'},
+      {opacity:0,transform:'translate(3px,63px)'}],300)
+  }
+
+  private income(s:GameState,events:GameEvent[]) {
+    const counter=this.counters[2]
+    const diff=this.lastShards<0?0:s.shards-this.lastShards
+    if (!reduced.matches) {
+      let spent=diff<0
+      for (const event of events) {
+        if (event.e==='build' || event.e==='upgrade') spent=true
+        if (event.e==='cooled') {
+          const e=event.enemy
+          const value=e.yeti.one && !e.boss?RARE_PAYS:ENEMIES[e.kind].shards
+          const p=this.project(e.x,e.y-e.high)
+          this.scatter(p.x,p.y-24,value)
+        } else if (event.e==='wave' && diff>0 && !this.practice) {
+          const r=this.next.getBoundingClientRect(), root=this.root.getBoundingClientRect()
+          this.scatter(r.left-root.left+r.width*.6,r.bottom-root.top-20,diff)
+        }
+      }
+      if (spent) move(this.spent,[{opacity:1,transform:'none'},
+        {opacity:1,transform:'translate(-13px,-5px) rotate(-45deg)',offset:.24,easing:'ease-in'},
+        {opacity:0,transform:'translate(-35px,63px) rotate(-135deg)'}],260)
+    }
+    text(counter,Math.max(0,s.shards-this.pending))
+  }
+
+  private scatter(x:number,y:number,amount:number) {
+    const counter=this.counters[2].parentElement!
+    const dest=counter.firstElementChild!.getBoundingClientRect(), root=this.root.getBoundingClientRect()
+    const dx=dest.x-root.x+dest.width/2-x, dy=dest.y-root.y+dest.height/2-y
+    const n=Math.min(4,Math.ceil(amount/5))
+    for (let i=0;i<n;i++) {
+      const chip=this.chips.find(c=>!c.value)
+      if (!chip) {
+        // The last shard still travelling carries the rest of this handful.
+        const tail=this.chips.reduce((a,b)=>Number(a.flight?.currentTime)<Number(b.flight?.currentTime)?a:b)
+        tail.value+=amount
+        this.pending+=amount
+        break
+      }
+      chip.value=Math.ceil(amount/(n-i))
+      this.pending+=chip.value
+      amount-=chip.value
+      const bend=(i%2?-1:1)*(29+i*11)
+      chip.el.style.left=x+'px'
+      chip.el.style.top=y+'px'
+      const flight=move(chip.el,[
+        {opacity:1,transform:'rotate(-28deg) scale(.92)'},
+        {opacity:1,transform:`translate(${bend}px,-32px) rotate(${bend}deg)`,offset:.23},
+        {opacity:1,transform:`translate(${dx*.37+bend*1.35}px,${dy*.54-26}px) rotate(${bend*2}deg)`,offset:.6},
+        {opacity:1,transform:`translate(${dx}px,${dy}px) rotate(65deg) scale(.65)`}],
+        370+i*63,()=>{
+          if (chip.flight!==flight) return
+          this.pending-=chip.value
+          chip.value=0
+          chip.flight=undefined
+          text(this.counters[2],Math.max(0,this.now.shards-this.pending))
+          this.root.dispatchEvent(new Event('tidepeak:shard',{bubbles:true}))
+          move(counter,[{transform:'translate(1px,-4px) rotate(3deg)'},{transform:'translateY(1px)'},{}],125)
+        })
+      chip.flight=flight || undefined
+    }
   }
 
   // The canvas releases a charged vault directly. Keep a named target
@@ -377,8 +571,7 @@ export class Ui implements UiPart {
       const id=t.id
       let b=this.handles.get(id)
       if (!b || resize) {
-        const w=this.root.clientWidth,h=this.root.clientHeight,scale=Math.min(w/WORLD.w,h/WORLD.playH)
-        const x=w/2+(t.x-WORLD.w/2)*scale,y=centerY(w,h)+(t.y-WORLD.h/2)*scale
+        const w=this.root.clientWidth, {x,y}=this.project(t.x,t.y)
         b?.remove()
         b=button('handle','',()=>{
           const live=this.now.towers.find(q=>q.id===id)
@@ -398,9 +591,13 @@ export class Ui implements UiPart {
     }
   }
 
+  // The moving flask reuses this scratch point. Callers copy out its coordinates.
+  private projected:Point={x:0,y:0}
   private project(x:number,y:number) {
     const w=this.root.clientWidth,h=this.root.clientHeight,s=Math.min(w/WORLD.w,h/WORLD.playH)
-    return {x:w/2+(x-WORLD.w/2)*s,y:centerY(w,h)+(y-WORLD.h/2)*s}
+    this.projected.x=w/2+(x-WORLD.w/2)*s
+    this.projected.y=centerY(w,h)+(y-WORLD.h/2)*s
+    return this.projected
   }
 
   private teach(line?:Lesson|null) {
@@ -417,19 +614,21 @@ export class Ui implements UiPart {
     }
     const changing=this.line!==line.n, enteringBoard=board.hidden || this.line<0
     if (changing) {
-      const words=board.children[1], end=board.lastElementChild! as HTMLElement
+      const words=board.querySelector("span")!, end=board.lastElementChild! as HTMLElement
       text(words,line.say)
       end.hidden=!line.end
       if (line.end) text(end,this.now.shell.save.stars.cork?'Back to the map':'Start the climb')
       this.line=line.n
       if (enteringBoard) board.getAnimations().forEach(a=>a.cancel())
       board.hidden=board.inert=false
-      if (enteringBoard) move(board,[{transform:'translate(-104%,22px) rotate(-7deg)'},
-        {transform:'translate(5px,-2px) rotate(1deg)',offset:.67},{}],250)
+      if (enteringBoard) {
+        const slide=move(board,[{transform:'translate(-104%,22px) rotate(-7deg)'},
+          {transform:'translate(5px,-2px) rotate(1deg)',offset:.67},{}],250)
+        if (this.root.querySelector('.intro[inert]')) slide?.effect?.updateTiming({delay:270,fill:'backwards'})
+      }
       else move(words,[{transform:'translateY(-5px)',opacity:.25},{}],135)
     }
-    const moving=line.at.at(-1)?.at==='drop'
-    if (!changing && !this.aimDirty && !moving) return
+    if (!changing && !this.aimDirty && line.at.at(-1)?.at!=='drop') return
     this.aimDirty=false
     const w=this.root.clientWidth,h=this.root.clientHeight, m=this.menu, l=this.layout
     let x=0,y=0,stone=-1,aim=false
@@ -439,15 +638,16 @@ export class Ui implements UiPart {
         if (t.at==='pad') stone=t.i
         const xy=t.at==='spot'?l.spots[t.i]:l[t.at==='pad'?'pads':t.at==='valve'?'valves':'weirs'][t.i]?.at
         if (xy) point=this.project(...xy)
-        gap=t.at==='pad'?(this.now.towers.some(v=>v.pad===t.i)?66:16):t.at==='valve'?41:28
+        gap=t.at==='pad'?(this.now.towers.some(v=>v.pad===t.i)?66:3):t.at==='valve'?16:10
       } else if (t.at==='road') {point=this.project(t.x,t.y);gap=9}
       else if (t.at==='drop') {
-        const d=this.now.drops.find(d=>d.id===t.id)
-        if (d) point=this.project(d.x,d.y)
+        for (const d of this.now.drops) if (d.id===t.id) point=this.project(d.x,d.y)
         gap=32
-      } else if (t.at==='bag') b=this.bag
+      } else if (t.at==='bag') {
+        if (this.bag.getAttribute('aria-expanded')!=='true') b=this.bag
+      }
       else if (t.at==='next') b=this.next
-      else if (t.at==='move') {b=this.pop;gap=25}
+      else if (t.at==='move') b=this.pop
       else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
         b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
       }
@@ -459,9 +659,9 @@ export class Ui implements UiPart {
         if (b.classList.contains('crew')) {x+=b.parentElement!.offsetLeft;y+=b.parentElement!.offsetTop}
         aim=true
       } else if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
-        const r=b.getBoundingClientRect(), root=this.root.getBoundingClientRect()
-        x=r.x-root.x+r.width/2
-        y=r.y-root.y-(b===this.pop?gap:2)
+        const dock=this.find('.dock')
+        x=dock.offsetLeft+b.offsetLeft+b.offsetWidth/2
+        y=dock.offsetTop+b.offsetTop-(b===this.pop?0:4)
         aim=true
       } else if (point && point.x>=0 && point.x<=w && point.y>=0 && point.y<=h) {
         x=point.x;y=point.y-gap;aim=true
@@ -472,8 +672,11 @@ export class Ui implements UiPart {
       tool.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px) scaleX('+(x>w*.55?-1:1)+')'
     }
     // Keep the lesson in its current clear strip. Reserve the whole ladle stroke.
-    const first=this.controls.offsetTop+this.controls.offsetHeight+6+(this.find('.heat').hidden?0:48)
-    const last=this.find('.dock').offsetTop-board.offsetHeight-(this.practice?38:100)-(line.end?78:0)
+    const heat=this.find('.heat')
+    const first=Math.max(this.controls.offsetTop+this.controls.offsetHeight,heat.offsetTop+heat.offsetHeight,
+      this.hand?this.find('.tokens').offsetTop+44:0)+9
+    const reserve=this.lookout.open?this.lookout.querySelector('section')!.offsetHeight+152:this.practice?38:100
+    const last=this.find('.dock').offsetTop-board.offsetHeight-reserve-(line.end?78:0)
     const clear=(top:number)=>{
       const bottom=top+board.offsetHeight+(line.end?78:0)
       return top>=first && top<=last && (!aim || bottom<y-72 || top>y+75) &&
@@ -481,10 +684,14 @@ export class Ui implements UiPart {
     }
     const old=board.offsetTop
     if (clear(old)) return
-    let top=clear(first)?first:last
+    // Make room for the last button on the same side as the last line.
+    let top=old>last && clear(last)?last:clear(first)?first:last
     if (!clear(top)) for (let i=first+12;i<last;i+=12) if(clear(i)){top=i;break}
     board.style.top=top+'px'
-    if (!enteringBoard && old!==top) move(board,[{transform:'translateX(-104%)'},{}],185)
+    if (!enteringBoard && old!==top) {
+      const from=line.end && Math.abs(old-top)<100?'translateY('+(old-top)+'px)':'translateX(-104%)'
+      move(board,[{transform:from},{}],185)
+    }
   }
 
   private preview(coming:GameState['coming'],later:GameState['later']) {
@@ -713,7 +920,10 @@ export class Ui implements UiPart {
       },build?550:350)
     }
     b.onpointermove=e=>{
-      if (build && e.buttons && Math.hypot(e.clientX-x,e.clientY-y)>6) moved=true
+      if (build && e.buttons && Math.hypot(e.clientX-x,e.clientY-y)>6) {
+        moved=true
+        if (!b.contains(document.elementFromPoint(e.clientX,e.clientY))) this.reach=null
+      }
     }
     b.onpointerup = b.onpointercancel = b.onpointerleave = e => {
       clearTimeout(this.hold)
@@ -798,7 +1008,15 @@ export class Ui implements UiPart {
       this.describe(b,name,power)
       b.setAttribute('aria-pressed',String(seated))
       if (!this.portraits.has(y.id)) this.portraits.set(y.id,yetiIcon(y,120))
-      this.portraits.get(y.id)!.then(canvas=>{if (b.isConnected) b.prepend(canvas)})
+      this.portraits.get(y.id)!.then(canvas=>{
+        if (!this.menu.contains(b)) return
+        if (this.stowed.contains(canvas)) {
+          const copy=canvas.cloneNode() as HTMLCanvasElement
+          copy.getContext('2d')!.drawImage(canvas,0,0)
+          canvas.replaceWith(copy)
+        }
+        b.prepend(canvas)
+      })
       plank.append(b)
     })
     this.show(at)
@@ -806,7 +1024,7 @@ export class Ui implements UiPart {
   }
 
   private fill(t: Tower) {
-    const release = this.find('.release') as HTMLButtonElement
+    const release = this.find('.menu .release') as HTMLButtonElement
     const value = Math.floor(t.store*100)+'%'
     if (release.lastElementChild!.textContent!==value) {
       text(release.lastElementChild!,value)
@@ -823,6 +1041,19 @@ export class Ui implements UiPart {
     this.position()
   }
 
+  private play(intro:HTMLElement) {
+    intro.inert=true
+    this.speed.before(this.sound)
+    this.root.append(intro)
+    move(intro.firstElementChild!,[{},
+      {transform:'translateY(11px) rotate(-2deg)',offset:.21,easing:'ease-in'},
+      {transform:'translate(22px,-70vh) rotate(8deg)'}],410,()=>intro.remove())
+    const sign=intro.querySelector('button')!
+    move(sign,[{}, {transform:'translateY(-8px) rotate(-7deg)',offset:.25,easing:'ease-in'},
+      {transform:'translate(-14px,32vh) rotate(24deg)'}],325,()=>sign.style.opacity='0')
+    intro.querySelectorAll('.best,.dare').forEach(el=>move(el,[{opacity:1},{opacity:0}],160,()=>el.remove()))
+  }
+
   private cards(offer: CardKind[]) {
     this.modal.innerHTML = '<div class="draft"><div class="copy"><strong>Choose a blessing</strong><p>Tap to look</p></div><div class="fan"></div></div>'
     let selected = -1
@@ -830,7 +1061,6 @@ export class Ui implements UiPart {
       const [name,description] = CARDS[kind]
       const b = button('card',icon(kind)+`<span>${name}</span>`,()=>{
         if (selected === i) {
-          b.disabled = true
           this.send({c:'card',pick:i as 0|1|2})
           return
         }
@@ -839,13 +1069,39 @@ export class Ui implements UiPart {
         text(this.find('.copy strong'),name)
         text(this.find('.copy p'),description+' Tap again to take it.')
       })
+      b.dataset.card=kind
       b.setAttribute('aria-label',name+' · '+description)
       const offset = i-(offer.length-1)/2
+      b.style.setProperty('--spread',offset*100+'%')
       b.style.setProperty('--angle',offset*9+'deg')
       b.style.setProperty('--lift',Math.abs(offset)*15+'px')
       b.style.animationDelay = i*55+'ms'
       this.find('.fan').append(b)
     })
+  }
+
+  private take(draft:HTMLElement,pick:CardKind) {
+    const to=this.find('.tokens').lastElementChild
+    const card=draft.querySelector<HTMLElement>('[data-card="'+pick+'"]')
+    if (!card || !to) return draft.remove()
+    move(draft.firstElementChild!,[{}, {opacity:0,transform:'translateY(-8px)'}],125,()=>draft.firstElementChild?.remove())
+    draft.querySelectorAll('button').forEach((b,i)=>{
+      if (b===card) return
+      const turn=i===0?-1:1
+      move(b,[{}, {transform:`translate(${turn*5}px,-6px) rotate(${turn*4}deg)`,offset:.18,easing:'ease-in'},
+        {transform:`translate(${turn*32}px,52vh) rotate(${turn*28}deg)`}],225+i*22,()=>b.style.opacity='0')
+    })
+    const picture=card.firstElementChild!, a=picture.getBoundingClientRect(), b=to.getBoundingClientRect()
+    const dx=b.x+b.width/2-a.x-a.width/2, dy=b.y+b.height/2-a.y-a.height/2
+    const fold=picture.cloneNode() as HTMLElement
+    card.append(fold)
+    card.classList.add('fold')
+    move(fold,[{}, {transform:'perspective(420px) rotateX(-166deg)',offset:.5},{}],370)
+    move(to,[{opacity:0},{opacity:0,offset:.84},{opacity:1}],440)
+    move(card,[
+      {}, {transform:'translate(-6px,9px) rotate(-4deg)',offset:.18,easing:'ease-in'},
+      {transform:`translate(${dx*.32+36}px,${dy*.48}px) rotate(16deg) scale(.57)`,offset:.64},
+      {transform:`translate(${dx}px,${dy}px) scale(${40/a.height})`}],440,()=>draft.remove())
   }
 
   private go(to:'map'|'village') {
@@ -868,13 +1124,15 @@ export class Ui implements UiPart {
       for (const k of r.machines) loot.push(machine(k)+named(k))
       if (r.tune) loot.push(icon('horn')+TUNES[r.tune])
     }
-    this.modal.innerHTML=`<div class="result" style="--wait:${stars*.22+.29}s">
+    const frost=r?.frost??0
+    const count=Array.from({length:9},(_,i)=>'<b>+'+Math.round(i*frost/8)+'</b>').join('')
+    this.modal.innerHTML=`<div class="result" style="--wait:${stars*.135+.225}s">
       <div class="place">${level}</div>
-      ${stars?`<div class="stars" role="img" aria-label="${stars} stars">${'<img src="art/ui/brass-star.svg" alt="">'.repeat(stars)}</div>`:''}
+      ${stars?`<div class="stars" role="img" aria-label="${stars} stars">${'<span><img src="art/ui/brass-star.svg" alt=""></span>'.repeat(stars)}</div>`:''}
       <strong>${won?'Well saved!':'Wave '+wave}</strong>
       <p class="${won?'saved':'leak'}">${won?icon('well','Lives ')+lives+' / '+maxLives:end}</p>
       ${record}
-      ${r?.frost?`<p class="frost">${icon('shard')}+${r.frost} frost</p>`:''}
+      ${frost?`<p class="frost" aria-label="+${frost} frost"><i>${icon('shard').repeat(4)}</i><span aria-hidden="true"><span>${count}</span></span>frost</p>`:''}
       ${loot.length?`<div class="loot">${loot.map(thing=>'<div>'+thing+'</div>').join('')}</div>`:''}
       <div class="routes"></div></div>`
     const routes=this.find('.routes')
@@ -905,6 +1163,17 @@ export class Ui implements UiPart {
     this.placing=undefined
     this.bag.setAttribute('aria-expanded','false')
     this.selectedTower=undefined
+    const m=this.menu, old=this.stowed
+    if (!reduced.matches && this.modal.hidden) {
+      restore(old)
+      old.className=m.className.replace('menu','stowed')
+      old.style.cssText=m.style.cssText
+      const x=m.scrollLeft,y=m.scrollTop
+      old.replaceChildren(...m.children)
+      old.scrollTo(x,y)
+      retire(old,[{}, {transform:'translateY(-3px) rotate(-1deg)',offset:.24},
+        {transform:'translate(3px,16px) rotate(4deg)',opacity:0}],135)
+    }
     this.menu.removeAttribute('style')
     this.menu.className='menu'
     this.menu.hidden = true

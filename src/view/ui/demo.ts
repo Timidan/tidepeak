@@ -57,6 +57,7 @@ function command(c:Command) {
       s.shards-=c.final?PRICES.final[t.kind][c.final-1]:PRICES.upgrade[t.kind][t.level-1]
       if (c.final) t.final=c.final
       else t.level++
+      events.push({e:'upgrade',tower:t.id,x:t.x,y:t.y})
     }
   }
   if (c.c==='supply') {
@@ -67,9 +68,17 @@ function command(c:Command) {
   }
   if (c.c==='trap') s.shards-=PRICES.trap[c.kind]
   if (c.c==='pop') s.captain.pop=0
-  if (c.c==='valve') events.push({e:'valve',valve:c.valve,bed:0})
+  if (c.c==='valve') {
+    events.push({e:'valve',valve:c.valve,bed:0})
+    if (s.shell.mode==='lesson') s.shell.lesson={n:2,say:'That is the stream. Now for the real climb.',at:[],end:true}
+  }
+  if (c.c==='skip') {s.shell.lesson=null;s.shell.mode='climb';s.shell.paused=false}
   if (c.c==='card') {s.cards.push(s.offer[c.pick]);s.phase='calm'}
-  if (c.c==='next') s.phase='wave'
+  if (c.c==='next') {
+    s.shards+=Math.floor(s.countdown*2)
+    s.phase='wave'
+    events.push({e:'wave',n:++s.wave})
+  }
   if (c.c==='pause') s.shell.paused=!s.shell.paused
   if (c.c==='speed') s.shell.speed=s.shell.speed===1?2:1
   if (c.c==='sound') s.shell.sound=!s.shell.sound

@@ -60,8 +60,8 @@ export class Audio {
   did(c: Command) { const name = c.c === 'go' ? GOES[c.to] : DOES[c.c]; if (c.c !== 'sound') this.spoke = performance.now(); if (name) this.play(name, .32); }
   /** A button was pressed: those that did nothing you could hear yet give a small knock, those that can't be used a dull one. */
   press(b: HTMLElement) { if (b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled) this.play('nope', .3); else if (performance.now() - this.spoke > 60) this.play(b.closest('.almanac, .book') ? 'page' + Math.floor(Math.random() * 3) : 'wood' + Math.floor(Math.random() * 3), .22); }
-  /** Something on the page landed or left: `tell` is the name the page gives it. */
-  told(name: string) { const at: Record<string, [string, number]> = { shard: ['shard' + Math.floor(Math.random() * 4), .16], star: ['star' + this.was.stars++ % 3, .4], card: ['page' + Math.floor(Math.random() * 3), .25], cover: ['fall', .35], sheet: ['cloth', .2], sign: ['wood2', .25] }, one = at[name]; if (one) this.play(...one); }
+  /** Something on the page begins to land or leave, by the name its style gives the movement. A name with no sound stays quiet. */
+  told(name: string) { const at: Record<string, [string, number]> = { shard: ['shard' + Math.floor(Math.random() * 4), .16], land: ['star' + this.was.stars++ % 3, .4], deal: ['page' + Math.floor(Math.random() * 3), .15], cover: ['fall', .35], liftRack: ['cloth', .16], hang: ['wood2', .2], resultDown: ['wood0', .3] }, one = at[name]; if (one) this.play(...one); }
   /** The small things water and wood do without being told. */
   private small(s: GameState) {
     const w = this.was, paid = s.shell.paying === 'sent'; if (paid && !w.paid) this.play('coins', .5); w.paid = paid; if (s.phase === 'wave') w.stars = 0; if (s.shell.title || s.shell.screen !== 'fight' || s.shell.paused) return;

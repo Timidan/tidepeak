@@ -1,10 +1,12 @@
-import { reach } from './fx/reach.ts'
-import { Application, Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
+import { Application, Assets, Container, Rectangle, RenderTexture, Sprite, Texture } from 'pixi.js'
 import { WORLD, type GameState, type Layout, type Pt, type View } from '../shared/seam.ts'
-import { loadFx } from './fx/art.ts'
+import { nth } from '../shared/book.ts'
+import { loadFx, textures } from './fx/art.ts'
+import { reach } from './fx/reach.ts'
+import { effectsArt } from './towers/fx.ts'
 import { effects } from './fx/index.ts'
 import { actors, type Parts } from './stage/actors.ts'
-import { centerY } from './stage/path.ts'
+import { centerY, unit } from './stage/path.ts'
 import { weather } from './stage/air.ts'
 import { loadDetails } from './stage/levels.ts'
 import { streams } from './water/index.ts'
@@ -36,7 +38,7 @@ function createView():View {
     async start(host,layout,prices,send) {
       dispose?.()
       const app = new Application()
-      const [parts,flow,texture,overlay] = await Promise.all([
+      const [parts,flow,texture,overlay,details] = await Promise.all([
         realParts(),Assets.load<Texture>('art/fx/flow.webp'),...pictures(layout),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
           autoStart:false,backgroundAlpha:0,antialias:false, eventMode:'none'})
       ])
@@ -78,28 +80,45 @@ function createView():View {
       const scene = app.stage.addChild(new Container()), screens = new Screens(host,scene,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       let state:GameState | undefined, cost = 1/60, paused = false
+      let width=0, height=0, scale=1, nudge=1, lean=1, focusX=0, focusY=0
       resize = ()=>{
-        const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight
-        const scale = Math.min(w/WORLD.w,h/WORLD.playH)
+        const w = width = host.clientWidth || innerWidth, h = height = host.clientHeight || innerHeight
+        scale = Math.min(w/WORLD.w,h/WORLD.playH)
         app.renderer.resize(w,h,Math.min(devicePixelRatio,2))
         world.scale.set(scale)
         world.position.set((w-WORLD.w*scale)/2,centerY(w,h)-WORLD.h*scale/2)
         people.portrait.y = Math.max(295,(122-world.y)/scale)
         paused = false
         for (const end of ends) {
-          end.visible = world.y>0
-          if (end.visible) end.setSize(WORLD.w,WORLD.playTop+world.y/scale)
+          end.visible = world.y+12*scale>0
+          if (end.visible) end.setSize(WORLD.w,WORLD.playTop+world.y/scale+12)
         }
         blur.hidden = world.x<=0
         canvas.style.clipPath = world.x>0 ? 'inset(0 '+world.x+'px)' : 'none'
       }
       resize()
+      // Decoding sheets alone leaves the first use to upload and generate mipmaps.
+      // Prepare the fight batches and the hot walker's curved steam under the cover.
+      const sheets=[texture,overlay,flow,range.texture,...Object.values(details),
+        ...Object.values(textures),...Object.values(effectsArt)]
+      for(const name of ['yeti/parts','yeti/bosses','yeti/climbers','yeti/crew','towers/parts','towers/cast','towers/second','towers/village']){
+        sheets.push(Assets.get<Texture>('art/'+name+'.webp'))
+      }
+      const sources=new Set(sheets.map(t=>t?.source))
+      for(const source of sources)if(source)app.renderer.texture.initSource(source)
+      const first=makeYeti(nth(0),'walker')
+      first.pose('walk',1)
+      first.tick(1/60,64)
+      const sample=RenderTexture.create({width:2,height:2})
+      app.renderer.render({container:first.root,target:sample})
+      sample.destroy(true)
+      first.destroy()
       const observer = new ResizeObserver(resize)
       observer.observe(host)
       function tap(event:PointerEvent) {
         if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.watching || state.shell.title || state.shell.screen!=='fight' || (state.phase!=='calm' && state.phase!=='wave')) return
         const box = canvas.getBoundingClientRect(), s = world.scale.x
-        const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s+world.pivot.y
+        const x = (event.clientX-box.left-world.x)/s+world.pivot.x, y = (event.clientY-box.top-world.y)/s+world.pivot.y
         const pt:Pt = [x,y]
         const actions: {d:number; run:()=>void}[] = []
         function offer([a,b]:Pt, r:number, run:()=>void, height=0) {
@@ -115,7 +134,7 @@ function createView():View {
         if (!open) for (const [weir,{at}] of layout.weirs.entries()) offer(at,74,()=>send({c:'weir',weir}),37)
         for (const [i,p] of layout.pads.entries()) {
           const tower = state.towers.find(t=>t.pad===i)
-          const at = {x:world.x+p.at[0]*s,y:world.y+p.at[1]*s}
+          const at = {x:world.x+(p.at[0]-world.pivot.x)*s,y:world.y+(p.at[1]-world.pivot.y)*s}
           // A frozen machine and a vault worth emptying want the tap itself; everything else opens its menu.
           const direct = tower && (tower.iced>0 || (tower.kind==='vault' && tower.store>=.5 && state.phase==='wave'))
           if (!state.twist || state.twist.k!=='dam' || !state.twist.smashed.includes(i))
@@ -134,7 +153,7 @@ function createView():View {
       canvas.addEventListener('pointerdown',tap)
       draw = (prev,now,events,f,dt)=>{
         const still = paused && now.shell.paused
-        if (state && now.t<state.t) fx.reset()
+        if (state && now.t<state.t) {fx.reset();nudge=lean=1}
         paused = now.shell.paused
         state = now
         if (still) { ui.update(now,events); return }
@@ -143,13 +162,28 @@ function createView():View {
         const around = !now.shell.title && now.shell.screen!=='fight'
         world.visible = !around
         scene.visible = around
-        screens.frame(now,events,dt,host.clientWidth||innerWidth,host.clientHeight||innerHeight)
+        screens.frame(now,events,dt,width,height)
         if (around) { ui.update(now,events); app.render(); return }
         const step = motion.matches ? dt*.25 : dt
         river.frame(prev,now,f,step)
         people.frame(prev,now,events,f,dt,motion.matches)
         fx.frame(prev,now,f,dt,low,events,people)
         air.frame(step,low)
+        for(const e of events){
+          if(e.e==='boss'||e.e==='cork'||(e.e==='burst' && e.volume>=38))nudge=0
+          if(e.e==='cooled' && e.enemy.boss){
+            focusX=Math.max(0,Math.min(WORLD.w,e.enemy.x))
+            focusY=e.enemy.y-110
+            lean=0
+          }
+        }
+        if(motion.matches)nudge=lean=1
+        nudge=unit(nudge+dt/.23)
+        lean=unit(lean+dt/.42)
+        const kick=9*Math.sin(Math.PI*Math.sqrt(nudge))*(1-nudge)
+        const zoom=.024*Math.sin(Math.PI*lean)**2
+        world.scale.set(scale*(1+zoom))
+        world.pivot.set(focusX*zoom/(1+zoom),(focusY*zoom-kick)/(1+zoom))
         ui.update(now,events)
         range.frame(ui.reach,dt,motion.matches)
         app.render()

@@ -132,7 +132,7 @@ fresh(); shell.tapes = { last: false, daily: !!dailyTape(), send: window.top ===
 host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'again' }); });
 addEventListener('pointerdown', () => void audio.start(), { once: true });
 host.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b) audio.press(b); });
-host.addEventListener('tidepeak:tell', e => audio.told((e as CustomEvent<string>).detail)); // the page says when something of its own lands: a shard, a star, a card
+host.addEventListener('animationstart', e => audio.told(e.animationName)); host.addEventListener('tidepeak:shard', () => audio.told('shard'));
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, plan('cork'), PRICES, send); ready = true;
 requestAnimationFrame(frame); void lift();

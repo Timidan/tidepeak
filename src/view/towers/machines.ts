@@ -56,8 +56,11 @@ export function siphon(root: Container, tier: number, muzzle: Pt): Move {
     jet.rotation = .27*i
     return {meniscus,jet}
   })
+  const beads=Array.from({length:5},()=>root.addChild(effect('bead')))
+  let running=false, elapsed=0, air=1, ox=0, oy=0, dir=1
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
   return (t,dt,age) => {
-    const ready = clamp(t.power*3)
+    const ready = ease(t.power*2.7)
     const charge = pulse(age,.064,.108)
     const kick = pulse(age-.055,.049,.18) - .27*pulse(age-.18,.052,.145)
     swivel(head,t.aim)
@@ -76,6 +79,23 @@ export function siphon(root: Container, tier: number, muzzle: Pt): Move {
       jet.alpha = ready
     })
     tip(head,muzzle,x,y)
+    elapsed+=dt
+    if(running?t.power<.1:t.power>.1){
+      running=!running
+      air=elapsed>.36?0:1
+      ox=muzzle[0];oy=muzzle[1];dir=Math.sign(head.scale.x)
+    }
+    air+=dt
+    for(let i=0;i<beads.length;i++){
+      const d=beads[i], u=(air-i*(running?.019:.076))/(running?.19:.36)
+      d.visible=!reduce.matches && u>=0 && u<1
+      if(!d.visible)continue
+      const speed=running?63+7*i:69*(1-i/4)**2
+      d.position.set(ox+dir*speed*u,oy+9-(running?46-i*8:16-i*3)*u+(running?67:141)*u*u)
+      d.setSize(17-i,13+16*u)
+      d.rotation=-dir*(1-u)
+      d.alpha=clamp((1-u)*5)
+    }
   }
 }
 
@@ -198,7 +218,8 @@ export function wheel(root: Container, tier: number, muzzle: Pt, initial: Tower)
   const drops = Array.from({length:7},(_,i)=>({p:root.addChild(effect('bead')),u:i/7}))
   let angle = initial.id*.87, speed = initial.power*2
   return (t,dt,age,shot,time) => {
-    speed += (t.power*2.75-speed)*(1-Math.exp(-dt*(t.power>0?4:2.3)))
+    speed += ((t.power<.05?0:t.power*2.75)-speed)*(1-Math.exp(-dt*(t.power>.05?4:2.7)))
+    if(speed<.04)speed=0
     angle += dt*speed*(1+.075*Math.sin(6*angle)+.045*Math.sin(time*4))
     rims.forEach((r,i)=> r.rotation = -angle+i*.42)
     stream.visible = t.power>.02
@@ -289,7 +310,8 @@ function turbine(root: Container, muzzle: Pt, initial: Tower): Move {
   let speed = initial.power
   muzzle[0]=52; muzzle[1]=-177
   return (t,dt,age)=>{
-    speed += (t.power-speed)*(1-Math.exp(-dt*3.4))
+    speed += ((t.power<.05?0:t.power)-speed)*(1-Math.exp(-dt*3.4))
+    if(speed<.012)speed=0
     impeller.rotation += dt*speed*(5.3+.4*Math.sin(impeller.rotation*6))
     jet.visible = speed>.045
     jet.setSize(52*clamp(speed)*(1+.08*Math.sin(impeller.rotation*3)+.43*pulse(age,.14,.36)),183)

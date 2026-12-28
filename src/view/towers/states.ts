@@ -16,8 +16,9 @@ export function towerStates(machine: Container, move: Move, muzzle: Pt): Move {
   machine.scale.y = machine.alpha = 1
   machine.filters = null
   return (t,dt,age,shot,time,beat = (time-t.id*.73)*85/60, sealShare) => {
+    // Wheels and siphons still have momentum or water in the pipe after cutoff.
     const dry = t.power<.04 && (t.kind==='organ'||t.kind==='noodle'||t.kind==='kettle'||
-      t.kind==='wheel'||t.kind==='siphon'||t.kind==='mortar'||(t.kind==='vault'&&!t.store&&age>=1.2))
+      t.kind==='mortar'||(t.kind==='vault'&&!t.store&&age>=1.2))
     const stopped = t.hot>0 || t.iced>0 || dry
     if (t.kind==='prism'||(t.kind==='vault'&&!dry)) machine.tint=0xffffff
     if (!posed || !stopped || (dry&&!wasDry&&!t.iced)) {

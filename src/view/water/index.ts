@@ -14,7 +14,9 @@ void main(){
     bed = aBed;
     banks = aBanks;
     depth = aDepth;
-    gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition-vec2(0.,(11.*uSurge*clamp(aDepth.x,0.,1.)+18.*smoothstep(1.3,3.,aDepth.x))*(1.-aBed.w)*(1.-aBanks.x)),1.)).xy,0.,1.);
+    float rise=11.*(uSurge*clamp(aDepth.x,0.,1.)+smoothstep(1.3,3.,aDepth.x));
+    vec2 surface=aPosition-vec2(0.,rise*(1.-aBed.w)*(1.-aBanks.x));
+    gl_Position=vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(surface,1.)).xy,0.,1.);
 }`
 
 // Heights where each level's painting drops a step, written with the painting.

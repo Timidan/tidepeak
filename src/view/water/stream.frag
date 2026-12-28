@@ -80,7 +80,7 @@ void main() {
     float mirror=smoothstep(.59,.99,fleck)*(1.-steep)*smoothstep(.25,.85,d);
     sea=mix(sea,vec3(.53,.49,.64),mirror*.40);
     sea=mix(sea,vec3(1.,.714,.413),mirror*.47*smoothstep(.72,.98,sky));
-    float crest=clamp(uSurge*.31+roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.58+steep*.4,0.,1.);
+    float crest=clamp(uSurge*.31+roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.32+steep*.4,0.,1.);
     float foam=smoothstep(.31,.79,glint+.08*swell+.46*crest);
     foam=max(foam,crest*smoothstep(.60,.92,shortwave.g+.14*bend));
     foam=max(foam,nose*smoothstep(.46,.86,shortwave.g+rough)*.88);

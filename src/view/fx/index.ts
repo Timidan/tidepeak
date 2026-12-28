@@ -42,6 +42,39 @@ export function effects(layout: Layout, river: River) {
     }
   }
   const fronts=Array.from({length:6},()=>({x:0,y:0,r:0,age:4,life:1,low:false}))
+  const flush=new Float32Array(layout.channels.length)
+  // Find the downhill face of the released pool at each draw. A shallow release
+  // has no breaking lip. Interpolate the crossing so it can travel between cells.
+  function bores(){
+    for(let bed=0;bed<flush.length;bed++){
+      if(!flush[bed])continue
+      const {route,levels,gate,floatX}=river.pieces[bed]
+      let i=CELLS-1
+      while(i>gate*CELLS && levels[i]<1.65)i--
+      if(i===0||i===CELLS-1||levels[i]<1.65){flush[bed]=0;continue}
+      const f=(i+.5+unit((levels[i]-1.65)/(levels[i]-levels[i+1])))/CELLS
+      const lift=flush[bed]*unit((f-gate)*23)*unit((1-f)*13)*unit((levels[i-1]-1.55)*1.4)
+      if(!lift)continue
+      const [x,y]=route.at(f,point)
+      const [b,c]=route.at(f+.018,point)
+      const angle=Math.atan2(c-y,b-x)
+      const l=floatX(x,y,0),r=floatX(x,y,1)
+      if(r-l>20){
+        const w=80-(r-l)*.32
+        swells('waterline',l,y,w,49*lift,angle-1.8,lift)
+        swells('waterline',r,y,w,46*lift,angle-1.35,lift)
+        continue
+      }
+      const spread=90+lift*56
+      swells('crest',x,y-22*lift,107*lift,spread,angle,lift)
+      swells('wake',x,y-22*lift,spread,67*lift,angle-Math.PI/2,lift)
+      swells('waterline',x,y-5,spread,48*lift,angle-Math.PI/2,lift)
+      for(let j=0;j<8;j++){
+        const u=(clock*(2.8+j*.11)+j*.37)%1, d=(j-3.5)*spread*.118
+        lines('drop',x+d*(1+u*.55),y-12-lift*(39+7*(j%3))*4*u*(1-u),8+4*lift,12+9*u,3*u-.5,lift*(1-u*u))
+      }
+    }
+  }
   let next=0
   function wave(x:number,y:number,r:number,life=.83,low=false) {
     const a=fronts[next]
@@ -395,11 +428,16 @@ export function effects(layout: Layout, river: River) {
         }
         break
       }
-      case 'build': case 'upgrade': case 'slot': case 'sell':
-        mist(x,y,e.e==='upgrade'?160:117,.53)
-        scatter(x,y,72,false)
+      case 'build': case 'upgrade': case 'sell':
+        if(!reduced.matches)for(let j=0;j<6;j++){
+          const side=j%2?1:-1
+          const dust=spray.emit('snow','arc',x+side*23,y+4,20+j*3,.19+j*.017,e.e==='sell'?.16:.125)
+          dust.dx=side*(43+5*j);dust.dy=6;dust.rise=7+j%3*5;dust.spin=side*.69
+          dust.node.tint=0xcad5d5
+        }
         break
       case 'valve': {
+        if(reduced.matches)break
         const [vx,vy]=layout.valves[e.valve].at, dir=river.pieces[e.bed].route.at(.1,point)[0]>vx?1:-1
         scatter(vx+dir*65,vy+3,47,false)
         break
@@ -410,22 +448,25 @@ export function effects(layout: Layout, river: River) {
           mist(at[0],at[1],86)
           return
         }
-        if (e.weir>=0 && river.pieces[e.bed].levels[Math.floor(river.pieces[e.bed].gate*CELLS)]>.03)
+        if (!reduced.matches && e.weir>=0 && river.pieces[e.bed].levels[Math.floor(river.pieces[e.bed].gate*CELLS)]>.03)
           scatter(...layout.weirs[e.weir].at,56,false)
         break
       }
       // The moving front, including releases from portable barriers, is
       // carried by the local depth gradient in the channel mesh.
       case 'burst': {
+        if(reduced.matches)break
         const i=layout.weirs.findIndex(w=>w.bed===e.bed)
         if (i>=0 && prev.weirs[i].closed && !state.weirs[i].closed) {
+          flush[e.bed]=unit((e.volume-6)/34)
           const pt=layout.weirs[i].at
           scatter(pt[0],pt[1]+10,Math.min(106,60+e.volume*2),false)
         }
         break
       }
-      case 'freeze': case 'card': case 'offer': mist(x,y,134); break
+      case 'freeze': mist(x,y,134); break
       case 'cork':
+        if(reduced.matches)break
         scatter(x,y,183,true)
         spray.emit('geyser','spray',x,y,292,.98,.13)
         break
@@ -487,7 +528,23 @@ export function effects(layout: Layout, river: River) {
       case 'nope': spray.emit('waterline','wash',lastX,lastY,90,.24).node.tint=0xff9660; break
       case 'won': for (const pt of layout.tubs) scatter(pt[0],pt[1]-(layout.id==='cork'?26:0),67,false); break
       case 'lost': mist(x,y,286,.68); break
-      case 'fire': case 'boss': case 'cooled': break // handled on the rigs
+      case 'cooled': {
+        if(!e.enemy.boss || reduced.matches)break
+        const {x:foot,y:base}=e.enemy
+        // The cold front breaks around the ankles, the heavy drops land last.
+        wave(foot,base,220,.54,true)
+        for(let j=0;j<2;j++){
+          const side=j?1:-1
+          const lip=spray.emit('splash','spray',foot+side*27,base,166+64*j,.42+.09*j,.05+j*.04)
+          lip.dx=side*(89+j*22);lip.dy=8+j*19
+          for(let i=0;i<9;i++){
+            const d=spray.emit('drop','arc',foot+side*49,base-39,11+i%4*4,.41+i*.033,.06+.014*i)
+            d.dx=side*(71+13*i);d.dy=49;d.rise=68+i%3*44+i*6
+          }
+        }
+        break
+      }
+      case 'fire': case 'boss': break
     }
   }
   const flying=Array.from({length:48},()=>sprite(air))
@@ -713,7 +770,7 @@ export function effects(layout: Layout, river: River) {
       s.position.set(x,y)
       s.anchor.x=beam?.06:0
       s.rotation=Math.atan2(vy,vx)
-      s.setSize(Math.hypot(vx,vy)*(beam?1.13:1),jet?32-22*u:size[1]*(beam?1:Math.sqrt(u)))
+      s.setSize(Math.hypot(vx,vy)*(beam?1.13:1),jet?(32-22*u)*(.35+.65*unit((source?.display.power??1)*1.6)):size[1]*(beam?1:Math.sqrt(u)))
       if (!jet || !split) continue
       for (let j=0;j<4;j++) {
         if(used===beads.length)break
@@ -731,16 +788,9 @@ export function effects(layout: Layout, river: River) {
     for (let i=used;i<beads.length;i++) beads[i].visible=false
   }
   function moves(now:GameState,dt:number) {
-    const world=river.root.parent!
-    const sora=now.captain.kind==='sora'?now.captain:now.mate?.kind==='sora'?now.mate:null
-    const hold=sora?.act==='pop' && sora.at<.8
     const fall=drop
     drop+=dt
     if(fall<0 && drop>=0) wave(strikeX,strikeY,2050,1.35)
-    const slam=unit(drop/.092)**2
-    const settle=Math.max(0,drop-.092)
-    world.pivot.y=reduced.matches?0:hold?9*unit(sora.at*3):drop<0?9:drop<.85?
-      9*(1-slam)-slam*68*Math.exp(-settle*8)*Math.cos(settle*17):0
     flood=Math.max(0,flood-dt)
     river.surge(unit(flood*3)*unit((5-flood)*9))
     if(flood>0 && !quiet) for(let i=0;i<river.pieces.length-1;i++){
@@ -794,6 +844,7 @@ export function effects(layout: Layout, river: River) {
     }
     tricks(cast,now,dt)
     moves(now,dt)
+    if(!reduced.matches && !now.water.frozen)bores()
     lines.end()
     roll(dt)
     spray.step(dt)
@@ -801,6 +852,7 @@ export function effects(layout: Layout, river: River) {
   }
   function reset() {
     for(const a of fronts)a.age=10
+    flush.fill(0)
     bolt.age=1;rogue=-1
     flood=tea=0;drop=3;river.surge(0)
     runnerReady.fill(0)
