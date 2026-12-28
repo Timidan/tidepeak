@@ -69,9 +69,26 @@ def string(m, s, bright, hold, wood, r=1., bend=0., touch=.5):  # a plucked stri
 def tines(m, s, touch):  # an old electric piano: soft hammer, a little bark when hit harder, slow shake
     f = hz(m); t = T(s); bark = np.exp(-t / .22) * .9 * touch ** 1.5; y = np.sin(2 * np.pi * f * t + bark * np.sin(2 * np.pi * f * t) + .25 * bark * np.sin(2 * np.pi * 7 * f * t)) * np.exp(-t / (.9 + 90 / f)) + .12 * np.sin(2 * np.pi * 2 * f * 1.001 * t) * np.exp(-t / .5)
     k = any_of('impactSoft_medium', 1.5, .05); y[:len(k)] += .1 * k * touch; return fade(y * touch, .004, .15)
-def flute(m, s, touch):  # breath over a hole: air first, then the note, which only starts to waver when it is held
-    n = int((s + .18) * SR); t = np.arange(n) / SR; f = hz(m); up = 1 - np.exp(-t / .045); env = up * np.clip((s + .14 - t) / .14, 0, 1) ** 1.5; held = np.clip((t - .35) / .5, 0, 1); wave = held * np.sin(2 * np.pi * 4.9 * t + rng.uniform(0, 6)); ph = 2 * np.pi * np.cumsum(f * 2 ** ((-.35 * np.exp(-t / .05) + .12 * wave) / 12)) / SR
-    slow = band(rng.standard_normal(n), None, 9); slow /= np.abs(slow).max() + 1e-9; y = np.sin(ph) + (.22 + .1 * touch) * np.sin(2 * ph + .4) + .12 * touch * np.sin(3 * ph + 1.1) + .03 * np.sin(4 * ph); air = band(rng.standard_normal(n), f * .8, f * 3.2); return norm((y * (1 + .1 * wave + .08 * slow) + air * (.16 + .7 * np.exp(-t / .05))) * env) * touch
+def pipe(f, press):  # a blown pipe (Cook's jet model): breath crosses the lip, the air column answers, and the two settle on a note
+    n = len(f); noise = band(rng.standard_normal(n), 200, 7000); noise = (noise / noise.std()).tolist(); L = 4096; bore = [0.] * L; jet = [0.] * L; low = dc_in = dc = 0.; out = [0.] * n; D = (SR / (f * 2 / 3) - 1.9).tolist(); P = press.tolist()
+    for i in range(n):
+        d = D[i]; k = int(d); q = d - k; b = bore[(i - k) & 4095] * (1 - q) + bore[(i - k - 1) & 4095] * q; low = .4 * -b + .6 * low; dc = low - dc_in + .99 * dc; dc_in = low
+        jet[i & 4095] = P[i] * (1 + .09 * noise[i]) - .5 * dc; d *= .32; k = int(d); q = d - k; x = jet[(i - k) & 4095] * (1 - q) + jet[(i - k - 1) & 4095] * q; x = max(-1., min(1., x * (x * x - 1))); bore[i & 4095] = x + .5 * dc; out[i] = bore[i & 4095]
+    return np.array(out)
+def heard(x, f):  # the note a pipe really gives, near the one asked for
+    x = x * np.hanning(len(x)); X = np.abs(np.fft.rfft(x, 1 << 18)); q = np.fft.rfftfreq(1 << 18, 1 / SR); w = (q > f * .8) & (q < f * 1.25); return q[w][X[w].argmax()]
+OFF = {}
+def flute(notes):  # notes: (start, midi, length, touch) in seconds; slurred, with the tongue only where there is a rest
+    for m in {n[1] for n in notes} - set(OFF):
+        f = hz(m); r = 1.
+        for _ in range(3): r *= f / heard(pipe(np.full(int(.5 * SR), f * r), np.minimum(1.45, T(.5) / .05 * 1.45))[int(.2 * SR):], f)
+        OFF[m] = r
+    end = notes[-1][0] + notes[-1][2] + .15; t = T(end); f = np.full(len(t), hz(notes[0][1]) * OFF[notes[0][1]]); p = np.zeros(len(t))
+    for a, m, long, v in notes: i, k = int(a * SR), int((a + long) * SR); f[i:] = hz(m) * OFF[m]; p[i:k] = 1.12 + .22 * v; p[i:i + int(.025 * SR)] *= .82
+    slow = band(rng.standard_normal(len(t)), None, 6); slow /= np.abs(slow).max(); smooth = np.exp(-T(.12) / .016); smooth /= smooth.sum(); breath = np.exp(-T(.2) / .03); breath /= breath.sum(); f = np.exp(fftconvolve(np.concatenate([np.full(SR // 4, np.log(f[0])), np.log(f)]), smooth)[SR // 4:][:len(t)]); p = fftconvolve(p, breath)[:len(t)]
+    held = np.zeros(len(t))
+    for a, m, long, v in notes: i, k = int(a * SR), int((a + long) * SR); held[i:k] = np.clip((np.arange(k - i) / SR - .45) / .7, 0, 1)
+    shake = held * np.sin(2 * np.pi * np.cumsum(4.6 + .5 * slow) / SR); tone = norm(band(pipe(f * 2 ** (.1 * shake / 12), p * (1 + .035 * shake + .04 * slow)), 250, 1500, 1)); air = band(rng.standard_normal(len(t)), 500, 5000); air *= np.abs(tone) + .35 * p / p.max(); return fade(norm(tone + .16 * norm(air)), .01, .1)
 GLASS = fade(R['glass'][int(.42 * SR):int(1.5 * SR)], .001, .3); GLASS = norm(start(GLASS))
 glass = lambda m, s=1.6: fade(norm(at_speed(GLASS, hz(m) / 985)[:int(s * SR)]), .0008, .25)  # a struck glass, retuned
 copper = lambda r, s=2.6: room(fade(norm(at_speed(start(R['impactBell_heavy_001']), r)[:int(s * SR)]), .0006, .4), .3)
@@ -107,7 +124,8 @@ def music():
     for n in TUNE: put('harp', room(string(n[1], 2.6, .8, .9988, 'impactWood_light_002', 1., n[3] if len(n) > 3 else 0, n[2]), .3), n[0], .5, .2, 0, .012)
     for beat, m in ((4, 81), (5.5, 76), (12, 79), (13.5, 74), (20, 83), (28, 81), (29, 77), (29.5, 74), (36, 76), (44, 79), (45.5, 71), (53, 77), (60, 76), (62, 73)): put('bells', room(glass(m - 12), .4), beat, .13, -.4, 0, .015)
     # a wooden flute that answers the harp, only in the bars the harp leaves open
-    for beat, m, long, v in ((11, 76, 1.4, .6), (12.5, 74, .4, .5), (13, 72, 2.4, .6), (24, 81, 1.4, .7), (25.5, 79, .4, .55), (26, 76, 2.6, .65), (30, 74, 1.6, .5), (43, 72, .9, .55), (44, 74, .9, .6), (45, 76, 2.8, .7), (56, 79, 1.4, .65), (57.5, 76, .4, .5), (58, 74, 3.4, .65)): put('flute', room(flute(m, long * BEAT, v), .45), beat, .5, .25, .02, .015)
+    for at, phrase in ((11, ((0, 74, 1.4, .5), (1.5, 72, .45, .4), (2, 69, 2.6, .5))), (24, ((0, 76, 1.4, .6), (1.5, 74, .45, .45), (2, 72, 2.6, .55), (6, 69, 1.7, .4))), (43, ((0, 69, .95, .45), (1, 72, .95, .5), (2, 74, 2.8, .6))), (56, ((0, 74, 1.4, .5), (1.5, 72, .45, .4), (2, 69, 3.4, .55)))):
+        put('flute', room(flute([(b * BEAT, m, long * BEAT, v) for b, m, long, v in phrase]), .45), at, .5, .25, .02, .015)
     # an old record: dust in the groove, the same ticks each time round, and a little hum
     n = int(60 / 33.3 * SR); turn = np.zeros(n); ticks = rng.integers(0, n - 200, 14)
     for q in ticks: turn[q:q + 40] += rng.standard_normal(40) * np.exp(-np.arange(40) / rng.uniform(3, 9)) * rng.uniform(.2, 1) ** 2
@@ -117,7 +135,7 @@ def music():
     stream = water(N / SR, .8, lambda t: .7 + .3 * np.sin(t * .9), ('pour',), (1.2, 2.4))[:N]; parts['air'] += np.stack([stream, np.roll(stream, SR * 7)]) * .5
     for _ in range(26): put('air', at_speed(DRIPS[rng.integers(len(DRIPS))], rng.uniform(.7, 1.3)), rng.integers(BARS * 8) / 2, rng.uniform(.05, .2), rng.uniform(-.8, .8))
     drift = np.arange(N) + 7 * np.sin(2 * np.pi * np.arange(N) / N * 21) + 2 * np.sin(2 * np.pi * np.arange(N) / N * 150); level = {}
-    for name, hi, loud in (('drums', 9000, .1), ('bass', 2400, .105), ('keys', 4000, .075), ('harp', 7000, .06), ('air', 7000, .02), ('bells', 8000, .035), ('flute', 5200, .05), ('shaker', 9500, .03), ('crackle', 7000, .012)):
+    for name, hi, loud in (('drums', 9000, .1), ('bass', 2400, .105), ('keys', 4000, .075), ('harp', 7000, .06), ('air', 7000, .02), ('bells', 8000, .035), ('flute', 5200, .04), ('shaker', 9500, .03), ('crackle', 7000, .012)):
         s = parts[name]; ring = np.concatenate([s[:, -SR:], s], 1); wet = np.stack([fftconvolve(c, IR)[:len(c)] for c in ring]); s = np.stack([band(ring[i] + (.05 if name == 'bass' else .14) * wet[1 - i], 28, hi)[SR:] for i in (0, 1)]); s = np.stack([np.interp(drift, np.arange(N), c, period=N) for c in s])
         s *= loud / np.sqrt((s ** 2).mean()); s = np.tanh(s * 1.1) / 1.1; level[name] = round(float(np.abs(s).max()), 2); save(name, np.concatenate([s[:, -PAD:], s, s[:, :PAD]], 1), '80k')
     print('peaks', level)
@@ -143,22 +161,47 @@ S['card'] = mix((0, hit('card-slide-2'), .7), (.1, wood(69), .5), (.2, wood(74),
 S['wave'] = mix((0, gong(.11, 3.4), .7), (.55, gong(.145, 3.2), .7)); S['boss'] = mix((0, body(.45), 1), (.75, body(.4), 1), (.75, gong(.075, 4.), .6), (.8, hit('thunder', .9, 2.6), .6)); S['pop'] = mix((0, rush(.8, .8, .75, .05), .4), (.76, body(.6), .9), (.76, splash(1.2), 1), (.8, rush(1.4, .8, .05, .4), .7))
 def run(notes, step, s, sour=0): y = mix(*[(i * step, room(string(m, 2.4, .8, .9988, 'knock', 1., sour, .7), .3), .5) for i, m in enumerate(notes)], *[(i * step, wood(m), .5) for i, m in enumerate(notes)], *[(i * step + .02, glass(m), .2) for i, m in enumerate(notes) if i % 2 == 0]); return fade(y[:int(s * SR)], .001, .6)
 S['won'] = mix((0, run((60, 64, 67, 71, 74, 76, 79), .14, 3.6), .9), (1., splash(1.), .4)); S['lost'] = mix((0, run((69, 65, 62, 57), .34, 3.4, 1), .8), (1.05, body(.5), .5))
-# the later machines
-S['kettle'] = mix((0, band(rush(.4, 1.5, .05, .12), 500), .5), (.1, hit('glass', 1.7, .3) if 'glass' in R else ting(1.4, .3), .12), (.12, wood(74, .2), .35), (.16, splash(.12), .5))
-S['harpoon'] = mix((0, string(38, .5, .35, .985, 'impactWood_heavy_001', .7, 0, 1.), .7), (0, hit('beltHandle1', .9, .2), .6), (.05, band(hit('cloth2', 1.3, .3), 600), .4), (.16, body(1.25, .25), .6)); S['reel'] = mix(*[(i * .07, crack(rng.uniform(2.2, 2.6), .07), .45) for i in range(8)], (0, piece('log', 3.75, .6, .8, .05), .35))
+# the later machines, and what climbers, bosses, the mountain and the player's own things do
+drive = lambda x, k=4.: norm(np.tanh(norm(x) * k))  # pushed until a phone's small speaker carries the weight of a low thud
+def split(n, s=.25):  # ice giving way: a snap, then a falling chirp, because in a sheet of ice the high notes run ahead of the low ones
+    def one(): d = rng.uniform(.03, .09); t = T(d); f = 900 + rng.uniform(4000, 7500) * np.exp(-t / (d * .22)); return fade(mix((0, np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / (d * .3)), .5), (0, band(rng.standard_normal(int(.006 * SR)), 1500) * .4, 1)), .0003, .01)
+    return mix(*[(0 if k == 0 else rng.uniform() ** 1.5 * s, one(), 1 if k == 0 else rng.uniform(.1, .6)) for k in range(n)])
+heavy = lambda r, k=4.: drive(mix((0, any_of('impactSoft_heavy', r, .3), 1), (0, any_of('impactPlank_medium', r * .9, .2), .35)), k)
+hiss = lambda s, r=1.5: mix((0, band(piece('maker', 2.4, s, r, .02, s * .7), 900), 1), (0, band(rush(s, 1.9, .03, s * .4), 1500), .5))
+def scatter(s, n, make, late=1.6, g=(.2, .9)): return mix(*[(rng.uniform() ** late * s, make(), rng.uniform(*g)) for _ in range(n)])  # many small pieces landing, most of them early
+def creak(s, a, b, r):  # wood that sticks and slips: the same small crack again and again, faster and slower, heard through a plank
+    grain = hit('knock', r, .05); y = np.zeros(int((s + .1) * SR)); t = 0.
+    while t < s: k = t / s; g = grain * np.sin(np.pi * k) ** .6 * rng.uniform(.5, 1); i = int(t * SR); y[i:i + len(g)] += g; t += 1 / (a + (b - a) * np.sin(np.pi * k) ** 2 + 3 * np.sin(t * 23)) * rng.uniform(.9, 1.1)
+    return norm(band(y, 90, 3200))
+def cup(s):  # a thin stream: the note of the cup climbs as it fills
+    x = body_of_water(s, 1.7, 7); y = np.zeros(len(x)); n = 1024; w = np.hanning(n)
+    for i in range(0, len(x) - n, n // 2): f = 620 + 900 * (i / len(x)) ** 1.4; y[i:i + n] += band(x[i:i + n] * w, f * .8, f * 1.3, 1)
+    return norm(fade(.8 * norm(y) + .25 * norm(band(x, 2500, 9000)), .05, .12))
+glassy = lambda r: any_of('impactGlass_light', r, .25)
+S['kettle'] = mix(*[(.1 + .062 * i + rng.uniform(0, .015), hit('bubble', .95 + .075 * i, .11), rng.uniform(.5, 1)) for i in range(10)], (0, fade(band(water(.75, 1.25, lambda t: 1, ('pour',)), 700, 6000), .06, .1), 1.2), (.76, drips(.12, 2, (1.2, 1.7)), .6))
+S['harpoon'] = mix(*[(i * .055, hit('metalClick', 1.15 + .06 * i, .05), .3) for i in range(5)], (.3, heavy(1.3, 6), 1), (.3, string(33, .5, .55, .98, 'impactWood_heavy_001', .8, 2., 1.), .8), (.31, fade(hit('beltHandle2', .55, .5), .02, .3), .5), (.62, any_of('impactWood_medium', .8, .25), .6))
+S['reel'] = mix(*[(i * .06 * (1 + .04 * i), band(any_of('impactWood_light', 1.7, .06), 500), .5) for i in range(9)], (0, creak(.6, 30, 46, 1.3), .3))
 for i, c in enumerate(((50, 57, 62, 65), (48, 55, 60, 64))): S[f'organ{i}'] = room(mix(*[(.012 * k, tines(m, 1.7, .5), .5) for k, m in enumerate(c)], (0, gong(.2, 1.6), .25)), .35)
-S['vault'] = mix((0, hit('metalLatch', .5), .5), (.05, body(.42, 1.1), .9), (.08, rush(2.8, .5, .12, .9), 1), (.1, splash(1.7), .7), (.6, drips(1.8, 26, (.55, 1.)), .25)); S['prism'] = room(mix((0, glass(86, 1.2), .5), (.04, glass(93, 1.), .3), (0, ice(.25, 4), .45)), .3)
-S['noodle'] = mix((0, hit('beltHandle1', .6, .3), .4), (.02, wood(43, .3), .6), (.06, band(any_of('impactSoft_medium', .6, .3), 50, 900), .7), (.1, splash(.45), .55)); S['brazier'] = mix((0, band(piece('maker', 2.6, .9, .8, .25, .5), 300, 2600), .6), (.1, ice(.5, 5), .3))
-S['towel'] = mix((0, hit('cloth1', .8, .3), .8), (.09, any_of('impactSoft_medium', 1., .2), .6), (.1, splash(.2), .35)); S['thud'] = mix((0, body(.6, .7), 1), (0, any_of('impactPlank_medium', .7, .4), .7), (.08, ice(.3, 6), .3)); S['smash'] = mix((0, body(.45, 1.), 1), (0, any_of('impactPlank_medium', .55, .6), .9), (.05, ice(.8, 14), .6), (.3, any_of('impactPlank_medium', .8, .4), .4), (.52, any_of('impactWood_light', .8, .3), .4))
-# what climbers and bosses do
-S['glint'] = room(mix((0, glass(96, .5), .5), (0, ting(1.8, .4), .2)), .25); S['unfold'] = mix((0, hit('card-slide-1', .8), .8), (.12, hit('card-slide-4', 1.1), .7), (.24, hit('cloth4', 1.5, .2), .4)); S['crack'] = room(ice(.45, 9), .2); S['thaw'] = mix((0, ice(.3, 6), .6), (.12, drips(.5, 10), .5))
-S['hiss'] = mix((0, band(piece('maker', 2.4, 1.1, 1.5, .04, .7), 900), 1), (0, band(rush(.9, 1.9, .05, .4), 1500), .5)); S['backfire'] = mix((0, body(.5), 1), (.02, band(piece('maker', 2.4, .9, 1.2, .01, .6), 700), .8), (.1, rush(1.2, .8, .05, .4), .5)); S['tumble'] = mix(*[(t, any_of('impactSoft_medium', r, .25), .8) for t, r in ((0, .9), (.13, 1.), (.24, 1.15))], (.05, wood(60, .2), .3))
-S['hush'] = room(band(piece('maker', 2.4, 1., .6, .4, .5), 200, 1800), .4); S['bolt'] = mix((0, crack(1.1, .3), 1), (.02, hit('thunder', 1.5, 1.4), 1), (.05, hit('metalLatch', .6), .4)); S['whoosh'] = mix((0, band(at_speed(piece('maker', 2.4, .5, 1.1, .2, .2), 1), 400, 5000), .8), (.05, hit('cloth3', 1.1, .3), .4))
-S['tea'] = room(mix((0, hit('glass', 1.4, .5) if 'glass' in R else ting(1.2, .5), .25), (.1, glass(84, .8), .25)), .3)
-# the mountain's own machinery, and what the player lays down
-S['stone'] = mix((0, piece('log', 3.75, 1.1, .5, .12, .4), 1), (.95, body(.55, .7), .8)); S['creak'] = mix((0, piece('log', 10., 1.3, .55, .1, .4), .8), (.2, piece('log', 3.75, .9, .7, .2, .3), .5), (1.1, body(.5, .8), .8)); S['tide'] = rush(3.2, .5, 1.1, .9); S['chime'] = room(mix(*[(i * .11, glass(m, 1.4), .4) for i, m in enumerate((76, 81, 88))], (0, wood(64, .3), .3)), .4)
-S['place'] = mix((0, any_of('impactSoft_medium', .85, .25), .8), (.02, wood(50, .25), .4)); S['spring'] = mix((0, hit('metalLatch', 1.1, .25), .6), (.03, any_of('impactWood_medium', .9, .3), .7)); S['stampede'] = mix(*[(t + rng.uniform(0, .03), any_of('impactSoft_heavy', rng.uniform(.5, .75), .3), .5 + .4 * np.sin(np.pi * t / 1.8)) for t in np.arange(0, 1.8, .11)], (0, rush(1.8, .7, .5, .6), .35))
-loud = lambda x: x * min(.85 / (np.abs(x).max() + 1e-9), .2 / (np.sqrt((x[:int(.25 * SR)] ** 2).mean()) + 1e-9)); mark = np.zeros(int(.2 * SR)); mark[int(.05 * SR):int(.05 * SR) + 24] = .9; at, tape, table = .2, [mark], {}  # the mark lets the game find where the sounds really start, since phones pad mp3s differently
+S['vault'] = mix((0, any_of('impactMetal_medium', .45, .5), .7), (.03, any_of('impactWood_heavy', .5, .5), .9), (.16, hiss(.4, 1.1), .25), (.2, rush(2.8, .5, .16, .9), 1), (.24, splash(1.7), .7), (.8, drips(1.8, 26, (.55, 1.)), .25)); S['prism'] = room(mix((0, glass(86, 1.2), .5), (.04, glass(93, 1.), .3), (0, ice(.25, 4), .45)), .3)
+S['noodle'] = mix((0, any_of('impactWood_medium', .9, .25), .8), (.02, any_of('impactPlank_medium', 1.5, .15), .5), (.3, heavy(1.1), .5), (.3, drive(splash(.9), 2), .9), (.34, hit('dropLeather', .8), .6), (.5, drips(.5, 10, (.6, 1.1)), .4)); S['brazier'] = mix((0, band(piece('maker', 2.6, .9, .8, .25, .5), 300, 2600), .6), (.1, ice(.5, 5), .3))
+S['towel'] = mix((0, band(hit('cloth4', 1.5, .2), 250), .35), (.13, hit('card-place-2', 1.5, .1), 1), (.13, hit('thud', 1.4, .08), .6), (.135, hit('dropLeather', 1.7, .2), .7), (.15, band(drips(.25, 6, (1.1, 1.8)), 600), .3))
+wreck = lambda s, n: scatter(s, n, lambda: any_of(rng.choice(['impactPlank_medium', 'impactWood_light', 'impactWood_medium']), rng.uniform(.8, 1.6), .22))
+S['thud'] = mix((0, body(.6, .7), 1), (0, any_of('impactPlank_medium', .7, .4), .7), (.08, ice(.3, 6), .3)); S['smash'] = mix((0, heavy(.8, 6), 1), (.01, drive(body(.6, 1.), 3), .8), *[(.03 + .045 * k, drive(crack(rng.uniform(.9, 1.8), .25), 2), .7) for k in range(6)], (.15, wreck(1., 18), .7), (.2, scatter(.7, 4, lambda: hit(f'metalPot{1 + rng.integers(3)}', rng.uniform(.8, 1.3), .3)), .25))
+S['glint'] = room(mix((0, glass(96, .5), .5), (0, ting(1.8, .4), .2)), .25); S['unfold'] = mix(*[(rng.uniform(0, .5), fade(band(hit(rng.choice(['card-slide-4', 'card-place-2', 'card-slide-3']), rng.uniform(.9, 1.5), .16), 1200), .03, .08), rng.uniform(.2, .8)) for _ in range(16)], (.52, band(hit('card-place-2', 1.2, .12), 700), .5))
+S['crack'] = room(mix((0, split(14, .35), 1), (0, band(crack(1.6, .2), 200), .35), (.06, scatter(.3, 4, lambda: glassy(rng.uniform(1.6, 2.3))), .2)), .25); S['thaw'] = mix((0, scatter(.2, 5, lambda: glassy(rng.uniform(1.2, 1.8))), .5), (.12, drips(.5, 10), .5))
+S['hiss'] = hiss(1.1); S['steam'] = hiss(.7, 1.7); S['backfire'] = mix((0, heavy(.9, 6), 1), (.01, hit('metalPot1', .7, .7), .8), (.1, scatter(.5, 5, lambda: hit('metalPot3', rng.uniform(1., 1.6), .15), 1.), .35), (.03, hiss(1.2, 1.2), .7))
+S['tumble'] = mix(*[(t, x, g) for t, r, w in ((0, 1., 1), (.23, 1.15, .85), (.43, 1.35, .7)) for x, g in ((heavy(r), w), (hit(f'cloth{1 + rng.integers(4)}', 1.1, .25), .4 * w))])
+S['hush'] = room(band(piece('maker', 2.4, 1., .6, .4, .5), 200, 1800), .4); S['bolt'] = mix((0, scatter(.18, 26, lambda: band(crack(rng.uniform(2.6, 3.4), .03), 1800), 1., (.3, 1)), .9), (.06, any_of('impactMetal_medium', .9, .9), .9), (.06, any_of('impactMetal_medium', 1.35, .6), .4), (.02, hit('thunder', 1.5, 1.4), .8)); S['whoosh'] = mix((0, band(at_speed(piece('maker', 2.4, .5, 1.1, .2, .2), 1), 400, 5000), .8), (.05, hit('cloth3', 1.1, .3), .4))
+S['tea'] = room(mix((0, any_of('impactPlate_light', 1.2, .4), .3), (.1, glass(84, .8), .2), (.05, drips(.2, 2, (1., 1.4)), .4)), .3)
+grind = lambda s, r: drive(mix(*[(t, fade(band(any_of('impactMining', r * rng.uniform(.8, 1.25), .16), 60, 3500), .02, .1), rng.uniform(.4, 1) * np.sin(np.pi * (t + .06) / (s + .12)) ** .5) for t in np.arange(0, s, .028)]), 3)
+S['stone'] = mix((0, grind(1.2, 1.25), 1), (1.2, heavy(.7), .9)); S['creak'] = mix((0, creak(.9, 55, 135, .9), .8), (.75, creak(.8, 48, 100, .75), .7), (.2, fade(body_of_water(1.4, .7, 6) * .1, .4, .6), .5), (1.55, heavy(.75), .7)); S['tide'] = rush(3.2, .5, 1.1, .9)
+S['chime'] = room(mix((0, grind(.35, .8), .5), (.33, any_of('impactMining', .7, .3), .8), *[(.4 + i * .11, glass(m, 1.4), .4) for i, m in enumerate((76, 81, 88))]), .35)
+S['place'] = mix((0, any_of('impactSoft_medium', .85, .25), .8), (.02, wood(50, .25), .4)); S['spring'] = mix((0, hit('metalLatch', 1.1, .25), .6), (.03, any_of('impactWood_medium', .9, .3), .7))
+S['stampede'] = mix(*[(.24 * n + o + w * .07 + rng.uniform(0, .02), x, g * (.4 + .6 * np.sin(np.pi * (n + .5) / 8))) for n in range(8) for w in range(3) for o, x, g in ((0, heavy(rng.uniform(.9, 1.2)), .8), (.03, hit('dropLeather', rng.uniform(.8, 1.2)), .6))], *[(.12 * k, splash(rng.uniform(.1, .25)), .25) for k in range(2, 15, 2)])
+S['vinyl'] = mix((0, hit('impactWood_light_000', 1.2, .1), .4), (.05, band(scatter(.8, 40, lambda: rng.standard_normal(60) * np.exp(-np.arange(60) / 9), 1.), 900, 7000), .12), *[(.18 + .13 * i, string(m, 1.4, .8, .9988, 'impactWood_light_002', 1., 0, .6), .5) for i, m in enumerate((62, 69, 72, 76))])
+# as loud as each other on a phone, which plays little under 250 Hz
+presence = lambda x: np.sqrt(np.convolve(band(x, 250) ** 2, np.ones(4410) / 4410, 'same').max())
+loud = lambda x: x * min(.85 / (np.abs(x).max() + 1e-9), .2 / (presence(x) + 1e-9)); mark = np.zeros(int(.2 * SR)); mark[int(.05 * SR):int(.05 * SR) + 24] = .9; at, tape, table = .2, [mark], {}  # the mark lets the game find where the sounds really start, since phones pad mp3s differently
 for k, x in S.items(): x = loud(fade(x, .0003, .02)); table[k] = [round(at + .02, 4), round(len(x) / SR, 4)]; gap = np.zeros(int(.02 * SR)); tape += [gap, x, np.zeros(int(.06 * SR))]; at += (len(gap) + len(x) + int(.06 * SR)) / SR
 save('sounds', np.concatenate(tape), '96k')
 flow = water(9.5, .95, lambda t: 1, ('pour',), (1.2, 2.2)) + .5 * water(9.5, .7, lambda t: 1, ('pour',), (1.2, 2.2))
