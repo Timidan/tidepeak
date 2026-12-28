@@ -196,7 +196,7 @@
   & .modal>strong {margin-bottom:28px;paint-order:stroke fill;-webkit-text-stroke:5px var(--ink)}
   & .friend {position:absolute;top:calc(var(--top) + clamp(37px,11cqw,50px));left:54%;translate:-50% 0;
     font-size:15px;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink);color:#affbff}
-  & .friend[data-status=gone] {color:#ffde9c}
+  & .friend:is([data-status=gone],[data-status^=behind]) {color:#ffde9c}
   & .friend:not([hidden])~:is(.tokens,.heat,.notice) {translate:-50% 18px}
 
   & strong {font-size:clamp(30px,9cqw,42px);font-weight:900;color:#fff1be}
@@ -219,6 +219,7 @@
   & .intro {display:flex;flex-direction:column;align-items:center;height:100%;width:min(95%,455px);padding:35cqh 0 4cqh;filter:var(--shadow)}
   & .intro>img {width:100%;min-height:0;max-height:27cqh;margin-bottom:auto}
   & .intro .sign {font-size:30px;animation:hang .55s both}
+  & .dare {margin:0 0 12px;font-size:21px;color:#ffdfae;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink)}
   & .intro .sound {margin-top:6px}
   & .best {position:absolute;top:max(12px,env(safe-area-inset-top));right:0;color:#ffdfae;
     background:var(--shelf) center / 100% 100% no-repeat;width:93px;height:48px;padding-bottom:9px;font-size:20px}
@@ -258,6 +259,8 @@
   .tide-ui .dock {left:17%;right:2%}
   .tide-ui .bag {width:56px}
   .tide-ui .call {width:125px}
+  .tide-ui .arrivals details {margin-left:30px}
+  .tide-ui .arrivals summary {font-size:15px;scale:.84}
 }
 @container (max-height:600px) {
   .tide-ui .stars img {max-width:60px}

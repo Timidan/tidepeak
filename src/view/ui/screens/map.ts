@@ -71,7 +71,17 @@ export function map(v:Visit):Frame {
       add(sheet,'p','',LEVELS[today.daily][0])
       if(save.daily?.day===today.day) add(sheet,'p','','Best today · '+save.daily.score)
       play(sheet,today.daily,mode)
-      if(v.shell.tapes?.daily && !v.shell.friend) button(sheet,'Watch your best',()=>v.send({c:'watch',what:'daily'}),'plank')
+      if(!v.shell.friend){
+        const {tapes,rival}=v.shell
+        if(tapes?.daily){
+          button(sheet,'Watch your best',()=>v.send({c:'watch',what:'daily'}),'plank')
+          if(tapes.send){
+            const share=button(sheet,'Send to a friend',()=>v.send({c:'share',said:word=>{share.textContent=word}}),'plank')
+          }
+        }
+        if(rival?.day===today.day && rival.score!==null)
+          button(sheet,'Watch your friend’s '+rival.score,()=>v.send({c:'watch',what:'rival'}),'plank')
+      }
     } else if(mode==='endless'){
       add(sheet,'p','','Best wave · '+save.endless)
       if(save.stars.drydock) play(sheet,'glass',mode)

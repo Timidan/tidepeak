@@ -164,6 +164,7 @@ export class Ui implements UiPart {
       return
     }
     if (this.root.hidden) {this.root.hidden=false;this.position()}
+    const rival=s.shell.rival
     const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') :
       s.phase==='won'||s.phase==='lost' ? s.phase+':'+JSON.stringify(s.shell.reward) : s.phase
     if (this.phase !== phase) {
@@ -191,7 +192,12 @@ export class Ui implements UiPart {
             this.modal.innerHTML = `<div class="intro">${icon('logo','Tidepeak')}</div>`
             const intro = this.find('.intro')
             if (best) intro.insertAdjacentHTML('beforeend',`<span class="best">${icon('well','Best ')}${best}</span>`)
-            intro.append(button('sign','Play',()=>this.send({c:'play'})),this.sound)
+            if (rival) {
+              const dare=document.createElement('p')
+              dare.className='dare'
+              intro.append(dare)
+            }
+            intro.append(button('sign',rival&&rival.day!==s.shell.today.day?'Watch':'Play',()=>this.send({c:'play'})),this.sound)
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
@@ -206,14 +212,16 @@ export class Ui implements UiPart {
       this.sound.setAttribute('aria-pressed',String(sound))
       this.sound.setAttribute('aria-label',sound?'Mute sound':'Turn sound on')
     }
+    if (title && rival) text(this.find('.dare'),rival.score===null?'A friend sent you a run':rival.day===s.shell.today.day?'Beat your friend’s '+rival.score:'Your friend scored '+rival.score)
     if (!this.modal.hidden) return
     text(this.speed,speed+'×')
     const friend=this.find('.friend')
-    const status=s.shell.watching?'watching':s.shell.friend?.state ?? (s.mate?'here':'')
+    const gap=s.shell.mode==='daily'?rival?.gap ?? null:null
+    const status=s.shell.watching?'watching':gap!==null?(gap<0?'behind ':'ahead ')+Math.abs(gap):s.shell.friend?.state ?? (s.mate?'here':'')
     if (friend.hidden===!!status) friend.hidden=!status
     if (friend.dataset.status!==status) {
       friend.dataset.status=status
-      text(friend,status==='watching'?'Watching':status==='gone'?'Friend left':status==='waiting'?'Waiting':'Friend here')
+      text(friend,status==='watching'?'Watching':gap!==null?`${Math.abs(gap)} ${gap<0?'behind':'ahead of'} your friend`:status==='gone'?'Friend left':status==='waiting'?'Waiting':'Friend here')
     }
     const calm = s.phase === 'calm'
     const hand=s.cards.join(',')
@@ -244,7 +252,9 @@ export class Ui implements UiPart {
     this.preview(calm?s.coming:[],calm?s.later:[])
     const notice=this.find('.notice')
     if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
-    if (notice.hidden && this.menu.hidden) {
+    // Two phones that no longer agree matter more than a newcomer's introduction.
+    if (s.mate && s.shell.note) { if (notice.textContent!==s.shell.note) notice.replaceChildren(s.shell.note); notice.hidden=false; this.noticeUntil=s.t+1 }
+    else if (notice.hidden && this.menu.hidden) {
       const newcomer=s.enemies.find(e=>!this.seen.has(e.kind))
       if (newcomer) {
         const k=newcomer.kind, [name,line]=visitors[k]
@@ -367,7 +377,7 @@ export class Ui implements UiPart {
       if (show) this.position()
     }
     if (s.wave>1) this.guided=true
-    const hint = this.firstCalm || this.guided || !this.menu.hidden ? '' : s.towers.length ? 'valve' : 'pad'
+    const hint = s.shell.watching || this.firstCalm || this.guided || !this.menu.hidden ? '' : s.towers.length ? 'valve' : 'pad'
     if (this.guide.dataset.hint !== hint) {
       this.guide.dataset.hint = hint
       this.guide.hidden = !hint
@@ -747,7 +757,7 @@ export class Ui implements UiPart {
     const level=mode==='daily'?'Daily tide':mode==='endless'?'Endless':LEVELS[shell.level][0]
     const best=mode==='daily'?(save.daily?.day===shell.today.day?save.daily.score:0):save.endless
     const record=mode==='daily' || mode==='endless'
-      ? `<p>Score ${score} · Best ${mode==='endless'?'wave ':''}${best}</p>`:''
+      ? `<p>Score ${score} · Best ${mode==='endless'?'wave ':''}${best}${mode==='daily' && shell.rival?.score && shell.rival.day===shell.today.day?' · Friend '+shell.rival.score:''}</p>`:''
     const leak=this.leaked
     const end=leak?icon(leak)+visitors[leak][0]+' got through':'The well ran dry'
     const loot:string[]=[]
@@ -770,7 +780,13 @@ export class Ui implements UiPart {
     })
     if (next) main.setAttribute('aria-label','Next · '+LEVELS[next][0])
     routes.append(main,this.go('map'),this.go('village'))
-    if (shell.tapes?.last && !shell.watching && !shell.friend) routes.append(button('route','Watch',()=>this.send({c:'watch',what:'last'})))
+    if (shell.tapes?.last && !shell.watching && !shell.friend) {
+      routes.append(button('route','Watch',()=>this.send({c:'watch',what:'last'})))
+      if (mode==='daily' && shell.tapes.send) {
+        const share=button('route','Share',()=>this.send({c:'share',said:word=>text(share,word)}))
+        routes.append(share)
+      }
+    }
   }
 
   close() {

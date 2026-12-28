@@ -6,6 +6,7 @@ import { POWERS } from '../src/sim/powers.ts';
 import { layoutOf, PLANS, play } from '../tools/play.ts';
 import { CLIMBS, dice } from '../src/sim/climbs.ts';
 import { nth } from '../src/shared/book.ts';
+import { pack, unpack } from '../src/game/run.ts';
 
 test('the level can be won with every tool, and building alone is not enough', () => {
   assert.equal(play(PLANS['good mix, all tools'], 1).s.phase, 'won');
@@ -18,6 +19,12 @@ test('replaying the same commands gives exactly the same game', () => {
   const cards = sim.log.filter(([, c]) => c.c === 'card').length; assert.equal(cards, 2);
   while (again.steps < sim.steps) again.step(by.get(again.steps));
   assert.equal(again.mark(), sim.mark());
+});
+
+test('a run survives the trip through a link, and a doctored link is refused', () => {
+  const log: any[] = [[3, { c: 'build', pad: 2, kind: 'siphon' }, 0], [40, { c: 'supply', kind: 'portableWeir', bed: 0, at: 17 }, 0], [40, { c: 'move', x: 512, y: -4 }, 0], [900, { c: 'next' }, 0]], run = { day: '2026-12-28', steps: 1200, log };
+  assert.deepEqual(unpack(pack(run)), run);
+  for (const bad of ['', '2026-13-45.a.1A', '2026-12-28.zzzzz.1A1,1', '2026-12-28.a.1Z', '2026-12-28.a.1A1,zz', '2026-12-28.a.1D1,2,3']) assert.equal(unpack(bad), null);
 });
 
 test('water is neither made nor lost while a gate holds it back', () => {
