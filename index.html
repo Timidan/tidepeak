@@ -15,8 +15,8 @@ html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; ove
 <main id="game"></main>
 <div id="wait"><img src="art/ui/logo.webp" alt="Tidepeak"><span>Filling the well</span></div>
 <script>
-// The three big pictures start loading before the game's code does, and the wait shows how much has really arrived. The game picks them up from `early`.
-{ const files = ['art/levels/cork/ground.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp'], got = files.map(() => 0), of = files.map(() => 0), word = document.querySelector('#wait span');
+// The big pictures start loading before the game's code does, and the wait shows how much has really arrived. The game picks them up from `early`.
+{ const files = ['art/levels/cork/ground.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp', 'art/yeti/bosses.webp', 'art/towers/second.webp', 'art/yeti/crew.webp', 'art/fx/terrace.webp', 'art/yeti/climbers.webp', 'art/towers/village.webp'], got = files.map(() => 0), of = files.map(() => 0), word = document.querySelector('#wait span');
   window.early = Object.fromEntries(files.map((f, i) => [f, (async () => {
     const r = await fetch(f); of[i] = +r.headers.get('content-length') || 700000; const bits = [], from = r.body.getReader();
     for (let b; !(b = await from.read()).done;) { bits.push(b.value); got[i] += b.value.length; const all = files.map((_, k) => Math.min(1, got[k] / (of[k] || 700000))); word.textContent = 'Filling the well ' + Math.round(all.reduce((a, b) => a + b) / files.length * 100) + '%'; }
