@@ -3,7 +3,7 @@ import { BOSS_IDS, COUNT, RARE, yeti } from '../../../shared/book.ts'
 import { BOSSES } from '../../../shared/names.ts'
 import { POWERS, powersOf } from '../../../sim/powers.ts'
 import book from '../../../data/yetis.json' with {type:'json'}
-import { add, art, button, keys, still, walletButtons, type Visit, type Frame } from './common.ts'
+import { add, art, button, keys, still, tipJar, walletButtons, type Visit, type Frame } from './common.ts'
 import { portrait } from './portrait.ts'
 
 const bosses=keys(BOSS_IDS)
@@ -43,15 +43,16 @@ export function almanac(v:Visit):Frame {
   const counter=add(foot,'span')
   counter.setAttribute('aria-live','polite')
   const next=button(foot,'Next page',()=>turn(page+1),'','›')
-  let payment:HTMLElement|undefined,cheering=false,tip=0,last=''
+  let payment:HTMLElement|undefined,cheering=false,tip=0,last='',own:(()=>void)|undefined
   function offer(){
     if(!payment)return
     const {coin='$LOFI',wallet,test,paying,selling,note,trial}=v.shell
-    const next=[coin,wallet?.address,wallet?.lofi,test,paying,selling,note,trial].join('|')
+    const next=[coin,wallet?.address,wallet?.lofi,wallet?.jars.length,test,paying,selling,note,trial].join('|')
     if(last===next)return
     last=next
     payment.replaceChildren()
     if(!wallet&&!test)return
+    if(own=tipJar(v,payment,tip))return
     add(payment,'p','','Tip the holder of #'+tip+' 100 '+coin)
     if(!wallet){
       walletButtons(v,add(payment,'div'))
@@ -89,7 +90,7 @@ export function almanac(v:Visit):Frame {
       add(list,'dt','','Face · '+t.face)
     }
     if(id){
-      tip=id;cheering=false;last=''
+      tip=id;cheering=false;last='';own=undefined
       payment=add(sheet,'div','tip-jar')
       offer()
     }
@@ -146,7 +147,8 @@ export function almanac(v:Visit):Frame {
   turn(0)
   return ({shell})=>{
     if(!payment?.isConnected)return
-    if(!cheering)offer()
+    if(own)own()
+    else if(!cheering)offer()
     else{
       const status=payment.querySelector('[role=status]')!
       const message=shell.paying==='asking'?'Check your wallet':shell.paying==='sent'?'Tip sent':shell.note||'Tip failed'

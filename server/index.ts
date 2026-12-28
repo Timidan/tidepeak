@@ -10,7 +10,7 @@ import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Transaction } from '@mysten/sui/transactions';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { Command, Layout, LevelId } from '../src/shared/seam.ts';
-import { yeti } from '../src/shared/book.ts';
+import { nth, WALKING, yeti } from '../src/shared/book.ts';
 import { PRICES } from '../src/sim/data.ts';
 import { CLIMBS } from '../src/sim/climbs.ts';
 import { Sim, type Player } from '../src/sim/sim.ts';
@@ -70,11 +70,14 @@ export function seal(board: string, day: string, player: string, score: number, 
 export const referee = () => key && createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 
 // --- the free test wallet ---
-/** On the test network only: fills a new player's wallet with 0.3 test SUI, enough for a few stays in the spring and the fees, and some of the stall's stand-in coin. One at a time, once an address, a few a day from one place. */
+/** On the test network only: fills a new player's wallet with 0.3 test SUI, enough for a few stays in the spring and the fees, some of the stall's stand-in coin, and a stand-in yeti in its own kiosk with a first tip in its jar. One at a time, once an address, a few a day from one place. */
 const purse = process.env.TEST_WALLET && chain.network === 'testnet' ? Ed25519Keypair.fromSecretKey(process.env.TEST_WALLET) : null, sui = new SuiGrpcClient({ network: 'testnet', baseUrl: chain.node }), given = new Map<string, number>(); let before: Promise<unknown> = Promise.resolve(); setInterval(() => given.clear(), 864e5).unref();
 function drip(address: string, who: string): Promise<string> {
   if (!purse) throw new Error('closed'); if (given.has(address) || (given.get(who) ?? 0) >= 5 || (given.get('all') ?? 0) >= 200) throw new Error('enough'); given.set(address, 1); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 0) + 1);
-  const next = before.then(async () => { const tx = new Transaction(); tx.transferObjects([tx.coin({ balance: 300_000_000n }), tx.moveCall({ target: chain.lofi.split('::')[0] + '::tlofi::take', arguments: [tx.object(chain.tap)] })], address);
+  const next = before.then(async () => { const tx = new Transaction(); const [kin, type] = [chain.lofi.split('::')[0], [chain.holder]], coins = tx.moveCall({ target: kin + '::tlofi::take', arguments: [tx.object(chain.tap)] }), [tip] = tx.splitCoins(coins, [50_000_000_000n]);
+    const [kiosk, cap] = tx.moveCall({ target: '0x2::kiosk::new' }), pet = tx.moveCall({ target: kin + '::yeti::adopt', arguments: [tx.pure.u64(nth(Number(BigInt(address) % BigInt(WALKING))).id)] }), id = tx.moveCall({ target: '0x2::object::id', typeArguments: type, arguments: [pet] });
+    tx.moveCall({ target: '0x2::kiosk::place', typeArguments: type, arguments: [kiosk, cap, pet] }); tx.moveCall({ target: '0x2::transfer::public_share_object', typeArguments: ['0x2::kiosk::Kiosk'], arguments: [kiosk] });
+    tx.moveCall({ target: chain.package + '::stall::cheer', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), id, tip] }); tx.transferObjects([tx.coin({ balance: 300_000_000n }), coins, cap], address);
     const t = await sui.signAndExecuteTransaction({ transaction: tx, signer: purse, include: { effects: true } }); if (!t.Transaction) throw new Error('Sui turned it away'); await sui.waitForTransaction({ digest: t.Transaction.digest }); return t.Transaction.digest; });
   before = next.catch(() => { given.delete(address); for (const k of [who, 'all']) given.set(k, (given.get(k) ?? 1) - 1); }); return next;
 }

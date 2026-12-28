@@ -48,7 +48,7 @@ export function walletButtons(v:Visit,host:HTMLElement){
   if(test){
     const free=add(host,'div','free-wallet ink')
     button(free,trial==='making'?'Making your wallet…':'Start a free test wallet',()=>v.send({c:'trial'}),'action').disabled=busy
-    add(free,'small','','0.3 test SUI, on us')
+    add(free,'small','','0.3 test SUI and a yeti, on us')
   }
   button(host,'Connect wallet',()=>{
     const list=v.shell.wallets??[]
@@ -58,4 +58,28 @@ export function walletButtons(v:Visit,host:HTMLElement){
     if(inside)host.replaceChildren()
     for(const name of list)button(sheet,name,()=>{if(!inside)v.close();v.send({c:'wallet',name})},'action')
   },test?'ink secondary':'action').disabled=busy
+}
+
+/** The tip jar of a yeti this wallet holds, and the button that empties it. Returns what keeps it fresh, or nothing when the yeti isn't theirs. */
+export function tipJar(v:Visit,host:HTMLElement,yeti:number){
+  const mine=()=>v.shell.wallet?.jars.find(j=>j.yeti===yeti)
+  if(!mine())return
+  host.classList.add('tip-jar')
+  let asked=false
+  const holds=add(host,'p')
+  const b=button(host,'Empty the jar',()=>{asked=true;v.send({c:'empty',yeti})},'action')
+  const status=add(host,'p','warm')
+  status.setAttribute('role','status')
+  const tick=()=>{
+    const {paying,note,coin='$LOFI'}=v.shell,jar=mine()
+    if(!jar)return
+    const inside=[jar.lofi&&jar.lofi.toLocaleString('en',{maximumFractionDigits:2})+' '+coin,jar.sui&&jar.sui.toLocaleString('en',{maximumFractionDigits:9})+' SUI'].filter(Boolean).join(' and ')
+    const words=inside?'In its tip jar: '+inside:'Its tip jar is empty'
+    if(holds.textContent!==words)holds.textContent=words
+    b.disabled=!inside||paying==='asking'
+    const said=!asked?'':paying==='asking'?'Check your wallet':paying==='sent'?'The tips are in your wallet':paying==='failed'?note||'The jar didn’t open':''
+    if(status.textContent!==said)status.textContent=said
+  }
+  tick()
+  return tick
 }

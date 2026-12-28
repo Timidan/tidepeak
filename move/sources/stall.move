@@ -27,7 +27,7 @@ const ENotAYeti: vector<u8> = b"Only a yeti has a tip jar";
 #[error]
 const EJarEmpty: vector<u8> = b"Nobody has tipped that yeti yet";
 
-/// Held by the builders. It can open a stall and change prices. It can't touch the split or the jars.
+/// Held by the builders. It opens stalls and sets prices. No call here lets it change the split or take from a jar.
 public struct OwnerCap has key, store { id: UID }
 
 /// `P` is the coin the stall takes and `Y` the yetis with tip jars: $LOFI and Mystic Yetis on the main network, stand-ins on a test one.

@@ -35,7 +35,7 @@ The contracts are in [`move/`](move/sources). They are live on Sui's test networ
 |---|---|---|
 | **The Warm Spring** | Park spare coins and they are lent to traders. The interest, never the coins, goes 80% to clean-water wells and 20% to a yeti you choose. The spring thaws and your village glows while your coins are in it. | DeepBook Margin |
 | **The stall** | Buy a look for your dams. In one transaction half the price is swapped to USDC for the wells, 35% goes to the builders and 15% to a yeti's tip jar. | Cetus |
-| **Tip jars** | Every yeti has one, under the ID it already has on Sui. A holder empties it by showing the yeti in their kiosk. On the test network the stand-in yetis do this. | Sui Kiosk |
+| **Tip jars** | Every yeti has one, under the ID it already has on Sui. A holder empties it by showing the yeti in their kiosk. Every free test wallet comes with a stand-in yeti and a first tip, so you can try it in the tea house or the almanac. | Sui Kiosk |
 | **Today's board** | A referee replays your daily run from its taps, seals the score, and the contract checks the seal. The run itself is stored, so anyone can watch it move by move. | Walrus |
 
 Paying never makes anyone stronger. Everything for sale is a look.
@@ -84,8 +84,8 @@ The game opens at `http://127.0.0.1:4520`. Friend play, scores and the free test
 
 | | |
 |---|---|
-| `REFEREE_KEY` | 32 random bytes in hex. It seals scores, and its public half is given to `board::open` |
-| `TEST_WALLET` | The secret key of a Sui test wallet with some test SUI. It fills the free wallets |
+| `REFEREE_KEY` | 32 random bytes in hex. It seals scores. The board in `src/data/chain.json` takes only our referee's seal, so to post scores from your own server, open a board with `board::open` and the public half of your key |
+| `TEST_WALLET` | The secret key of a Sui test wallet, written as `suiprivkey1…`, with some test SUI. It fills the free wallets |
 
 Then start the server, and the game pointed at it:
 

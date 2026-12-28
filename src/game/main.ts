@@ -116,6 +116,7 @@ function send(c: Command) {
   else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => { shell.wallet = await wallet.connect(c.name); }); }
   else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
   else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
+  else if (c.c === 'empty') void sui(() => wallet.empty(c.yeti), true);
   else if (c.c === 'trial') { if (shell.trial === 'no') void sui(trial).then(() => arrive(shell.screen)); }
   else if (c.c === 'spring') { if (c.do === 'yeti') { const s = shell.spring; if (s) shell.spring = { ...s, yeti: c.yeti }; void sui(() => wallet.sit(c.yeti)); } else if (c.do === 'park') pour('park', () => wallet.park(c.amount, shell.spring?.yeti ?? save.crew[0])); else if (c.do === 'take') pour('take', () => wallet.take(c.amount)); else if (c.do === 'send') pour('send', wallet.flow); else pour('release', wallet.release); }
   else if (c.c === 'post') void post();

@@ -17,7 +17,7 @@ menu.style.bottom='6px'
 destination.value=query.get('place')||'map'
 profile.value=query.get('save')||'new'
 const day='2026-12-28'
-const wallet={address:'Demo',lofi:12000,yetis:[300,53,824,390,1724,27],goods:keys(GOODS)}
+const wallet={address:'Demo',lofi:12000,yetis:[300,53,824,390,1724,27],goods:keys(GOODS),jars:[{yeti:300,lofi:150,sui:.0021}]}
 let account:NonNullable<Shell['wallet']>
 function sample():Shell{
   const n=profile.selectedIndex,full=n===2

@@ -15,7 +15,7 @@ addEventListener('wallet-standard:register-wallet', e => (e as CustomEvent).deta
 export const test = chain.network === 'testnet', coin = chain.coin;
 let mine: { address: string; sign(tx: Transaction): Promise<string>; leave?(): void } | null = null;
 export const names = () => wallets.map(w => w.name), selling = () => !!chain.stall;
-export const leave = () => { mine?.leave?.(); mine = null; };
+export const leave = () => { mine?.leave?.(); mine = null; kept = []; };
 
 let line: Promise<import('@mysten/sui/grpc').SuiGrpcClient> | null = null;
 const sui = () => line ??= import('@mysten/sui/grpc').then(m => new m.SuiGrpcClient({ network: chain.network as 'testnet', baseUrl: chain.node }));
@@ -48,14 +48,28 @@ async function yetisOf(address: string): Promise<number[]> {
     return found; }))).flat();
   return [...new Set(yetis)];
 }
-/** What the wallet holds: the stall's coin, its yetis and the looks it has bought. */
+/** The yetis whose jars this wallet may empty: each in a kiosk it holds the key to. On the test network these are the stand-ins that come with a free wallet. */
+let kept: { yeti: number; id: string; kiosk: string; cap: string }[] = [];
+async function keeps(owner: string) {
+  const c = await sui(), caps = (await c.listOwnedObjects({ owner, type: '0x2::kiosk::KioskOwnerCap', include: { json: true } })).objects; // ponytail: plain kiosks only; a personal kiosk's key has to be borrowed first, which the main network will need
+  return (await Promise.all(caps.map(async o => { const kiosk = (o.json as any).for as string, inside = (await c.listDynamicFields({ parentId: kiosk })).dynamicFields.flatMap(f => f.$kind === 'DynamicObject' && f.valueType === chain.holder ? [f.childId] : []);
+    return Promise.all(inside.map(async id => ({ yeti: Number((await json(id)).number), id, kiosk, cap: o.objectId }))); }))).flat();
+}
+const JARS = [[chain.lofi, chain.stall], [SUI, S.jars]] as const;
+async function jars(): Promise<NonNullable<Shell['wallet']>['jars']> {
+  if (!kept.length) return []; const { Transaction } = await import('@mysten/sui/transactions'), tx = new Transaction(); tx.setSender(mine!.address);
+  for (const k of kept) for (const [coin, stall] of JARS) tx.moveCall({ target: P + '::stall::jar', typeArguments: [coin, chain.holder], arguments: [tx.object(stall), tx.pure.id(k.id)] });
+  const r = await (await sui()).simulateTransaction({ transaction: tx, include: { commandResults: true } }), n = (i: number) => { const b = r.commandResults![i].returnValues[0].bcs; return Number(new DataView(b.buffer, b.byteOffset, 8).getBigUint64(0, true)) / ONE; };
+  return kept.map((k, i) => ({ yeti: k.yeti, lofi: n(i * 2), sui: n(i * 2 + 1) }));
+}
+/** What the wallet holds: the stall's coin, its yetis, what is in their jars, and the looks it has bought. */
 export async function look(): Promise<Shell['wallet']> {
   if (!mine) return null; const { address } = mine, c = await sui();
-  const [balance, looks, yetis] = await Promise.all([c.getBalance({ owner: address, coinType: chain.lofi }), c.listOwnedObjects({ owner: address, type: P + '::stall::Look', include: { json: true } }), yetisOf(address).catch(() => [])]);
-  return { address, lofi: Number(balance.balance.balance) / ONE, yetis, goods: [...new Set(looks.objects.map(o => (o.json as any).name as GoodKind))] };
+  const [balance, looks, yetis, full] = await Promise.all([c.getBalance({ owner: address, coinType: chain.lofi }), c.listOwnedObjects({ owner: address, type: P + '::stall::Look', include: { json: true } }), yetisOf(address).catch(() => []), keeps(address).then(k => { kept = k; return jars(); }).catch(() => [])]);
+  return { address, lofi: Number(balance.balance.balance) / ONE, yetis: [...new Set([...kept.map(k => k.yeti), ...yetis])], jars: full, goods: [...new Set(looks.objects.map(o => (o.json as any).name as GoodKind))] };
 }
 
-const yetiObject = async (n: number): Promise<string> => (await (await fetch('data/yeti-ids.json')).json())[n];
+const yetiObject = async (n: number): Promise<string> => kept.find(k => k.yeti === n)?.id ?? (await (await fetch('data/yeti-ids.json')).json())[n];
 const json = async (id: string) => (await (await sui()).getObject({ objectId: id, include: { json: true } })).object.json as any;
 /** Builds a payment, has the wallet sign it, and waits until Sui has it. Returns its digest. */
 async function pay(build: (tx: Transaction) => void | Promise<void>): Promise<string> {
@@ -80,6 +94,10 @@ export async function buy(good: GoodKind, price: number, yeti: number) {
 }
 /** A tip that goes whole into one yeti's jar. */
 export const cheer = (yeti: number, tip: number) => pay(async tx => { const paid = await lofi(tx, tip * ONE); tx.moveCall({ target: P + '::stall::cheer', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.id(await yetiObject(yeti)), paid] }); });
+
+/** Empties the jar of a yeti this wallet holds, both coins at once. The yeti never leaves its kiosk. */
+export const empty = async (yeti: number) => { const k = kept.find(k => k.yeti === yeti), full = (await jars()).find(j => j.yeti === yeti); if (!k || !full) throw new Error('Not your yeti');
+  return pay(tx => { tx.transferObjects(JARS.flatMap(([coin, stall], i) => (i ? full.sui : full.lofi) ? [tx.moveCall({ target: P + '::stall::claim', typeArguments: [coin, chain.holder], arguments: [tx.object(stall), tx.object(k.kiosk), tx.object(k.cap), tx.pure.id(k.id)] })] : []), mine!.address); }); };
 
 // --- the Warm Spring ---
 let mySpring: string | null = null, went: string | null = null;

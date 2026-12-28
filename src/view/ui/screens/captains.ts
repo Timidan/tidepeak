@@ -3,7 +3,7 @@ import { CAPTAINS } from '../../../shared/names.ts'
 import { yeti } from '../../../shared/book.ts'
 import { powersOf } from '../../../sim/powers.ts'
 import { makeCaptain } from '../../yeti/index.ts'
-import { add, art, button, keys, picture, place, still, ui, type Frame, type Visit } from './common.ts'
+import { add, art, button, keys, picture, place, still, tipJar, ui, type Frame, type Visit } from './common.ts'
 import { portrait } from './portrait.ts'
 
 export function captains(v:Visit):Frame {
@@ -71,7 +71,7 @@ export function captains(v:Visit):Frame {
   })
   const bench=add(floor,'div','bench ink')
   const roster=add(floor,'div','roster ink')
-  let mine=false,start=0
+  let mine=false,start=0,jar:(()=>void)|undefined
   function pick(id:number){
     const t=yeti(id)
     if(!t)return
@@ -79,6 +79,7 @@ export function captains(v:Visit):Frame {
     const head=add(sheet,'div','headshot')
     portrait(head,id,220)
     for(const p of powersOf(t).slice(0,2)) add(sheet,'p','',p.words)
+    jar=tipJar(v,add(sheet,'div'),id)
     const crew=v.shell.save.crew
     if(crew.includes(id)) add(sheet,'p','warm','On your crew')
     else if(crew.length<3) button(sheet,'Add to crew',()=>{v.send({c:'crew',ids:[...crew,id]});v.close()},'action')
@@ -116,6 +117,7 @@ export function captains(v:Visit):Frame {
   add(bench,'strong','','Your crew')
   let daily:number[]|undefined,owned:number[]|undefined,crew:number[]=[]
   return ({shell},dt,w,h)=>{
+    jar?.()
     if(daily!==shell.bench||owned!==shell.wallet?.yetis){daily=shell.bench;owned=shell.wallet?.yetis;fill()}
     if(crew!==shell.save.crew){
       const seats=bench.querySelectorAll<HTMLElement>('.face:not([inert])')

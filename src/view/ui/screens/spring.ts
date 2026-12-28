@@ -65,7 +65,7 @@ function amount(v:Visit,park:boolean){
 }
 
 function choose(v:Visit){
-  const ids=[...new Set([...v.shell.bench,...v.shell.save.met])]
+  const ids=[...new Set([...v.shell.wallet?.yetis??[],...v.shell.bench,...v.shell.save.met])]
   const sheet=v.show('Choose a yeti')
   const guests=add(sheet,'div','spring-guests')
   const nav=add(sheet,'div','row')
