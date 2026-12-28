@@ -4,7 +4,11 @@
 
 **Lofi has uncorked the Great Well, and every overheated yeti in the Himalayas is marching up to plug it. Cool them down with cold water until they sit back and cheer.**
 
+**[Play it at tidepeak.timidan.xyz](https://tidepeak.timidan.xyz)**
+
 Tidepeak is a tower defence you play upright on a phone, in the browser, with one thumb. It needs no wallet, no sign-up and no download.
+
+![A daily fight, the climb, the Warm Spring and the stall](docs/play.webp)
 
 ## The game
 
@@ -65,6 +69,7 @@ The rules are one deterministic simulation in [`src/sim`](src/sim). The same tap
 | `src/game` | Input, sound, saves, the wallet and friend play |
 | `server` | The referee, the relay for two phones, and the free test wallets |
 | `move` | The contracts: `spring`, `stall`, `wells`, `board` |
+| `deploy` | How the public copy is built and sent to its server |
 
 ## Run it
 

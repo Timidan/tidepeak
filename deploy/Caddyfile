@@ -1,0 +1,12 @@
+:80 {
+	root * /srv
+	encode gzip
+	# The page is asked for each time and names its own scripts, which change name with every build. Pictures and sound may be kept for an hour.
+	header Cache-Control "no-cache"
+	@kept path /art/* /sound/*
+	header @kept Cache-Control "public, max-age=3600"
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
+	header Content-Security-Policy "frame-ancestors 'none'"
+	file_server
+}
