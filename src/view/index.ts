@@ -35,7 +35,7 @@ const pictures = (layout:Layout) => {
 let later:Promise<unknown>|undefined
 
 function createView():View {
-  let draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
+  let ready:((source:Texture['source'])=>void)|undefined, draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
   return {
     async start(host,layout,prices,send) {
       dispose?.()
@@ -104,10 +104,11 @@ function createView():View {
       const sheets=[texture,overlay,flow,range.texture,...Object.values(details),
         ...Object.values(textures),...Object.values(effectsArt)]
       for(const name of ['yeti/parts','yeti/bosses','yeti/climbers','yeti/crew','towers/parts','towers/cast','towers/second','towers/village']){
-        sheets.push(Assets.get<Texture>('art/'+name+'.webp'))
+        if(Assets.cache.has('art/'+name+'.webp'))sheets.push(Assets.get<Texture>('art/'+name+'.webp'))
       }
       const sources=new Set(sheets.map(t=>t?.source))
       for(const source of sources)if(source)app.renderer.texture.initSource(source)
+      ready=source=>app.renderer.texture.initSource(source)
       const first=makeYeti(nth(0),'walker')
       first.pose('walk',1)
       first.tick(1/60,64)
@@ -205,7 +206,9 @@ function createView():View {
       }
     },
     frame(prev,now,events,blend,dt) { draw?.(prev,now,events,blend,dt) },
-    rest: () => later ??= Promise.all([loadClimbers(),loadLater()]).catch(error=>{later=undefined; throw error}),
+    rest: () => later ??= Promise.all([loadClimbers(),loadLater()]).then(()=>{
+      for(const name of ['yeti/bosses','yeti/climbers','towers/second','towers/village'])ready?.(Assets.get<Texture>('art/'+name+'.webp').source)
+    }).catch(error=>{later=undefined; throw error}),
     warm(layout) { return Promise.all(pictures(layout)).catch(()=>{}) },
     resize() { resize?.() },
     destroy() { dispose?.() }

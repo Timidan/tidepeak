@@ -1,6 +1,7 @@
 // Pictures of a page at phone size, at chosen moments, with real touches in between.
 // node tools/shot.mjs src/view/yeti/demo.html internal/tmp/yeti --size 390x844 --do "wait 800; shot; tap 195 400; wait 300; shot"
 // --gpu gl draws with the real graphics chip instead of the processor (run it outside the sandbox).
+// --net 600 is a line of 600 KB a second.
 // Also prints anything the page logs as an error, and the frames drawn each second. `eval __gaps()` prints the longest frames since the last time. `eval <js>` runs a line in the page and prints it. `drag x y x2 y2` drags. `press pause` waits up to 20 seconds for a button with that word, then touches it.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
@@ -24,6 +25,7 @@ const end = async code => { clearTimeout(stop); browser.kill('SIGKILL'); await s
 const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' }); session = (await cdp('Target.attachToTarget', { targetId, flatten: true })).sessionId;
 for (const d of ['Runtime', 'Page', 'Network']) await cdp(d + '.enable');
 await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+if (opt('net')) await cdp('Network.emulateNetworkConditions', { offline: false, latency: 80, downloadThroughput: +opt('net') * 1024, uploadThroughput: 1e5 });
 if (slow > 1) await cdp('Emulation.setCPUThrottlingRate', { rate: slow });
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__f=[];(function f(){__f.push(performance.now());requestAnimationFrame(f)})();window.__gaps=()=>{const d=__f.slice(1).map((t,i)=>t-__f[i]).sort((a,b)=>b-a);__f.splice(0,__f.length-1);return d.length+" frames, longest "+d.slice(0,4).map(x=>Math.round(x)).join(" ")+" ms, one in a hundred "+Math.round(d[Math.floor(d.length/100)])}' });
 await cdp('Page.navigate', { url }); let n = 0;
