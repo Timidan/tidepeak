@@ -88,7 +88,7 @@ export class Ui implements UiPart {
     this.prices = prices
     this.send = send
     if (!font) {
-      font = new FontFace('Tide Sans', 'url("art/ui/SourceSans3-Black.otf")', {weight:'900'})
+      font = new FontFace('Tide Sans', 'url("art/ui/SourceSans3-Black.woff2")', {weight:'900'})
       document.fonts.add(font)
     }
     const r = this.root
