@@ -22,9 +22,9 @@ test('replaying the same commands gives exactly the same game', () => {
 });
 
 test('a run survives the trip through a link, and a doctored link is refused', () => {
-  const log: any[] = [[3, { c: 'build', pad: 2, kind: 'siphon' }, 0], [40, { c: 'supply', kind: 'portableWeir', bed: 0, at: 17 }, 0], [40, { c: 'move', x: 512, y: -4 }, 0], [900, { c: 'next' }, 0]], run = { day: '2026-12-28', steps: 1200, log };
+  const log: any[] = [[3, { c: 'build', pad: 2, kind: 'siphon' }, 0], [40, { c: 'supply', kind: 'portableWeir', bed: 0, at: 17 }, 0], [40, { c: 'move', x: 512, y: -4 }, 0], [900, { c: 'next' }, 0]], run = { day: '2026-12-28', steps: 1200, score: 4210, log };
   assert.deepEqual(unpack(pack(run)), run);
-  for (const bad of ['', '2026-13-45.a.1A', '2026-12-28.zzzzz.1A1,1', '2026-12-28.a.1Z', '2026-12-28.a.1A1,zz', '2026-12-28.a.1D1,2,3']) assert.equal(unpack(bad), null);
+  for (const bad of ['', '2026-13-45.a.0.1A', '2026-12-28.zzzzz.0.1A1,1', '2026-12-28.a.0.1Z', '2026-12-28.a.0.1A1,zz', '2026-12-28.a.0.1D1,2,3']) assert.equal(unpack(bad), null);
 });
 
 test('water is neither made nor lost while a gate holds it back', () => {

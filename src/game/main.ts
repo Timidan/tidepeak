@@ -22,7 +22,7 @@ const shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork
 const audio = new Audio(); audio.sound(shell.sound);
 let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false, drawn: LevelId = 'cork', friend: Friend | null = null, duo: Begin | undefined;
 /** A finished run: what it started from and every tap with its step. The rules play it again exactly. */
-type Tape = { day?: string; setup: Setup; log: [number, Command, Player][]; steps: number; level: LevelId; mode: Mode; reward: Shell['reward'] };
+type Tape = { day?: string; score?: number; setup: Setup; log: [number, Command, Player][]; steps: number; level: LevelId; mode: Mode; reward: Shell['reward'] };
 let setup: Setup, done: Tape | null = null, film: Tape | null = null, held = 0;
 /** A friend's run plays through quietly while the title shows, to learn its score at the end of each wave. */
 let rival: { tape: Tape; sim: Sim; marks: number[]; new: boolean } | null = null;
@@ -54,16 +54,16 @@ function play(code?: string) {
 /** Keeps the run that just ended. The day's best is written down too: its day and taps are all it takes. */
 function tape() {
   done = { setup, log: sim.log, steps: sim.steps, level: shell.level, mode: shell.mode, reward: shell.reward }; shell.tapes = { ...shell.tapes!, last: true };
-  if (shell.mode === 'daily' && now.score >= (save.daily?.score ?? 0)) { keep.set('daily.run', pack({ day: shell.today.day, log: sim.log, steps: sim.steps })); shell.tapes.daily = true; }
+  if (shell.mode === 'daily' && now.score >= (save.daily?.score ?? 0)) { keep.set('daily.run', pack({ day: shell.today.day, log: sim.log, steps: sim.steps, score: now.score })); shell.tapes.daily = true; }
 }
 /** A run of any day, ready to play: the day itself says which level, crew and machines. */
 function tapeOf(run: Run): Tape { const t = today(new Date(run.day + 'T12:00:00Z')); return { ...run, setup: setupFor('daily', t.daily, plan(t.daily), save, t, 0), level: t.daily, mode: 'daily', reward: null }; }
 function dailyTape(): Tape | null { const run = unpack(keep.get('daily.run')); return run?.day === shell.today.day ? tapeOf(run) : null; }
 function meet(run: Run | null, fresh = false) { if (!run || (!fresh && run.day !== shell.today.day)) return; const tape = tapeOf(run); rival = { tape, sim: new Sim(tape.setup), marks: [], new: fresh }; shell.rival = { day: run.day, score: null, gap: null }; if (fresh) keep.set('rival', pack(run)); }
 function chase() {
-  if (!rival || shell.rival?.score !== null) return;
+  if (!rival || shell.rival?.score !== null) return; // nothing to learn, or learnt already
   const { sim: s, tape: t, marks } = rival;
-  for (let i = 0; i < 60; i++) { const { phase, wave } = (s as any).s; if (s.steps >= t.steps || phase === 'won' || phase === 'lost') { shell.rival = { ...shell.rival!, score: s.look().score }; return; } const at = s.steps; s.step(t.log.filter(l => l[0] === at).map(l => l[1])); if (phase === 'wave' && (s as any).s.phase !== 'wave') marks[wave] = s.look().score; }
+  for (let i = 0; i < 60; i++) { const { phase, wave } = (s as any).s; if (s.steps >= t.steps || phase === 'won' || phase === 'lost') { const score = s.look().score; if (score === t.score) shell.rival = { ...shell.rival!, score }; else { rival = null; shell.rival = { ...shell.rival!, old: true }; } return; } const at = s.steps; s.step(t.log.filter(l => l[0] === at).map(l => l[1])); if (phase === 'wave' && (s as any).s.phase !== 'wave') marks[wave] = s.look().score; }
 }
 /** Hands the day's best run to the phone's own share sheet, or copies its link. */
 function share(said: (word: string) => void) {
@@ -71,7 +71,7 @@ function share(said: (word: string) => void) {
   if (navigator.share) navigator.share({ title: 'Tidepeak', text: `I scored ${save.daily?.score ?? 0} on today’s tide in Tidepeak. Beat it.`, url }).catch(e => { if (e?.name !== 'AbortError') void copy(); }); else void copy();
 }
 function send(c: Command) {
-  if (c.c === 'play') { void audio.start(); if (rival?.new) { rival.new = false; if (rival.tape.day === today().day) void climb(shell.today.daily, 'daily'); else send({ c: 'watch', what: 'rival' }); } else if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
+  if (c.c === 'play') { void audio.start(); if (rival?.new) { rival.new = false; if (rival.tape.day === today().day) void climb(shell.today.daily, 'daily'); else { send({ c: 'watch', what: 'rival' }); rival = shell.rival = null; } /* that day is over: nothing left to race */ } else if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
   else if (c.c === 'again') void climb(shell.level, shell.mode);
   else if (c.c === 'watch') { const t = c.what === 'last' ? done : c.what === 'rival' ? rival?.tape : dailyTape(); if (t && !friend) void climb(t.level, t.mode, undefined, t); }
   else if (c.c === 'share') share(c.said);
@@ -101,7 +101,7 @@ function frame(time: number) {
     spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else if (film) { const next = film.log.find(l => l[0] >= sim.steps)?.[0] ?? film.steps; if (!now.wave && !now.towers.length) while (sim.steps < next - 30) sim.step(); /* nobody watches someone think */ const at = sim.steps; sim.step(film.log.filter(l => l[0] === at).map(l => [l[1], l[2]] as const)); if (sim.steps > film.steps + 30) send({ c: 'go', to: 'map' }); /* recorded under older rules */ } else { const me = duo?.who ?? 0; sim.step(waiting.map(c => [c, me] as const)); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
     if (film) { if (now.phase === 'won' || now.phase === 'lost') shell.reward = film.reward && { ...film.reward, frost: 0, machines: [], tune: null }; } else for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
       if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); if (e.e === 'won' || e.e === 'lost') tape(); }
-    if (rival && !film && shell.mode === 'daily' && prev.phase === 'wave' && now.phase !== 'wave') shell.rival = { ...shell.rival!, gap: now.score - (rival.marks[now.wave] ?? rival.sim.look().score) };
+    if (rival?.tape.day === shell.today.day && !film && shell.mode === 'daily' && prev.phase === 'wave' && now.phase !== 'wave') shell.rival = { ...shell.rival!, gap: now.score - (rival.marks[now.wave] ?? rival.sim.look().score) };
     if (!film && now.phase === 'won' && shell.mode === 'climb' && now.lives > shell.best) { shell.best = now.lives; keep.set('best.' + shell.level, String(now.lives)); }
   }
   shell.wallets = wallet.names(); shell.selling = wallet.selling(); now.shell = { ...shell }; const beat = audio.beat(); if (beat !== null) prev.beat = now.beat = beat;

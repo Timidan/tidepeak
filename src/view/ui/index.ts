@@ -197,7 +197,7 @@ export class Ui implements UiPart {
               dare.className='dare'
               intro.append(dare)
             }
-            intro.append(button('sign',rival&&rival.day!==s.shell.today.day?'Watch':'Play',()=>this.send({c:'play'})),this.sound)
+            intro.append(button('sign','Play',()=>this.send({c:'play'})),this.sound)
           } else {
             this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
@@ -212,7 +212,10 @@ export class Ui implements UiPart {
       this.sound.setAttribute('aria-pressed',String(sound))
       this.sound.setAttribute('aria-label',sound?'Mute sound':'Turn sound on')
     }
-    if (title && rival) text(this.find('.dare'),rival.score===null?'A friend sent you a run':rival.day===s.shell.today.day?'Beat your friend’s '+rival.score:'Your friend scored '+rival.score)
+    if (title && rival) {
+      text(this.find('.intro .sign'),!rival.old&&rival.day!==s.shell.today.day?'Watch':'Play')
+      text(this.find('.dare'),rival.old?'Your friend’s run is from an older Tidepeak':rival.score===null?'A friend sent you a run':rival.day===s.shell.today.day?'Beat your friend’s '+rival.score:'Your friend scored '+rival.score)
+    }
     if (!this.modal.hidden) return
     text(this.speed,speed+'×')
     const friend=this.find('.friend')
