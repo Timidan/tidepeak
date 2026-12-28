@@ -1,7 +1,7 @@
 // Pictures of a page at phone size, at chosen moments, with real touches in between.
 // node tools/shot.mjs src/view/yeti/demo.html internal/tmp/yeti --size 390x844 --do "wait 800; shot; tap 195 400; wait 300; shot"
 // --gpu gl draws with the real graphics chip instead of the processor (run it outside the sandbox).
-// Also prints anything the page logs as an error, and the frames drawn each second. `eval <js>` runs a line in the page and prints it. `drag x y x2 y2` drags.
+// Also prints anything the page logs as an error, and the frames drawn each second. `eval <js>` runs a line in the page and prints it. `drag x y x2 y2` drags. `press pause` touches the visible button with that word.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -31,6 +31,8 @@ const touch = (type, x, y) => cdp('Input.dispatchTouchEvent', { type, touchPoint
 for (const step of (opt('do') ?? 'wait 1500; shot').split(';').map(s => s.trim()).filter(Boolean)) { const [c, ...a] = step.split(' ');
   if (c === 'wait') await sleep(+a[0]);
   else if (c === 'tap') { await touch('touchStart', +a[0], +a[1]); await sleep(50); await touch('touchEnd'); }
+  else if (c === 'press') { const at = (await cdp('Runtime.evaluate', { expression: `(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled).find(b=>(b.getAttribute('aria-label')+' '+b.innerText+' '+b.className+' '+Object.values(b.dataset)).toLowerCase().includes(${JSON.stringify(a.join(' ').toLowerCase())}));if(!b)return null;const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`, returnByValue: true })).result?.value;
+    if (!at) console.log('no button:', a.join(' ')); else { await touch('touchStart', ...at); await sleep(60); await touch('touchEnd'); } }
   else if (c === 'drag') { await touch('touchStart', +a[0], +a[1]); for (let k = 1; k <= 10; k++) { await touch('touchMove', +a[0] + (a[2] - a[0]) * k / 10, +a[1] + (a[3] - a[1]) * k / 10); await sleep(16); } await touch('touchEnd'); }
   else if (c === 'eval') { const r = await cdp('Runtime.evaluate', { expression: a.join(' '), returnByValue: true, awaitPromise: true }); console.log(JSON.stringify(r.result?.value ?? r.exceptionDetails?.exception?.description ?? null)); }
   else if (c === 'shot') { const f = `${out}-${a[0] ?? ++n}.png`; writeFileSync(f, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); console.log(f); } }
