@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env*
+internal/
+HACKATHON.md
+PLAN.md
+HANDOFF.md
+SUBMISSION.md
+submission.md
+*.local.md
