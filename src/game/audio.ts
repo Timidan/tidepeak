@@ -1,0 +1,63 @@
+import type { GameEvent, GameState } from '../shared/seam.ts';
+
+const STEMS = ['drums', 'bass', 'keys', 'strings', 'air'] as const;
+type Meta = { pad: number; loop: number; stream: number; sounds: Record<string, [number, number]> };
+/** Seconds that must pass before the same sound may start again, so a busy fight stays clear. */
+const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25 };
+
+/** All sound. Nothing is made or loaded until the first touch, which phones insist on anyway. */
+export class Audio {
+  private ctx?: AudioContext; private out!: GainNode; private tone!: BiquadFilterNode; private meta!: Meta; private bank?: AudioBuffer; private shift = 0;
+  private stems = new Map<string, GainNode>(); private stream?: { gain: GainNode; pan: StereoPannerNode }; private last = new Map<string, number>(); private t0 = 0; private on = true;
+
+  async start() {
+    if (this.ctx) return; const ctx = this.ctx = new AudioContext(); void ctx.resume();
+    this.out = new GainNode(ctx, { gain: this.on ? .9 : 0 }); this.tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 18000, Q: .4 });
+    this.out.connect(new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 3, attack: .006, release: .2 })).connect(ctx.destination); this.tone.connect(this.out);
+    const load = async (n: string) => ctx.decodeAudioData(await (await fetch(`sound/${n}.mp3`)).arrayBuffer());
+    this.meta = await (await fetch('sound/sounds.json')).json(); const { pad, loop, stream } = this.meta;
+    const [bank, water, ...music] = await Promise.all(['sounds', 'stream', ...STEMS].map(load)); this.bank = bank;
+    const head = bank.getChannelData(0); let i = 0; while (i < bank.sampleRate * .15 && Math.abs(head[i]) < .3) i++; this.shift = i / bank.sampleRate - .05;
+    const play = (buffer: AudioBuffer, length: number, to: AudioNode, at: number) => { const src = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopStart: pad, loopEnd: pad + length }); src.connect(to); src.start(at, pad); };
+    this.t0 = ctx.currentTime + .08;
+    music.forEach((b, k) => { const g = new GainNode(ctx, { gain: 0 }); g.connect(this.tone); this.stems.set(STEMS[k], g); play(b, loop, g, this.t0); });
+    const pan = new StereoPannerNode(ctx), gain = new GainNode(ctx, { gain: 0 }); gain.connect(pan).connect(this.tone); this.stream = { gain, pan }; play(water, stream, gain, this.t0);
+  }
+  /** The beat being heard now, so the picture can move with it. */
+  beat() { return this.bank && this.ctx!.state === 'running' ? Math.max(0, this.ctx!.currentTime - this.t0) * 85 / 60 : null; }
+  sound(on: boolean) { this.on = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? .9 : 0, this.ctx.currentTime, .05); }
+  hush(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
+
+  play(name: string, volume = 1, x = 540, rate = 1) {
+    const at = this.meta?.sounds[name]; if (!this.bank || !at || !this.on) return; const ctx = this.ctx!, now = ctx.currentTime, family = name.replace(/\d$/, '');
+    if (now - (this.last.get(family) ?? -9) < (GAP[family] ?? .05)) return; this.last.set(family, now);
+    const src = new AudioBufferSourceNode(ctx, { buffer: this.bank, playbackRate: rate }); src.connect(new GainNode(ctx, { gain: volume })).connect(new StereoPannerNode(ctx, { pan: (x - 540) / 900 })).connect(this.out); src.start(now, at[0] + this.shift, at[1]);
+  }
+
+  /** The band follows the fight: brushes and bass come in with a wave, the strings for a boss or a close call, and everything sinks under water while the channel is frozen. */
+  frame(s: GameState, events: GameEvent[]) {
+    if (!this.bank) return; const now = this.ctx!.currentTime, wave = s.phase === 'wave', boss = s.enemies.some(e => e.kind === 'volcanic'), low = s.lives <= 6, set = (p: AudioParam, v: number, k = .7) => p.setTargetAtTime(v, now, k);
+    const mix = { keys: .8, air: .7, bass: s.shell.title ? .35 : wave ? .85 : .6, drums: s.shell.title ? 0 : wave ? .85 : .4, strings: s.shell.title || boss || low || s.wave % 3 === 0 && s.wave > 0 ? .8 : .12 };
+    for (const [k, v] of Object.entries(mix)) set(this.stems.get(k)!.gain, v);
+    set(this.tone.frequency, s.water.frozen > 0 || s.shell.paused ? 620 : 18000, .15);
+    const flow = (i: 0 | 1) => { let v = 0; for (const c of s.water.side[i]) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
+    set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, (r - l) * .5, .5);
+    for (const e of events) this.hear(e);
+  }
+  private hear(e: GameEvent) {
+    const pick = (n: number) => Math.floor(Math.random() * n), near = () => .94 + Math.random() * .12;
+    switch (e.e) {
+      case 'fire': if (e.kind === 'siphon') this.play('jet' + pick(3), .3, e.x, near()); else if (e.kind === 'mortar') this.play('mortar', .6, e.x, near()); else if (e.kind === 'bell') this.play('bell' + pick(2), .5, e.x); break;
+      case 'hit': if (e.kind === 'ladle') this.play('splash' + pick(3), .55, e.x, near()); else if (e.kind === 'jet' || e.kind === 'spray') this.play('hit' + pick(3), .22, e.x, near()); break;
+      case 'splash': this.play('slush', .5, e.x, near()); break;
+      case 'cooled': this.play('cooled' + pick(6), .6, e.enemy.x); break;
+      case 'evaporate': this.play('steam', .5, e.x, near()); break; case 'snow': this.play('snow', .5, e.x); break;
+      case 'build': case 'upgrade': case 'sell': case 'slot': this.play(e.e, .8, e.x); break;
+      case 'valve': this.play('valve', .9, e.side ? 760 : 320); break; case 'weir': this.play('weir', .8, e.side ? 860 : 220); break;
+      case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), e.side ? 860 : 220); break;
+      case 'leak': this.play('leak', .9); break; case 'offer': this.play('card', .5); break; case 'card': this.play('card', .8); break;
+      case 'wave': this.play('wave', .6); break; case 'pop': this.play('pop', 1, e.x); break; case 'pickup': this.play('pickup', .8, e.x); break;
+      case 'nope': this.play('nope', .5); break; case 'freeze': case 'cork': case 'boss': case 'won': case 'lost': this.play(e.e, 1); break;
+    }
+  }
+}

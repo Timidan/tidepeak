@@ -12,8 +12,8 @@ export const ENEMIES: Record<EnemyKind, { heat: number; speed: number; lives: nu
 };
 export const RANGE: Record<TowerKind, number> = { siphon: 360, mortar: 390, bell: 260, wheel: 230 };
 /** amount at levels 1, 2 and 3, and for each final form */
-export const FORCE: Record<TowerKind, [number, number, number, number, number]> = { siphon: [9, 13, 18, 29, 13], mortar: [38, 56, 78, 115, 95], bell: [6, 9, 13, 20, 16], wheel: [5, 8, 11, 12, 24] };
-export const REST: Record<TowerKind, [number, number, number]> = { siphon: [.4, .4, .36], mortar: [1.9, 1.9, 1.7], bell: [2.6, 2.6, 2.4], wheel: [.5, .5, .5] }; // seconds: level 1-3, final 1, final 2
+export const FORCE: Record<TowerKind, [number, number, number, number, number]> = { siphon: [9, 13, 18, 29, 13], mortar: [36, 52, 72, 106, 88], bell: [6, 9, 13, 20, 16], wheel: [5, 8, 11, 12, 24] };
+export const REST: Record<TowerKind, [number, number, number]> = { siphon: [.4, .4, .36], mortar: [2.2, 2.2, 2], bell: [2.6, 2.6, 2.4], wheel: [.5, .5, .5] }; // seconds: level 1-3, final 1, final 2
 export const CARDS: CardKind[] = ['flashFreeze', 'steamToSnow', 'upwardSiphon'];
 export const CARD_AFTER = [2, 6], CORK_AFTER = 5;
 
@@ -30,4 +30,4 @@ export const WAVES: Group[][] = [
   [['walker', 12, 0, .8, 0], ['walker', 12, 1, .8, 6], ['sprinter', 5, 0, .9, 12], ['sprinter', 5, 1, .9, 15], ['boilover', 3, 1, 3, 18]],
   [['volcanic', 1, 0, 1, 2], ['walker', 10, 1, 1.4, 4], ['sprinter', 6, 1, 1.2, 20], ['boilover', 3, 0, 4, 16], ['walker', 10, 0, 1.4, 26], ['boilover', 3, 1, 4, 34]],
 ];
-export const tougher = (wave: number) => 1 + .1 * (wave - 1) + .03 * (wave - 1) * (wave - 1);
+export const tougher = (wave: number) => 1 + .1 * (wave - 1) + .026 * (wave - 1) * (wave - 1);

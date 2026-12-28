@@ -1,24 +1,24 @@
-import { CELLS, STEP, type CardKind, type Command, type Enemy, type EnemyKind, type GameEvent, type GameState, type Layout, type Patch, type Shot, type Side, type Tower, type Traits } from '../shared/seam.ts';
+import { CELLS, GROUND, STEP, type CardKind, type Command, type Enemy, type EnemyKind, type GameEvent, type GameState, type Layout, type Patch, type Shot, type Side, type Tower, type Traits } from '../shared/seam.ts';
 import { CARD_AFTER, CARDS, CORK_AFTER, ENEMIES, FORCE, PRICES, RANGE, REST, WAVES, tougher } from './data.ts';
 import { Line, far } from './line.ts';
 import { opsOf, type Ops } from './powers.ts';
 import { Channel, cellAt, other, trunk } from './water.ts';
 
-interface Climber extends Enemy { rung: number; shake: number; grit: number /* can't be stunned again until this runs out */ }
+interface Climber extends Enemy { rung: number; shake: number; snow: number /* seconds it stays covered: more snow on top mostly slides off */; grit: number /* can't be stunned again until this runs out */; gait: number /* its own pace */; lane: number /* how far off the middle of the road it walks */; slide: number /* speed downhill after a push, dying away */ }
 interface Machine extends Tower { side: Side; cell: number; roadX: number; roadY: number; shots: number; pulse: number; earn: number; ops: Ops }
 interface Flying extends Shot { left: number; total: number; from: [number, number]; target: number; amount: number; r: number; tower: number; knock: number; ice: boolean }
 interface Ford { side: Side; road: number; cell: number; x: number; y: number }
 export interface Setup { layout: Layout; crew: Traits[]; crowd: Traits[]; boss: Traits; seed: number }
 
-const LOFI_SPEED = 330, LOFI_REACH = 165, POP_REACH = 250;
+const SETTLE = .84 /* how much of a push is left after each step */, LOFI_SPEED = 340, LOFI_REACH = 165, POP_REACH = 250;
 
 /** The whole game in fixed steps. Same setup and same commands at the same steps always give the same game, so a run can be replayed and checked. */
 export class Sim {
   steps = 0; events: GameEvent[] = []; readonly roads: Line[]; readonly beds: Line[]; readonly fords: Ford[] = []; readonly weirCells: number[]; readonly channels: Channel[];
   readonly log: [number, Command][] = [];
-  private s: Omit<GameState, 'water' | 'enemies' | 'towers' | 'shots'>; private enemies: Climber[] = []; private towers: Machine[] = []; private shots: Flying[] = [];
+  private s: Omit<GameState, 'water' | 'enemies' | 'towers' | 'shots' | 'shell'>; private enemies: Climber[] = []; private towers: Machine[] = []; private shots: Flying[] = [];
   private trunk = trunk(); private frozen = 0; private queue: { at: number; kind: EnemyKind; side: Side }[] = []; private waveTime = 0; private ids = 1; private rng: number;
-  private dropTimer = 14; private goal: [number, number]; private rest = 0; private cooledCount = 0; private setup: Setup;
+  private dropTimer = 14; private goal: [number, number]; private rest = 0; private pace = 0 /* Lofi's own speed: he gets going and slows down */; private cooledCount = 0; private setup: Setup;
   private vents: { side: Side; cell: number; wait: number }[] = [];
 
   constructor(setup: Setup) {
@@ -37,7 +37,7 @@ export class Sim {
   }
 
   /** What the view may see: a copy that never changes afterwards. */
-  look(): GameState {
+  look(): Omit<GameState, 'shell'> {
     const plain = <T extends object>(o: T): T => ({ ...o }), s = this.s;
     return { ...s, weirs: [...s.weirs], weirReady: [...s.weirReady], patches: s.patches.map(plain), drops: s.drops.map(plain), soaking: [...s.soaking], lofi: { ...s.lofi }, cards: [...s.cards], offer: [...s.offer], supply: { ...s.supply },
       portable: s.portable.map(plain), plugs: s.plugs.map(plain), coming: [[...s.coming[0]], [...s.coming[1]]], enemies: this.enemies.map(plain), towers: this.towers.map(plain), shots: this.shots.map(plain),
@@ -92,11 +92,12 @@ export class Sim {
   private runWaves() {
     const s = this.s;
     if (s.phase === 'calm') { if (s.wave > 0 || this.towers.length) s.countdown -= STEP; if (s.countdown > 0 || s.wave >= WAVES.length) return;
-      this.waveTime = 0; this.queue = WAVES[s.wave].flatMap(([kind, n, side, gap, first]) => Array.from({ length: n }, (_, i) => ({ at: first + i * gap, kind, side }))).sort((a, b) => a.at - b.at); s.wave++; s.phase = 'wave'; s.countdown = 0; this.events.push({ e: 'wave', n: s.wave }); }
+      this.waveTime = 0; this.queue = WAVES[s.wave].flatMap(([kind, n, side, gap, first]) => Array.from({ length: n }, (_, i) => ({ at: first + (i + (i ? (this.rand() - .5) * .6 : 0)) * gap, kind, side }))).sort((a, b) => a.at - b.at); s.wave++; s.phase = 'wave'; s.countdown = 0; this.events.push({ e: 'wave', n: s.wave }); }
     if (s.phase !== 'wave') return;
     this.waveTime += STEP;
     while (this.queue.length && this.queue[0].at <= this.waveTime) { const { kind, side } = this.queue.shift()!, k = ENEMIES[kind], heat = Math.round(k.heat * tougher(s.wave)), at = this.roads[side].at(0); const c = s.coming[side]; c.splice(c.indexOf(kind), 1);
-      const e: Climber = { id: this.ids++, kind, yeti: kind === 'volcanic' ? this.setup.boss : this.setup.crowd[Math.floor(this.rand() * this.setup.crowd.length)], side, pos: 0, x: at[0], y: at[1], heat, max: heat, wet: 0, frozen: 0, slow: 0, stun: 0, rung: 0, shake: 0, grit: 0 };
+      const e: Climber = { id: this.ids++, kind, yeti: kind === 'volcanic' ? this.setup.boss : this.setup.crowd[Math.floor(this.rand() * this.setup.crowd.length)], side, pos: 0, x: at[0], y: at[1], heat, max: heat, wet: 0, frozen: 0, slow: 0, stun: 0, rung: 0, shake: 0, snow: 0, grit: 0, slide: 0,
+        gait: kind === 'volcanic' ? 1 : .88 + this.rand() * .24, lane: kind === 'volcanic' ? 0 : (this.rand() - this.rand()) * 38 };
       this.enemies.push(e); if (kind === 'volcanic') this.events.push({ e: 'boss', enemy: { ...e } }); }
     if (this.queue.length || this.enemies.length) return;
     s.shards += 20 + 4 * s.wave;
@@ -124,8 +125,8 @@ export class Sim {
     const dry = ([0, 1] as Side[]).map(side => this.fords.every(f => f.side !== side || this.channels[side].v[f.cell] < .2)); // dry stone is quick to climb
     for (const e of this.enemies) {
       const k = ENEMIES[e.kind], len = this.roads[e.side].len, big = e.kind === 'volcanic' ? .25 : e.kind === 'boilover' ? .7 : 1, ch = this.channels[e.side];
-      e.wet = Math.max(0, e.wet - STEP); e.stun = Math.max(0, e.stun - STEP); e.slow = Math.max(0, e.slow - STEP); e.rung = Math.max(0, e.rung - STEP); e.shake = Math.max(0, e.shake - STEP); e.grit = Math.max(0, e.grit - STEP);
-      let speed = k.speed * (e.slow > 0 ? .55 : 1) * (dry[e.side] ? 1.25 : 1), shove = 0;
+      e.wet = Math.max(0, e.wet - STEP); e.stun = Math.max(0, e.stun - STEP); e.slow = Math.max(0, e.slow - STEP); e.rung = Math.max(0, e.rung - STEP); e.shake = Math.max(0, e.shake - STEP); e.grit = Math.max(0, e.grit - STEP); e.snow = Math.max(0, e.snow - STEP);
+      let speed = k.speed * e.gait * (e.slow > 0 ? .55 : 1) * (dry[e.side] ? 1.25 : 1), shove = 0;
       for (const f of this.fords) { if (f.side !== e.side) continue; const d = Math.abs(f.road - e.pos) * len; if (d > 170) continue; const v = ch.v[f.cell], hard = ch.push(f.cell);
         if (this.frozen > 0) { if (d < 70 && v > .3) speed *= .7; continue; }
         if (hard > 3.4) { shove = Math.max(shove, 150 * big); e.wet = 3; this.cool(e, 22 * STEP, 'flood'); if (Math.floor(s.t * 4) !== Math.floor((s.t - STEP) * 4)) this.events.push({ e: 'splash', x: e.x, y: e.y }); }
@@ -133,7 +134,8 @@ export class Sim {
         if (e.kind === 'volcanic' && d < 30 && v > .1 && !this.vents.some(q => q.side === f.side && q.cell === f.cell)) { this.vents.push({ side: f.side, cell: f.cell, wait: 40 }); const cell = Math.max(1, f.cell); s.plugs.push({ side: f.side, cell, left: 11 }); ch.shut.add(cell - 1); this.events.push({ e: 'dry', side: f.side }); this.events.push({ e: 'evaporate', x: f.x, y: f.y }); } }
       for (const p of s.patches) if (p.side === e.side && far(e.x, e.y, p.x, p.y) < p.r) { if (p.kind === 'puddle') { e.wet = 2; this.cool(e, 5 * STEP, 'ford'); } else speed *= p.kind === 'ice' ? .5 : .45; }
       if (e.frozen > 0) { e.frozen = Math.max(0, e.frozen - STEP); speed = 0; } if (e.stun > 0) speed = 0;
-      e.pos = Math.max(0, e.pos + (shove ? -shove : speed) * STEP / len); [e.x, e.y] = this.roads[e.side].at(e.pos);
+      if (shove) e.slide = Math.max(e.slide, e.slide + (shove - e.slide) * .3); else e.slide *= SETTLE; if (e.slide < 4) e.slide = 0;
+      e.pos = Math.max(0, e.pos + (speed * Math.max(0, 1 - e.slide / 60) - e.slide) * STEP / len); [e.x, e.y] = this.stand(e);
       if (e.heat <= 0) { gone.add(e.id); this.cooledCount++; s.shards += k.shards; s.lofi.pop = Math.min(1, s.lofi.pop + .025); const tub = (this.cooledCount - 1) % this.setup.layout.tubs.length; s.soaking = [...s.soaking.filter(q => q.tub !== tub), { yeti: e.yeti, tub }]; this.events.push({ e: 'cooled', enemy: { ...e }, tub }); }
       else if (e.pos >= 1) { gone.add(e.id); s.lives -= k.lives; this.events.push({ e: 'leak', enemy: { ...e } }); }
     }
@@ -148,7 +150,9 @@ export class Sim {
       if (this.s.cards.includes('steamToSnow')) { const back = this.roads[e.side].at(e.pos - 60 / this.roads[e.side].len); this.patch('snow', e.side, back[0], back[1], 95, 4); this.events.push({ e: 'snow', x: back[0], y: back[1] }); } } }
     e.heat -= amount; if (by !== 'ford' && by !== 'flood') this.events.push({ e: 'hit', x: e.x, y: e.y, amount, kind: by === 'pop' ? 'ladle' : by });
   }
-  private knock(e: Climber, by: number) { if (e.frozen > 0) return; e.pos = Math.max(0, e.pos - by * (e.kind === 'volcanic' ? .15 : e.kind === 'boilover' ? .6 : 1) / this.roads[e.side].len); }
+  private knock(e: Climber, by: number) { if (e.frozen > 0) return; e.slide = Math.max(e.slide, by * (e.kind === 'volcanic' ? .15 : e.kind === 'boilover' ? .6 : 1) * (1 - SETTLE) / STEP); }
+  /** Where it stands: its place along the road, off to its own side, back in the middle at both ends. */
+  private stand(e: Climber): [number, number] { const road = this.roads[e.side], [x, y] = road.at(e.pos), a = road.at(Math.max(0, e.pos - .01)), b = road.at(Math.min(1, e.pos + .01)), dx = b[0] - a[0], dy = (b[1] - a[1]) / GROUND, d = Math.sqrt(dx * dx + dy * dy) || 1, off = e.lane * Math.min(1, e.pos * 12, (1 - e.pos) * 8); return [x - dy / d * off, y + dx / d * off * GROUND]; }
   private stun(e: Climber, time: number) { if (e.grit > 0) return; e.stun = time * (e.kind === 'volcanic' ? .3 : 1); e.grit = e.stun + 2.2; }
   private patch(kind: Patch['kind'], side: Side, x: number, y: number, r: number, left: number) { const near = this.s.patches.find(p => p.kind === kind && p.side === side && far(p.x, p.y, x, y) < r * .6); if (near) near.left = Math.max(near.left, left); else this.s.patches.push({ id: this.ids++, kind, side, x, y, r, left }); }
 
@@ -158,7 +162,7 @@ export class Sim {
       const ch = this.channels[t.side], o = t.ops, live = this.frozen > 0 ? 0 : ch.v[t.cell], near = this.towers.some(q => q.kind === 'siphon' && t.kind === 'wheel' && far(q.x, q.y, t.x, t.y) < 260);
       const wants = t.kind === 'bell' ? 1 : Math.min(1.5, live) + (near ? .3 : 0) + (o.spring === 3 ? .6 : 0); t.power += (Math.min(1.6, wants) - t.power) * .12; t.blinded = Math.max(0, t.blinded - STEP);
       if (t.blinded > 0) continue;
-      const rank = t.final ? 2 + t.final : t.level - 1, force = FORCE[t.kind][rank] * o.force, pace = (t.kind === 'siphon' ? .3 + .75 * t.power : t.kind === 'mortar' ? .4 + .65 * t.power : 1) * o.pace;
+      const rank = t.final ? 2 + t.final : t.level - 1, force = FORCE[t.kind][rank] * o.force, pace = (t.kind === 'siphon' ? (t.power < .1 ? 0 : .2 + .9 * t.power) /* a dry pipe sprays nothing */ : t.kind === 'mortar' ? .2 + .8 * t.power : 1) * o.pace;
       if (o.rain) for (const e of this.enemies) if (e.side === t.side && far(e.x, e.y, t.roadX, t.roadY) < 130) { e.wet = 2; this.cool(e, 7 * STEP, 'ford'); }
       t.cooldown -= STEP * pace; if (t.kind === 'wheel') this.earn(t);
       if (t.cooldown > 0) continue;
@@ -171,7 +175,7 @@ export class Sim {
         if (t.final === 1 || beam) { const amount = beam ? force * 2.4 : force; for (const e of this.along(t, lead)) { this.cool(e, amount, beam ? 'beam' : 'jet'); if (beam) e.slow = 2.5; else e.wet = 2; } this.fly(t, beam ? 'beam' : 'jet', lead.x, lead.y, .18, 0, 0, 0); }
         else for (const e of shotsAt) this.fly(t, 'jet', e.x, e.y, .16, e.id, force, 0);
         this.events.push({ e: 'fire', tower: t.id, kind: 'siphon', x: lead.x, y: lead.y }); }
-      else if (t.kind === 'mortar') { inside.sort((a, b) => thick(b) - thick(a) || first(a, b)); const e = inside[0], road = this.roads[e.side], ahead = e.stun > 0 || e.frozen > 0 ? 0 : ENEMIES[e.kind].speed * (e.slow > 0 ? .55 : 1) * .8, at = road.at(e.pos + ahead / road.len); this.aim(t, at[0], at[1]); t.shots++;
+      else if (t.kind === 'mortar') { const reach = inside.filter(e => far(e.x, e.y, t.x, t.y) > 130); if (!reach.length) { t.cooldown = .2; continue; } inside.splice(0, inside.length, ...reach); inside.sort((a, b) => thick(b) - thick(a) || first(a, b)); const e = inside[0], road = this.roads[e.side], ahead = e.stun > 0 || e.frozen > 0 ? 0 : 50 /* aimed by eye at a walking pace, so runners slip past */, at = road.at(e.pos + ahead / road.len); this.aim(t, at[0], at[1]); t.shots++;
         const beam = o.beam && t.shots % 5 === 0; if (beam) { for (const q of this.along(t, e)) { this.cool(q, force, 'beam'); q.slow = 2.5; } this.fly(t, 'beam', e.x, e.y, .2, 0, 0, 0); }
         this.fly(t, 'slush', at[0], at[1], .8, 0, force, (t.final === 1 ? 130 : 92) * (o.rain ? 1.5 : 1), t.final === 1 ? 75 : 12, t.final === 2); this.events.push({ e: 'fire', tower: t.id, kind: 'mortar', x: at[0], y: at[1] }); }
       else if (t.kind === 'bell') { t.shots++; for (const e of inside) { this.cool(e, force, 'spray'); this.knock(e, 24 + t.level * 5); this.stun(e, t.final === 2 ? .9 : .2); e.rung = Math.max(e.rung, t.final === 1 ? 4 : 1.2); if (o.beam && t.shots % 5 === 0) e.slow = 2.5; } for (const q of this.towers) if (far(q.x, q.y, t.x, t.y) < t.range) q.blinded = 0;
@@ -191,7 +195,7 @@ export class Sim {
       const k = Math.min(1, 1 - q.left / q.total); q.x = q.from[0] + (q.tx - q.from[0]) * k; q.y = q.from[1] + (q.ty - q.from[1]) * k; q.z = 90 * (1 - k) + (q.kind === 'slush' ? 4 * 190 * k * (1 - k) : 40 * k);
       if (q.left > 0) continue;
       if (target) { this.cool(target, q.amount, q.kind); target.wet = 2; }
-      if (q.r) { let side: Side = 0, hit = false; for (const e of this.enemies) { const d = far(e.x, e.y, q.tx, q.ty); if (d >= q.r) continue; this.cool(e, q.amount * (d < q.r * .45 ? 1 : .55) * (e.rung > 0 ? 1.25 : 1), 'slush'); e.wet = 2.5; e.slow = Math.max(e.slow, 1); this.knock(e, q.knock); side = e.side; hit = true; }
+      if (q.r) { let side: Side = 0, hit = false; for (const e of this.enemies) { const d = far(e.x, e.y, q.tx, q.ty); if (d >= q.r) continue; this.cool(e, q.amount * (d < q.r * .45 ? 1 : .45) * (e.rung > 0 ? 1.25 : 1) * (e.snow > 0 ? .35 : 1), 'slush'); e.snow = 1.6; e.wet = 2.5; e.slow = Math.max(e.slow, 1); this.knock(e, q.knock); side = e.side; hit = true; }
         this.events.push({ e: 'splash', x: q.tx, y: q.ty }); if (q.ice) { if (!hit) side = q.tx < 540 ? 0 : 1; this.patch('ice', side, q.tx, q.ty, 90, 4); } }
     }
     this.shots = this.shots.filter(q => q.left > 0);
@@ -203,7 +207,8 @@ export class Sim {
     const near = this.enemies.filter(e => far(e.x, e.y, l.x, l.y) < LOFI_REACH).sort((a, b) => b.pos - a.pos), d = far(l.x, l.y, ...this.goal);
     if (l.act === 'splash') { if (l.at >= .28 && l.at - STEP < .28) { const wetter = [0, 1].some(i => { const c = this.beds[i].near(l.x, l.y); return c.d < 130 && this.channels[i].v[cellAt(c.t)] > .4; });
         for (const e of near.slice(0, 3)) if ((e.x - l.x) * l.face > -60) { this.cool(e, wetter ? 16 : 10, 'ladle'); e.wet = 2; this.knock(e, 6); } this.events.push({ e: 'splash', x: l.x + l.face * 80, y: l.y }); } if (l.at < .6) return; l.act = 'idle'; l.at = 0; }
-    if (d > 8) { const go = Math.min(1, LOFI_SPEED * STEP / d); const dx = this.goal[0] - l.x; l.x += dx * go; l.y += (this.goal[1] - l.y) * go; if (Math.abs(dx) > 4) l.face = dx > 0 ? 1 : -1; if (l.act !== 'walk') { l.act = 'walk'; l.at = 0; } }
+    this.pace = d > 8 ? Math.min(LOFI_SPEED, this.pace + 1500 * STEP, 60 + d * 5) : 0;
+    if (d > 8) { const go = Math.min(1, this.pace * STEP / d); const dx = this.goal[0] - l.x; l.x += dx * go; l.y += (this.goal[1] - l.y) * go; if (Math.abs(dx) > 4) l.face = dx > 0 ? 1 : -1; if (l.act !== 'walk') { l.act = 'walk'; l.at = 0; } }
     else if (l.act === 'walk') { l.act = 'idle'; l.at = 0; }
     if (near.length && this.rest <= 0 && (d <= 8 || d > 8 && near.length > 1)) { l.act = 'splash'; l.at = 0; l.face = near[0].x >= l.x ? 1 : -1; this.rest = .95; }
   }

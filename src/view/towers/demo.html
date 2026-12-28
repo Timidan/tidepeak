@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../../">
+<link rel="icon" href="data:,">
+<title>Tidepeak · Workshop</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#192938;color:#fff6dd;font:15px system-ui;display:grid;place-content:center;height:100dvh}
+main{width:min(100vw,48dvh);position:relative}
+canvas{display:block;width:100%;touch-action:manipulation}
+nav{display:flex;justify-content:space-between;padding:0 3%}
+button{font:inherit;color:inherit;background:none;border:none;padding:12px 5px;cursor:pointer}
+button[aria-pressed=true]{color:#7cebef;text-decoration:underline}
+</style>
+</head>
+<body><main><div></div><nav>
+<button id="fire">Fire</button><button id="water">Dry</button><button id="fog">Steam</button><button id="turn">Turn</button><button id="level">Terrace</button>
+</nav></main><script type="module" src="../../../src/view/towers/demo.ts"></script></body>
+</html>

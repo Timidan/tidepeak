@@ -39,6 +39,8 @@ export interface Shot { id: number; kind: 'jet' | 'slush' | 'spray' | 'ladle' | 
 export interface Patch { id: number; kind: 'ice' | 'snow' | 'puddle'; side: Side; x: number; y: number; r: number; left: number }
 export interface Drop { id: number; side: Side; x: number; y: number }
 export interface Water { trunk: Float32Array; side: [Float32Array, Float32Array]; cold: [Float32Array, Float32Array]; frozen: number } // volume per cell, 1 = a full bed, up to about 3 behind a closed weir
+/** Around the fight rather than in it: the title, pause, speed and sound. `title` shows the living level behind the logo until the player starts. */
+export interface Shell { title: boolean; paused: boolean; speed: 1 | 2; sound: boolean; best: number /* most lives ever saved, 0 if never won */ }
 export interface GameState {
   t: number; phase: 'calm' | 'wave' | 'cards' | 'won' | 'lost'; wave: number; waves: number; countdown: number;
   lives: number; maxLives: number; shards: number; valve: Side; valveReady: number; weirs: [boolean, boolean] /* closed */; weirReady: [number, number];
@@ -48,7 +50,8 @@ export interface GameState {
   portable: { side: Side; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
   plugs: { side: Side; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
   coming: [EnemyKind[], EnemyKind[]] /* who climbs each road in the next wave, or still has to in this one */;
-  water: Water; beat: number /* counts up at 85 a minute */;
+  water: Water; beat: number /* counts up at 85 a minute, in time with the music once it plays */;
+  shell: Shell;
 }
 export type GameEvent =
   | { e: 'fire'; tower: number; kind: TowerKind; x: number; y: number } | { e: 'hit'; x: number; y: number; amount: number; kind: Shot['kind'] }
@@ -59,7 +62,8 @@ export type GameEvent =
   | { e: 'dry'; side: Side } | { e: 'nope'; why: 'shards' | 'busy' | 'wrongPad' | 'cooling' } | { e: 'won' | 'lost' };
 export type Command =
   | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ }
-  | { c: 'valve' } | { c: 'weir'; side: Side } | { c: 'lofi'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number } | { c: 'portableWeir'; side: Side; at: number /* cell */ } | { c: 'next' };
+  | { c: 'valve' } | { c: 'weir'; side: Side } | { c: 'lofi'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number } | { c: 'portableWeir'; side: Side; at: number /* cell */ } | { c: 'next' }
+  | { c: 'play' } | { c: 'again' } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } /* these five go to the shell, not the rules */;
 
 /** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps.
  *  `prev` and `now` are separate snapshots, safe to keep until the next call. Things keep their id, so match by id. Each event is handed over exactly once, in the frame after it happened. */
