@@ -22,7 +22,8 @@ function amount(v:Visit,park:boolean){
   slider.setAttribute('aria-label','Amount')
   slider.onpointerdown=e=>e.stopPropagation()
   const picks=add(sheet,'div','row')
-  const set=(n:number)=>{slider.value=String(n);refresh()}
+  let touched=false
+  const set=(n:number)=>{touched=true;slider.value=String(n);refresh()}
   button(picks,'Half',()=>set(Math.floor(Number(slider.max)/2)),'plank')
   button(picks,'All',()=>set(Number(slider.max)),'plank')
   const available=button(picks,'Take available',()=>set(v.shell.spring!.free),'plank','Max now')
@@ -44,9 +45,8 @@ function amount(v:Visit,park:boolean){
     const s=v.shell.spring!
     const max=park?s.purse:s.parked
     info.textContent='Wallet · '+coins(s,s.purse)+'   /   '+(park?'Minimum · '+coins(s,s.least):'Parked · '+coins(s,s.parked))
-    const first=!slider.max
     slider.max=String(max)
-    if(first)slider.value=String(park?Math.min(max,s.least):max)
+    if(!touched)slider.value=String(park?Math.min(max,s.least):max)
     const n=slider.valueAsNumber
     chosen.textContent=coins(s,n)
     slider.setAttribute('aria-valuetext',chosen.textContent)
@@ -59,7 +59,7 @@ function amount(v:Visit,park:boolean){
     submit.setAttribute('aria-label',submit.textContent)
     submit.disabled=!n||short||n>max||!!s.doing||(park&&n<s.least)
   }
-  slider.oninput=refresh
+  slider.oninput=()=>{touched=true;refresh()}
   refresh()
   return ()=>{if(sheet.isConnected&&!sheet.inert)refresh()}
 }
