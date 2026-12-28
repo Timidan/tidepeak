@@ -1,0 +1,7 @@
+{ "network": "mainnet", "graphql": "https://graphql.mainnet.sui.io/graphql", "stallPackage": "", "stall": "",
+  "lofi": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+  "yeti": "0xb07b09b016d28f989b6adda8069096da0c0a0ff6490f6e0866858c023b061bee::mystic_yeti::MysticYeti",
+  "usdc": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+  "cetusConfig": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+  "lofiPool": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d", "usdcPool": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+  "personalKiosk": "0x0cb4bcc0560340eb1a1b929cabe56b33fc6449820ec8c1980d69bb98b649b802::personal_kiosk::PersonalKioskCap" }

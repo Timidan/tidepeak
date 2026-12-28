@@ -1,13 +1,14 @@
 import 'pixi.js/unsafe-eval'; // pages that forbid eval still get a picture
 import { Assets, DOMAdapter } from 'pixi.js';
 import { STEP, type Command, type GameEvent, type GameState, type BossKind, type Layout, type LevelId, type Mode, type Shell, type TowerKind } from '../shared/seam.ts';
-import { LEVELS } from '../shared/names.ts';
+import { GOODS, LEVELS } from '../shared/names.ts';
 import { PRICES } from '../sim/data.ts';
 import { Sim } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
 import { Audio } from './audio.ts';
 import { finish, keep, open, raise, reached, store } from './save.ts';
 import { bench, setupFor, today } from './today.ts';
+import * as wallet from './wallet.ts';
 
 Assets.setPreferences({ preferWorkers: false });
 const early = (window as unknown as { early?: Record<string, Promise<Response>> }).early ?? {}, plain = DOMAdapter.get(); // index.html has already asked for the biggest pictures
@@ -31,6 +32,12 @@ async function climb(id: LevelId, mode: Mode = 'climb') {
   const same = drawn === id; shell.level = id; shell.mode = mode; shell.best = best(id); fresh(); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (same) return;
   ready = false; word.textContent = LEVELS[id][0]; wait.hidden = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; wait.hidden = true;
 }
+/** Everything that waits for the player's wallet ends here, with the reason in words when it didn't work. */
+async function sui(work: () => Promise<unknown>, paid = false) {
+  shell.note = undefined; if (paid) shell.paying = 'asking';
+  try { await work(); if (paid) shell.paying = 'sent'; } catch (e) { if (paid) shell.paying = 'failed'; shell.note = !wallet.names().length ? 'This browser has no Sui wallet. Open Tidepeak inside your wallet’s own browser.' : paid && !wallet.selling() ? 'The stall isn’t open yet.' : /reject|denied|cancel/i.test(String(e)) ? 'You said no in your wallet. Nothing was spent.' : 'Your wallet didn’t answer. Nothing was spent.'; }
+  if (paid && shell.wallet) shell.wallet = await wallet.look(shell.wallet.address).catch(() => shell.wallet);
+}
 function send(c: Command) {
   if (c.c === 'play') { void audio.start(); if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
   else if (c.c === 'again') void climb(shell.level, shell.mode);
@@ -40,6 +47,10 @@ function send(c: Command) {
   else if (c.c === 'crew') { save.crew = c.ids.slice(0, 3); store(save); }
   else if (c.c === 'mix') { if (save.tunes.includes(c.tune)) { save.mix = save.mix.includes(c.tune) ? save.mix.filter(t => t !== c.tune) : [...save.mix, c.tune]; store(save); } }
   else if (c.c === 'raise') raise(save, c.what);
+  else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => { shell.wallet = await wallet.connect(c.name); }); }
+  else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
+  else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
+  else if (c.c === 'wear') { if (shell.wallet?.goods.includes(c.good)) { save.wearing = save.wearing.includes(c.good) ? save.wearing.filter(g => g !== c.good) : [...save.wearing, c.good]; store(save); } }
   else if (c.c === 'pause') shell.paused = !shell.paused; else if (c.c === 'speed') shell.speed = shell.speed === 1 ? 2 : 1;
   else if (c.c === 'sound') { shell.sound = !shell.sound; audio.sound(shell.sound); keep.set('sound', shell.sound ? 'on' : 'off'); }
   else if (shell.screen === 'fight' && !shell.paused) waiting.push(c);
@@ -53,7 +64,7 @@ function frame(time: number) {
       if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); }
     if (now.phase === 'won' && shell.mode === 'climb' && now.lives > shell.best) { shell.best = now.lives; keep.set('best.' + shell.level, String(now.lives)); }
   }
-  now.shell = { ...shell }; const beat = audio.beat(); if (beat !== null) prev.beat = now.beat = beat;
+  shell.wallets = wallet.names(); shell.selling = wallet.selling(); now.shell = { ...shell }; const beat = audio.beat(); if (beat !== null) prev.beat = now.beat = beat;
   view.frame(prev, now, events, spare / STEP, shell.paused ? 0 : dt * shell.speed); audio.frame(now, events); events = [];
 }
 const host = document.getElementById('game')!;
