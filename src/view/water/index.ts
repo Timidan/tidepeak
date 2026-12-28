@@ -27,7 +27,7 @@ export function streams(layout: Layout, flowMap: Texture) {
   flowMap.source.addressMode = 'mirror-repeat'
   flowMap.source.autoGenerateMipmaps = true
   const shader = Shader.from({ gl: { vertex, fragment }, resources: { uSpring: flowMap.source, river: {
-    uSurge: {value:0,type:'f32'}, uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
+    uGold: {value:0,type:'f32'}, uSurge: {value:0,type:'f32'}, uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
   } } })
   // One river draw. Strips keep independent cell tables and write directly
   // into disjoint spans of the same depth buffer, including the dry tail.
@@ -166,6 +166,7 @@ export function streams(layout: Layout, flowMap: Texture) {
   function frame(prev:GameState,now:GameState,blend:number,dt:number) {
     const u = shader.resources.river.uniforms
     const frozen = now.water.frozen>0
+    u.uGold = !frozen && now.shell.save.wearing.includes('goldWater') ? 1 : 0
     u.uIce = frozen ? unit(u.uIce+dt*2.4) : 0
     const step = frozen ? 0 : dt
     u.uTime += step

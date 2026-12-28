@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
+import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
 import { CELLS, GROUND, STEP, type Captain, type Helper, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
 import type { CaptainSprite, MakeCaptain, MakeYeti, Props, UiMaker, YetiSprite } from '../parts.ts'
 import { BOSS_IDS } from '../../shared/book.ts'
@@ -25,6 +25,37 @@ export interface Parts {
 
 function byId<T extends {id:number}>(items:T[], id:number) {
   for (let i=0;i<items.length;i++) if (items[i].id===id) return items[i]
+}
+
+function bunting(tower:StageTower,id:number) {
+  const rack=tower.root.addChild(new Container())
+  const [x]=tower.deck, side=x<0?1:-1
+  rack.position.set(x,-9)
+  const cord=rack.addChild(mark('cord',96,24))
+  cord.scale.x*=side
+  cord.y=8
+  const lamp=rack.addChild(mark('paper',28,35))
+  lamp.position.set(-42*side,7)
+  lamp.anchor.y=0
+  const colors=['red','sea','ochre'] as const
+  const flags=colors.map((_,i)=>{
+    const flag=rack.addChild(mark(colors[(id+i)%3],21,27))
+    flag.anchor.y=.07
+    flag.position.set((i-1)*17,14-4*(i-1)**2)
+    return flag
+  })
+  return (visible:boolean,t:number,wind:number)=>{
+    rack.visible=visible
+    if(!visible)return
+    const gust=t*3.7+id*2.31
+    lamp.rotation=-wind*.002+.07*Math.sin(gust-.9)+.026*Math.sin(6*t+id)
+    for(const [i,f] of flags.entries()){
+      const flutter=Math.sin(gust-i*.55)+.55*Math.sin(t*7+i+id)
+      f.skew.x=wind*.005+.14*flutter
+      f.scale.y=(27+1.7*flutter)/120
+      f.rotation=(1-i)*.26
+    }
+  }
 }
 
 export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof streams>, splash:(x:number,y:number)=>void) {
@@ -83,14 +114,45 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   })
   // Cork supplies the base of a moving tub. Later plans mark the surface.
-  const seatY=layout.id==='cork'?-32:-4
+  const seat=layout.id==='cork'?-32:-4
+  let seatY=seat
   const tubs = layout.tubs.map(pt=>{
     if(layout.id==='cork')return stand(props.tub(),...pt,137)
     const node=root.addChild(new Container())
     place(node,...pt)
     return node
   })
+  const cedar=layout.id==='cork'?tubs.map(node=>node.children[1]):[]
   const baths = tubs.map((node,i)=>bath(node,i,layout.tubs[i][1]>750))
+  // A seated rig goes between the water and the carved front lip. Only
+  // Cork's tubs move and already inherit the perspective of their ledge.
+  const jade:Sprite[]=[]
+  let fetching=false
+  function dressBaths(wear:boolean) {
+    if(wear&&!fetching){
+      fetching=true
+      Assets.load<Texture>('art/fx/jade.webp').then(({source})=>{
+        if(root.destroyed)return
+        source.autoGenerateMipmaps=true
+        const row=['cork','glass','baths','drydock','cistern','whirl','cascade','dam'].indexOf(layout.id)
+        tubs.forEach((node,i)=>{
+          for(let front=0;front<2;front++){
+            const frame=new Rectangle(i*148,row*240+front*120,148,120)
+            const sprite=new Sprite(new Texture({source,frame}))
+            sprite.anchor.set(.5,50/120)
+            sprite.y=layout.id==='cork'?seat:0
+            if(layout.id!=='cork')sprite.scale.set(1/node.scale.x)
+            node.addChildAt(sprite,front?node.children.length:0)
+            jade.push(sprite)
+          }
+        })
+      })
+    }
+    if(!jade.length)return
+    seatY=seat+(wear?13:0)
+    for(const sprite of jade)sprite.visible=wear
+    for(const prop of cedar)prop.visible=!wear
+  }
   const jam = iceJam()
   const cork = stand(jam.root,...layout.well,186)
   // Each painter leaves a slightly different opening inside the masonry.
@@ -159,7 +221,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   }
   const drops = new Map<number,Container>()
-  const towers = new Map<number,{rime:number; node:Container; tower:StageTower; display:Tower; muzzle:Pt; crew?:YetiSprite; id?:number}>()
+  const towers = new Map<number,{rime:number; node:Container; tower:StageTower; festival?:ReturnType<typeof bunting>; display:Tower; muzzle:Pt; crew?:YetiSprite; id?:number}>()
   function machines(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number,reduce:boolean) {
     for (let i=0;i<valves.length;i++) if (last?.valves[i].to!==now.valves[i].to) valves[i].turnValve(turn(i,now.valves[i].to))
     for(const e of events) if(e.e==='bolt' && !reduce) spins[e.valve]=1
@@ -172,6 +234,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     if(layout.id==='cork') jam.frame(now,dt)
     cork.visible=layout.id==='cork' && jam.root.visible
     const wind=42+13*Math.sin(clock*.61)+6*Math.sin(clock*1.19)
+    dressBaths(now.shell.save.wearing.includes('jadeTubs'))
     for (let i=0;i<baths.length;i++) baths[i](clock,wind)
     if (last) for (const {id} of last.drops) if (!byId(now.drops,id)) {
       drops.get(id)?.destroy({children:true})
@@ -207,6 +270,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       entry.node.destroy({children:true})
       towers.delete(id)
     }
+    const festival=now.shell.save.wearing.includes('festivalDecks')
     for (const t of now.towers) {
       let entry = towers.get(t.id)
       if (!entry) {
@@ -215,6 +279,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         towers.set(t.id,entry)
       }
       const {tower,node} = entry
+      if(festival&&!entry.festival)entry.festival=bunting(tower,t.id)
+      entry.festival?.(festival,clock,wind)
       const p = byId(prev.towers,t.id) ?? t
       place(node,mix(p.x,t.x,blend),mix(p.y,t.y,blend))
       const turn = t.aim-p.aim
@@ -447,6 +513,10 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   const flights: {rig:YetiSprite; node:Container; e:Enemy; tub:number; age:number; duration:number}[] = []
   const bossKinds=Object.keys(BOSS_IDS) as (keyof typeof BOSS_IDS)[]
   const seated = new Map<number,{id:number; rig:YetiSprite; age:number}>()
+  // These two entrances sweep in from beyond the left edge. Ease the
+  // inset away through the turn instead of pinning feet to the rail.
+  const leftBend=layout.id==='glass'||layout.id==='whirl'
+  function bend(x:number){return x+32*unit((120-x)/200)**2}
   function move(prev:GameState,now:GameState,blend:number,dt:number,reduce:boolean,events:GameEvent[]) {
     frozen = now.water.frozen>0
     for (const e of now.enemies) {
@@ -464,14 +534,15 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         actor.source=46+80*(e.id%3)
         actor.split=0
       }
-      place(node,Math.max(62,Math.min(1018,x)),y) // roads that bend past the edge keep the whole climber in sight
+      const entering=leftBend&&e.road===1&&x<120
+      place(node,entering?bend(x):Math.max(62,Math.min(1018,x)),y)
       if(actor.split<1){
         const u=actor.split=unit(actor.split+dt/(.35+actor.source*.0013))
         node.x+=actor.splitX*(1-u)+Math.sin(u*Math.PI)*((e.id%3)-1)*52
         node.y+=actor.splitY*(1-u)
         rig.root.rotation=.65*Math.sin(2*u*Math.PI)
       }
-      const dx = e.x-p.x, speed = Math.hypot(dx,(e.y-p.y)/GROUND)/STEP
+      const dx = entering?bend(e.x)-bend(p.x):e.x-p.x, speed = Math.hypot(dx,(e.y-p.y)/GROUND)/STEP
       if (Math.abs(dx)>.01) actor.face = dx<0?-1:1
       actor.stance(p,e,blend,dt,actor.face,reduce)
       rig.root.y-=actor.source*(1-actor.split**2)
@@ -639,13 +710,14 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         const kind=target.yeti.one?bossKinds.find(k=>BOSS_IDS[k]===target.yeti.id):undefined
         const rig = parts.makeYeti(target.yeti,kind)
         rig.heat(0)
-        tubs[tub].addChild(rig.root)
+        const node=tubs[tub]
+        node.addChildAt(rig.root,node.children.length-(jade.length?1:0))
         rig.root.scale.set(91/rig.height)
-        rig.root.y = seatY
         rig.pose('tub',layout.tubs[tub][0]>540?-1:1)
         entry = {rig,id:target.yeti.id,age:last?0:1}
         seated.set(tub,entry)
       }
+      entry.rig.root.y=seatY
       if (entry.age<.35) {
         const u = unit((entry.age+=dt)/.35)
         const dip = Math.sin(u*Math.PI*2)*(1-u)**2

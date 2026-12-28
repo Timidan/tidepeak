@@ -93,12 +93,15 @@ function sample(t:number):GameState {
     if(at(4))events.push({e:'fill',x:spots[0][0],y:spots[0][1]})
   }
   if(layout.id==='dam'){
-    s.twist={k:'dam',cracks:spots.map((_,i)=>({flow:current==='dam-wall'?unit((t-i*.64)/2.2):0})),smashed:[]}
+    const plug=current==='dam-plug'
+    s.twist={k:'dam',cracks:spots.map((_,i)=>({flow:plug?Math.max(.01,unit(2+i*1.25-t)):current==='dam-wall'?unit((t-i*.64)/3):0})),smashed:[]}
+    if(plug)spots.forEach(([x,y],i)=>{if(at(1+i*1.25))events.push({e:'supply',kind:'corkPlug',x,y})})
   }
   if(current in BOSSES) {
     const e=enemy(current as BossKind,.44+.01*t)
     if(at(.25)) events.push({e:'boss',enemy:e})
   }
+  if(current==='glass-bend'||current==='whirl-bend')enemy('walker',t*57/roads[1].length,1)
   if(current==='flight') enemy('glider',.42+.024*t).high=t<1.6?138:0
   if(current==='mist') enemy('wraith',.42+.022*t).seen=unit(1.5-t*1.7)+unit(t-3)
   if(current==='sponge') enemy('sponge',.42+.017*t).size=1+.53*Math.sin(Math.PI*t/6)**2
@@ -276,6 +279,24 @@ function sample(t:number):GameState {
       s.enemies.length=0
     }
   }
+  if(current==='goldWater'){
+    s.shell.save={...save,wearing:['goldWater']}
+    s.water.cold[1].fill(1)
+    if(t>2.5&&t<4.5)s.water.frozen=4.5-t
+    if(t>=4.5)s.water.beds[0].fill(0)
+  }
+  if(current==='festivalDecks'){
+    s.shell.save={...save,wearing:['festivalDecks']}
+    const kinds:TowerKind[]=['wheel','vault','wheel','vault','siphon','bell','mortar','prism','bathhouse','kettle','harpoon','organ']
+    layout.pads.forEach((_,i)=>{
+      tower(kinds[i%kinds.length],i)
+      if(i%3===1)s.towers[i].yeti=crew[i%2]
+    })
+  }
+  if(current==='jadeTubs'){
+    s.shell.save={...save,wearing:['jadeTubs']}
+    if(t>.7)layout.tubs.forEach((_,tub)=>s.soaking.push({tub,yeti:nth(26+tub*7)}))
+  }
   if(current==='rush'){
     const e=enemy('dam',.6)
     if(at(.25))events.push({e:'boss',enemy:e})
@@ -356,6 +377,8 @@ for(const k of Object.keys(CAPTAINS) as CaptainKind[]) choose('pop-'+k,CAPTAINS[
 for(const k of ['ice','thaw','unfold','swap','bolt','rogue','smash','glint','split','reveal','overheat','backfire']) choose(k,k,k==='smash'?'dam':undefined)
 choose('glass-plug','Lift a plug','glass')
 choose('glass-crack','Leaking ice','glass')
+choose('glass-bend','Aqueduct entrance','glass')
+choose('whirl-bend','Whirlpool entrance','whirl')
 choose('glass-span','Under the bridge','glass')
 choose('vent','Blow a vent','baths')
 choose('douse','Douse a vent','baths')
@@ -366,6 +389,10 @@ choose('unlock','Break the lock','cistern')
 choose('whirlpool','Shift the current','whirl')
 choose('scale','Balance and strike','cascade')
 choose('dam-wall','Crack the dam','dam')
+choose('dam-plug','Cork the leaks','dam')
+choose('goldWater','Golden water and ice')
+choose('festivalDecks','Festival decks','dam')
+choose('jadeTubs','Jade baths')
 choose('soak','A boss in the baths')
 choose('leak','Well damage')
 choose('low','Low water under the cap','cork')

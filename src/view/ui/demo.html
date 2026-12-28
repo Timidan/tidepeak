@@ -17,5 +17,19 @@
 <body>
 <main id="game"></main>
 <button id="scene" aria-label="Next demo scene">›</button>
-<script type="module" src="/src/view/ui/demo.ts"></script>
+<script type="module">
+import '/src/view/ui/demo.ts'
+const {s}=window.demo
+if(location.hash==='#lookout'){
+  s.wave=8
+  s.waves=12
+  s.phase='calm'
+  s.coming=[Array(5).fill('boilover'),[...Array(5).fill('boulder'),...Array(8).fill('sprinter')]]
+  s.later=[
+    [['furnace',4],['wraith',10],['mirror',5],['cinder',20]],
+    [['stack',6],['skater',10],['glider',10],['medic',3],['boulder',4]],
+    [['dam',1],['walker',30],['sprinter',10],['furnace',3],['stack',4],['glider',8]]
+  ]
+}
+</script>
 </body></html>

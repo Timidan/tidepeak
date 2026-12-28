@@ -33,6 +33,7 @@ function perk(y: Traits) {
 const machine = (kind: TowerKind, level = 1, final = 0) =>
   `<img draggable="false" src="${towerIcon(kind,level,final)}" alt="${named(kind,final)}">`
 const visitors = {...CLIMBERS,...BOSSES}
+const faces = (wave:GameState['later'][number])=>wave.map(([k,n])=>`<span>${icon(k,visitors[k][0])}${n}</span>`).join('')
 function read(key:string) {
   try { return localStorage.getItem('tidepeak.'+key) } catch { return null }
 }
@@ -57,6 +58,8 @@ export class Ui implements UiPart {
   private sound: HTMLButtonElement
   private portraits = new Map<number,Promise<HTMLCanvasElement>>()
   private arrivals: string[] = []
+  private lookout = document.createElement('details')
+  private forecast = ''
   private seen=seenKinds()
   private noticeUntil=0
   private selectedPad = 0
@@ -112,6 +115,9 @@ export class Ui implements UiPart {
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="lesson" hidden></div><div class="notice" role="status" hidden></div><div class="guide" hidden>${icon('mallet')}${icon('point')}</div>
       <div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="modal" hidden></div>`
+    this.lookout.hidden=true
+    this.lookout.innerHTML='<summary>Lookout</summary><section></section>'
+    this.find('.arrivals').append(this.lookout)
     this.counters = r.querySelectorAll('.stats b')
     this.menu = this.find('.menu')
     this.guide = this.find('.guide')
@@ -234,7 +240,7 @@ export class Ui implements UiPart {
         heat.style.setProperty('--heat',percent+'%')
       }
     }
-    this.preview(s.phase==='wave'?[]:s.coming) // while they climb, the climbers themselves are there to look at
+    this.preview(calm?s.coming:[],calm?s.later:[])
     const notice=this.find('.notice')
     if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
     if (notice.hidden && this.menu.hidden) {
@@ -326,6 +332,8 @@ export class Ui implements UiPart {
         this.find('.handles').append(b)
         this.handles.set(id,b)
       }
+      // Leave the cord below the reading and the operator beside it.
+      b.classList.toggle('trimmed',s.shell.save.wearing.includes('festivalDecks'))
       const value=t.iced?'×'+t.iced:Math.floor(t.store*100)+'%'
       if (b.textContent!==value) {
         b.innerHTML=(t.iced?icon('mallet'):'')+value
@@ -370,10 +378,18 @@ export class Ui implements UiPart {
     }
   }
 
-  private preview(coming: GameState['coming']) {
+  private preview(coming:GameState['coming'],later:GameState['later']) {
+    const key=later.length?this.now.wave+'-'+later.join(';'):''
+    if(key!==this.forecast){
+      this.forecast=key
+      this.lookout.hidden=!key
+      this.lookout.open=false
+      this.lookout.querySelector('section')!.innerHTML=later.map((wave,i)=>
+        `<div><b>Wave ${this.now.wave+i+2}</b>${faces(wave)}</div>`).join('')
+    }
     this.layout.ways.forEach((_,side)=>{
       const lane=coming[side]??[]
-      const key=lane.join(',')
+      const key=later.length+':'+lane.join(',')
       if (this.arrivals[side]===key) return
       this.arrivals[side]=key
       const counts=new Map<EnemyKind,number>()
@@ -385,8 +401,12 @@ export class Ui implements UiPart {
       let page=0
       const draw=()=>{
         const visible=list.slice(page,page+3)
-        const html=visible.map(([k,n])=>`<span>${icon(k,visitors[k][0])}${n}</span>`).join('')
-        if (list.length<=3) {row.innerHTML=html;return}
+        const html=faces(visible)
+        if (list.length<=3) {
+          if(later.length)row.replaceChildren(button('peek',html,()=>{this.lookout.open=!this.lookout.open}))
+          else row.innerHTML=html
+          return
+        }
         const b=button('more',html+'<i>›</i>',()=>{page=page+3>=list.length?0:page+3;draw()})
         b.setAttribute('aria-label',visible.map(([k,n])=>visitors[k][0]+' '+n).join(', ')+'. More arrivals')
         const focused=row.contains(document.activeElement)
@@ -752,6 +772,7 @@ export class Ui implements UiPart {
   }
 
   close() {
+    this.lookout.open=false
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)
     this.find('.tip').hidden = true

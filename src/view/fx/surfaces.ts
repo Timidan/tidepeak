@@ -35,7 +35,7 @@ export function surfaces(floor:Container,air:Container,river:ReturnType<typeof i
           front('glow',x+sin(j*8)*78+u*31,y-153*u,70+74*u,59+94*u,.19,sin(PI*u)*.59,0xb7ffe3)
         }
       } else if(kind==='corkPlug'){
-        const hit=ease((t-.22)/.08), inflate=1+hit*.044*sin(t*7)
+        const hit=ease((t-.22)/.08), inflate=1+hit*.08*sin((t-.22)*24)*unit(1.5-2*t)
         front('cork',x,y-44+38*hit,79*inflate,78-17*hit,0,unit((20-t)*2))
         if(t<.66){
           const strike=unit(t/.28)**2, back=ease((t-.28)/.35)

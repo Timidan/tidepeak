@@ -2,12 +2,16 @@ import { type Container, Assets, Rectangle, Sprite, Texture } from 'pixi.js'
 
 import terrace from './terrace.json'
 const names = ['splash','snow','jet','ice'] as const
-export type Mark = keyof typeof terrace | typeof names[number] | 'geyser' | 'glow' | 'plug' | 'slush' | 'waterline' | 'wake' | 'drop'
+export type Mark = keyof typeof terrace | typeof names[number] | 'geyser' | 'glow' | 'plug' | 'slush' | 'cord' | 'paper' | 'red' | 'sea' | 'ochre' | 'waterline' | 'wake' | 'drop'
 export const textures = {} as Record<Mark,Texture>
 
 export async function loadFx() {
   if (textures.glow) return
-  const [atlas, thaw, props] = await Promise.all([Assets.load<Texture>('art/fx/springs.webp'), Assets.load<Texture>('art/fx/thaw.webp'), Assets.load<Texture>('art/fx/terrace.webp')])
+  const [atlas, thaw, props, festival] = await Promise.all([Assets.load<Texture>('art/fx/springs.webp'), Assets.load<Texture>('art/fx/thaw.webp'), Assets.load<Texture>('art/fx/terrace.webp'), Assets.load<Texture>('art/fx/festival.webp')])
+  festival.source.autoGenerateMipmaps=true
+  textures.cord=new Texture({source:festival.source,frame:new Rectangle(0,0,384,96)})
+  for(const [i,key] of (['paper','red','sea','ochre'] as const).entries())
+    textures[key]=new Texture({source:festival.source,frame:new Rectangle(i*96,96,96,120)})
   props.source.autoGenerateMipmaps=true
   for (const name of Object.keys(terrace) as (keyof typeof terrace)[]) {
     const [x,y,w,h]=terrace[name]

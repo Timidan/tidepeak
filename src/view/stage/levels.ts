@@ -6,6 +6,8 @@ import type { streams } from '../water/index.ts'
 import { mix, unit } from './path.ts'
 
 const {cos,sin,PI}=Math
+// Mouth, first shelf, then the pool below the tall western face.
+const falls:Pt[][]=[[[0,0],[-7,70],[31,178]],[[0,0],[36,50]],[[0,0],[-36,38]]]
 const parts:Record<LevelId,string[]>={
   cork:[], glass:['plug','plug-open','crack'], baths:['vent'], drydock:['rudder','waterline'],
   cistern:['lock','pip'], whirl:['swirl','rim'], cascade:['scale-post','scale-beam','pan-heat','pan-water'],
@@ -23,8 +25,8 @@ export function loadDetails(id:LevelId) {
     tex.source.autoGenerateMipmaps=true
     tiles[key]=tex
     if(key==='vent'||key==='lock'||key==='crack'||key==='burst'){
-      const width=tex.width/3
-      for(let j=0;j<3;j++)tiles[key+j]=new Texture({source:tex.source,frame:new Rectangle(width*j,0,width,tex.height)})
+      const width=tex.width/3, rows=key==='burst'?4:1, height=tex.height/rows
+      for(let j=0;j<3*rows;j++)tiles[key+j]=new Texture({source:tex.source,frame:new Rectangle(width*(j%3),height*Math.floor(j/3),width,height)})
     }
   })).then(()=>tiles)
   loaded.set(id,ready)
@@ -204,9 +206,42 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
       for(let i=0;i<w.cracks.length;i++){
         const flow=w.cracks[i].flow
         if(!flow)continue
-        const [x,y]=spots[i]
-        top(flow<.26?art.burst0:flow<.69?art.burst1:art.burst2,x,y,170,157,i*.24-.24)
-        if(flowing&&flow>.1)sheet(x,y,119,155,flow)
+        const [x,y]=spots[i], t=time+i*1.54
+        const jet=unit((flow-.17)*5), burst=unit((flow-.59)*4)
+        const width=.64+.36*jet, length=.45+.55*jet, split=.69+.31*unit(flow*5)
+        base(art['burst'+i],x,y+76*split,220*split,264*split)
+        if(flow<=.01)continue
+        const wet=unit((flow-.01)*12)
+        if(jet<1)top(art['burst'+(3+i)],x,y+76*wet,220,264*wet,0,wet*(1-jet))
+        if(jet){
+          top(art['burst'+(6+i)],x,y+76*length,220*width,264*length,0,jet)
+          if(burst)top(art['burst'+(9+i)],x,y+76*length,220*(.81+.19*burst),264*length,0,burst)
+        }
+        const force=.24+.36*jet+.4*burst
+        top('wake',x,y-3,106*force,48*force,.07*sin(t*7),wet)
+        if(!flowing)continue
+        for(let k=1;k<falls[i].length;k++){
+          const [a,b]=falls[i][k-1], [dx,dy]=falls[i][k]
+          if(k>1&&!jet)break
+          const reach=jet?length:.68*wet
+          const px=x+dx*width,py=y+dy*reach
+          for(let j=0;j<4;j++){
+            const u=(t*(2.2+.14*j)+j*.367+k*.41)%1
+            const v=u*(.43+.57*u)
+            const edge=sin(j*11+k)*force
+            const xx=x+mix(a,dx,Math.sin(u*1.57))*width+edge*(17+11*sin(PI*u))
+            top('drop',xx,y+mix(b,dy,v)*reach,3+4*force,6+19*force*u,
+              PI-Math.atan2((dx-a)*(1-u),u*(dy-b)),wet*sin(PI*u))
+            if(!jet)continue
+            const side=j%2?1:-1
+            top('drop',px+side*(10+u*(28+j*5))*force,py+u*6-(77+13*j)*u*(1-u)*force,
+              4+3*force,6+5*force,side*(u*2.7+.28),jet*(1-u*u))
+          }
+          if(!jet)continue
+          const span=(i?92:k===1?87:102)*force
+          if(k===falls[i].length-1)top('waterline',px,py+3,span,span*.24,i*.07,.64*jet)
+          top('wake',px+3*sin(t*11),py-6,span,span*(.36+.046*sin(t*16+k)),0,jet)
+        }
       }
     }
     base.end();top.end()

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="216" viewBox="0 0 96 54" stroke="#291625" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+ <defs>
+  <radialGradient id="paper" cx=".38" cy=".46" r=".61">
+   <stop stop-color="#fffdda"/><stop offset=".45" stop-color="#ffdd64"/><stop offset=".8" stop-color="#ff9234"/><stop offset="1" stop-color="#c9431e"/>
+  </radialGradient>
+ </defs>
+ <!-- A brass eye at each end, a hemp hitch on the outer post. -->
+ <g fill="none">
+  <path d="M6 12Q10 3 17 4 Q45 33 77 4" stroke-width="4"/>
+  <path d="M6 11Q10 3 17 4 Q45 32 77 4" stroke="#ffc66a" stroke-width="1.7"/>
+  <path d="M20 6L17 9M22 7L19 11M74 5L76 8" stroke="#6f3219" stroke-width="1.4"/>
+ </g>
+ <g fill="#dc802d"><circle cx="17" cy="4" r="2.8"/><circle cx="77" cy="4" r="2.8"/></g>
+ <path d="M15.7 3.7L17 2.8M76 4L77 3" stroke="#ffffae" stroke-width="1.4"/>
+ <g transform="translate(0 24)">
+  <path d="M12 1V6M12 22L11 28M12 24L14 27" stroke-width="2.6"/>
+  <path d="M11 23V27M13 24L14 26" stroke="#fc4921" stroke-width="1.3"/>
+  <path d="M6 5Q12 3 18 5C24 7 24 19 18 21Q12 23 6 21C0 18 0 7 6 5Z" fill="url(#paper)"/>
+  <path d="M4 8Q12 11 20 8M3 16Q12 19 21 16M3 12Q12 15 21 12" fill="none" stroke="#af4023" opacity=".6" stroke-width=".8"/>
+  <path d="M8 4H16M8 22H16" stroke-width="3"/>
+  <path d="M8 4H12M8 22H11" stroke="#ffcf78" stroke-width="1"/>
+  <path d="M6 12L7 9" stroke="#fffdda"/>
+ </g>
+ <g transform="translate(24 24)">
+  <path d="M3 2L21 2Q17 14 21 21L12 17 4 24Q6 11 3 2Z" fill="#ff4c39"/>
+  <path d="M5 4L12 4 8 18 6 15ZM15 10L18 5 19 18Z" stroke="none" fill="#ad2230"/>
+  <path d="M6 4L18 4M11 12L13 9" stroke="#ffd083"/>
+ </g>
+ <g transform="translate(48 24)">
+  <path d="M3 2L21 2Q18 15 13 26Q6 19 3 2Z" fill="#15d1cc"/>
+  <path d="M16 5L19 5 13 23 11 19Z" stroke="none" fill="#0e6992"/>
+  <path d="M6 5L18 5M8 12L13 15 16 11" fill="none" stroke="#dbfff2"/>
+ </g>
+ <g transform="translate(72 24)">
+  <path d="M3 2L21 2L19 15Q10 27 5 16Z" fill="#ffc033"/>
+  <path d="M15 4L19 5 18 14 11 20Z" stroke="none" fill="#e87516"/>
+  <path d="M5 5L18 5M8 11L11 15" stroke="#fff3ad"/>
+ </g>
+</svg>

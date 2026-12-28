@@ -3,7 +3,7 @@ in vec4 bed, banks, depth;
 uniform sampler2D uSpring;
 
 uniform float uTime;
-uniform float uIce, uSurge;
+uniform float uIce, uSurge, uGold;
 out vec4 finalColor;
 
 // Irregular seams between neighbouring facets in solid ice.
@@ -113,6 +113,16 @@ void main() {
             ice=smoothstep(0.,.35,uIce*1.39-.28*rough-.76*max(0.,1.-abs(x)));
             sea=mix(sea,frost,ice);
         }
+    }
+    // Sunset flashes on the broken faces of ripples near either bank.
+    if (uGold > 0.) {
+        float bank = d+.09*swell+.14*rough;
+        float rim = smoothstep(-.03,.09,d)*(1.-smoothstep(.18,.54,bank));
+        float ripple = .47*longwave.g+.27*shortwave.r+.23*swell+.14*fleck+.18*glint;
+        float catchLight = smoothstep(.34,.55,ripple)*rim*smoothstep(.09,.54,h);
+        vec3 amber = mix(vec3(.85,.36,.055),vec3(1.,.79,.25),smoothstep(.30,.59,ripple));
+        amber = mix(amber,vec3(1.,.96,.71),smoothstep(.65,.87,ripple));
+        sea = mix(sea,amber,catchLight*(1.-.21*depth.y));
     }
     float plume=1.-smoothstep(.24,.98,spill+.19*rough+.09*swell);
     float alpha=water*(.68+.32*smoothstep(.09,.69,h))*(1.-ford*max(0.,.70-.38*foam-.44*deep-.13*pool)*(1.-ice))*plume;
