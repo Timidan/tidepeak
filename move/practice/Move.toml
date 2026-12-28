@@ -1,0 +1,4 @@
+# Stand-ins for the test network only: a free coin in place of $LOFI, one in place of USDC, and a yeti to hold.
+[package]
+name = "practice"
+edition = "2024"

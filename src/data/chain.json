@@ -1,7 +1,33 @@
-{ "network": "mainnet", "graphql": "https://graphql.mainnet.sui.io/graphql", "stallPackage": "", "stall": "",
-  "lofi": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
-  "yeti": "0xb07b09b016d28f989b6adda8069096da0c0a0ff6490f6e0866858c023b061bee::mystic_yeti::MysticYeti",
-  "usdc": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
-  "cetusConfig": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
-  "lofiPool": "0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d", "usdcPool": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
-  "personalKiosk": "0x0cb4bcc0560340eb1a1b929cabe56b33fc6449820ec8c1980d69bb98b649b802::personal_kiosk::PersonalKioskCap" }
+{
+ "network": "testnet",
+ "node": "https://fullnode.testnet.sui.io:443",
+ "look": "https://suiscan.xyz/testnet/tx/",
+ "walrus": "https://aggregator.walrus-testnet.walrus.space",
+ "package": "0x3ba4dcf963923b242aa6ff1d8cde0f6b618d2ff483c7273d8a9de723c08709ef",
+ "stall": "0xbf9e04cf173ad5fb0647a94308a5139d396faa1329e8641df7bc3c9dd9a9c5b4",
+ "board": "0xaa82f1c6e53f637f2cc9399f4dbd475b64c9191b5f8f9e558cb42923cb334414",
+ "coin": "Test LOFI",
+ "lofi": "0x145c0774c5daab98be2265400abf454803c41c07d8a7dbad591ca72e526ac7d5::tlofi::TLOFI",
+ "usdc": "0x145c0774c5daab98be2265400abf454803c41c07d8a7dbad591ca72e526ac7d5::tusdc::TUSDC",
+ "tap": "0x71d37594c56143a3801929d566ce5d594ad6a249ac64f926250f3ba4cbdca4e7",
+ "holder": "0x145c0774c5daab98be2265400abf454803c41c07d8a7dbad591ca72e526ac7d5::yeti::Yeti",
+ "cetusConfig": "0x9774e359588ead122af1c7e7f64e14ade261cfeecdb5d0eb4a5b3b4c8ab8bd3e",
+ "lofiPool": "0x54f4a86f9cfff65e8974d9fde774550266c2f80d592887040f617b537ce4fc52",
+ "usdcPool": "0x8956b161aa361e840c9e80374445c6dbbfb0695c89c3e065585ab29028df06ac",
+ "spring": {
+  "coin": "SUI",
+  "type": "0x2::sui::SUI",
+  "decimals": 9,
+  "least": 1000000000,
+  "village": "0xbae9abfe1262ec79be57340800265caf53ce46328a363733773ab90e4eb62697",
+  "jars": "0x6b6f11b3b0d38e8ae54dfb0b131ba3e83ab343992535eb2668e58c0e1e58a073",
+  "pool": "0xcdbbe6a72e639b647296788e2e4b1cac5cea4246028ba388ba1332ff9a382eea",
+  "registry": "0x48d7640dfae2c6e9ceeada197a7a1643984b5a24c55a0c6c023dac77e0339f75"
+ },
+ "yetis": {
+  "graphql": "https://graphql.mainnet.sui.io/graphql",
+  "type": "0xb07b09b016d28f989b6adda8069096da0c0a0ff6490f6e0866858c023b061bee::mystic_yeti::MysticYeti",
+  "personalKiosk": "0x0cb4bcc0560340eb1a1b929cabe56b33fc6449820ec8c1980d69bb98b649b802::personal_kiosk::PersonalKioskCap"
+ },
+ "owner": "0xa14f5e2cf5fe4fc7365e674e189f5412ef62bae3001e38882a022ca8ae0f6907"
+}

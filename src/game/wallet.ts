@@ -1,55 +1,114 @@
-// The player's Sui wallet. Nothing in a fight needs it: it only brings their own yetis to the bench and pays the stall.
-import type { GoodKind, Shell } from '../shared/seam.ts';
+// The player's Sui wallet. Nothing in a fight needs it: it brings their own yetis to the bench, pays the stall, holds the Warm Spring and signs for the board.
+import type { GoodKind, Row, Shell, Spring } from '../shared/seam.ts';
+import type { Transaction } from '@mysten/sui/transactions';
 import chain from '../data/chain.json';
+import { keep } from './save.ts';
 
 type Account = { address: string };
 type Wallet = { name: string; chains: readonly string[]; accounts: readonly Account[]; features: Record<string, any> };
-const wallets: Wallet[] = [], ONE = 1e9, SPEND = 'sui:signAndExecuteTransaction';
+const wallets: Wallet[] = [], ONE = 1e9, SPEND = 'sui:signAndExecuteTransaction', SERVER = (import.meta.env.VITE_RELAY ?? '').replace(/^ws/, 'http') /* the relay's own address answers these too */, P = chain.package, S = chain.spring, SUI = '0x2::sui::SUI';
 // The Wallet Standard's handshake: wallets call `register` whenever they load, before us or after.
 const register = (...found: Wallet[]) => { for (const w of found) if (!wallets.some(x => x.name === w.name) && w.features['standard:connect'] && w.features[SPEND] && w.chains.some(c => c.startsWith('sui:'))) wallets.push(w); return () => {}; };
 addEventListener('wallet-standard:register-wallet', e => (e as CustomEvent).detail({ register })); dispatchEvent(new CustomEvent('wallet-standard:app-ready', { detail: { register } }));
 
-let mine: { wallet: Wallet; account: Account } | null = null;
-export const names = () => wallets.map(w => w.name);
-export const leave = () => { void mine?.wallet.features['standard:disconnect']?.disconnect(); mine = null; };
+/** Coins here are free and worth nothing. The free wallet, whose key stays in this browser, exists only then. */
+export const test = chain.network === 'testnet', coin = chain.coin;
+let mine: { address: string; sign(tx: Transaction): Promise<string>; leave?(): void } | null = null;
+export const names = () => wallets.map(w => w.name), selling = () => !!chain.stall;
+export const leave = () => { mine?.leave?.(); mine = null; };
 
-async function ask(query: string, variables: Record<string, unknown> = {}): Promise<any> {
-  const r = await fetch(chain.graphql, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) }), { data, errors } = await r.json(); if (!data) throw new Error(errors?.[0]?.message ?? 'Sui did not answer'); return data;
-}
-/** Connects, then reads the wallet's $LOFI, its yetis and what it has bought. Throws when there is no wallet or the player says no. */
-export async function connect(name?: string): Promise<NonNullable<Shell['wallet']>> {
+let line: Promise<import('@mysten/sui/grpc').SuiGrpcClient> | null = null;
+const sui = () => line ??= import('@mysten/sui/grpc').then(m => new m.SuiGrpcClient({ network: chain.network as 'testnet', baseUrl: chain.node }));
+
+/** Connects, then reads what the wallet holds. Throws when there is no wallet or the player says no. */
+export async function connect(name?: string) {
   const wallet = name ? wallets.find(w => w.name === name) : wallets[0]; if (!wallet) throw new Error('No Sui wallet in this browser');
   const { accounts } = await wallet.features['standard:connect'].connect(), account = accounts[0] ?? wallet.accounts[0]; if (!account) throw new Error('No account shared');
-  mine = { wallet, account }; return look(account.address);
+  mine = { address: account.address, leave: () => void wallet.features['standard:disconnect']?.disconnect(), sign: async transaction => (await wallet.features[SPEND].signAndExecuteTransaction({ transaction, account, chain: 'sui:' + chain.network })).digest }; return look();
 }
-/** Yetis live in kiosks, so this follows the wallet's kiosk keys to the yetis inside. */
-export async function look(address: string): Promise<NonNullable<Shell['wallet']>> {
-  const LIST = 'nodes{contents{json}}', { address: a } = await ask(`query($a:SuiAddress!,$lofi:String!,$own:String!,$look:String!){address(address:$a){balance(coinType:$lofi){totalBalance}
-    keys:objects(first:50,filter:{type:"0x2::kiosk::KioskOwnerCap"}){${LIST}} own:objects(first:50,filter:{type:$own}){${LIST}} looks:objects(first:50,filter:{type:$look}){${LIST}}}}`, { a: address, lofi: chain.lofi, own: chain.personalKiosk, look: chain.stallPackage ? chain.stallPackage + '::stall::Look' : '0x2::kiosk::KioskOwnerCap' });
+/** The free test wallet: made once, filled by our server, and kept in this browser. */
+export async function trial(again = false) {
+  if (!test) throw new Error('Only on the test network'); const { Ed25519Keypair } = await import('@mysten/sui/keypairs/ed25519'), old = keep.get('trial'); if (again && !old) return null;
+  const key = old ? Ed25519Keypair.fromSecretKey(old) : Ed25519Keypair.generate(), address = key.toSuiAddress(); keep.set('trial', key.getSecretKey());
+  mine = { address, sign: async transaction => { const r = await (await sui()).signAndExecuteTransaction({ transaction, signer: key, include: { effects: true } }); if (!r.Transaction) throw new Error(JSON.stringify(r.FailedTransaction?.status)); return r.Transaction.digest; } };
+  if (!again) { const r = await fetch(SERVER + '/drip', { method: 'POST', body: JSON.stringify({ address }) }); if (!r.ok) throw new Error(await r.text()); await (await sui()).waitForTransaction({ digest: (await r.json()).digest }); }
+  return look();
+}
+
+async function ask(query: string, variables: Record<string, unknown> = {}): Promise<any> {
+  const r = await fetch(chain.yetis.graphql, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) }), { data, errors } = await r.json(); if (!data) throw new Error(errors?.[0]?.message ?? 'Sui did not answer'); return data;
+}
+/** Mystic Yetis live in kiosks on the main network, so this follows the wallet's kiosk keys to the yetis inside. It only reads. */
+async function yetisOf(address: string): Promise<number[]> {
+  const LIST = 'nodes{contents{json}}', { address: a } = await ask(`query($a:SuiAddress!,$own:String!){address(address:$a){keys:objects(first:50,filter:{type:"0x2::kiosk::KioskOwnerCap"}){${LIST}} own:objects(first:50,filter:{type:$own}){${LIST}}}}`, { a: address, own: chain.yetis.personalKiosk });
   const json = (list: any) => list.nodes.map((n: any) => n.contents.json), kiosks: string[] = [...json(a.keys).map((k: any) => k.for), ...json(a.own).map((k: any) => k.cap?.for)].filter(Boolean);
   const yetis = (await Promise.all(kiosks.map(async k => { const found: number[] = []; let after: string | null = null; // ponytail: 50 kiosks and 1,000 things in each; page further if a holder ever has more
     for (let page = 0; page < 20; page++) { const f: any = (await ask('query($k:SuiAddress!,$after:String){address(address:$k){dynamicFields(first:50,after:$after){pageInfo{hasNextPage endCursor} nodes{value{... on MoveObject{contents{type{repr} json}}}}}}}', { k, after })).address.dynamicFields;
-      for (const n of f.nodes) if (n.value?.contents?.type.repr === chain.yeti) found.push(Number(n.value.contents.json.number)); if (!f.pageInfo.hasNextPage) break; after = f.pageInfo.endCursor; }
+      for (const n of f.nodes) if (n.value?.contents?.type.repr === chain.yetis.type) found.push(Number(n.value.contents.json.number)); if (!f.pageInfo.hasNextPage) break; after = f.pageInfo.endCursor; }
     return found; }))).flat();
-  return { address, lofi: Number(a.balance?.totalBalance ?? 0) / ONE, yetis: [...new Set(yetis)], goods: chain.stallPackage ? json(a.looks).map((l: any) => l.name as GoodKind) : [] };
+  return [...new Set(yetis)];
+}
+/** What the wallet holds: the stall's coin, its yetis and the looks it has bought. */
+export async function look(): Promise<Shell['wallet']> {
+  if (!mine) return null; const { address } = mine, c = await sui();
+  const [balance, looks, yetis] = await Promise.all([c.getBalance({ owner: address, coinType: chain.lofi }), c.listOwnedObjects({ owner: address, type: P + '::stall::Look', include: { json: true } }), yetisOf(address).catch(() => [])]);
+  return { address, lofi: Number(balance.balance.balance) / ONE, yetis, goods: [...new Set(looks.objects.map(o => (o.json as any).name as GoodKind))] };
 }
 
-export const selling = () => !!chain.stall;
 const yetiObject = async (n: number): Promise<string> => (await (await fetch('data/yeti-ids.json')).json())[n];
+const json = async (id: string) => (await (await sui()).getObject({ objectId: id, include: { json: true } })).object.json as any;
+/** Builds a payment, has the wallet sign it, and waits until Sui has it. Returns its digest. */
+async function pay(build: (tx: Transaction) => void | Promise<void>): Promise<string> {
+  if (!mine || !selling()) throw new Error('Not open'); const { Transaction } = await import('@mysten/sui/transactions'), tx = new Transaction(); tx.setSender(mine.address); await build(tx);
+  const digest = await mine.sign(tx), r = await (await sui()).waitForTransaction({ digest }); if (!r.Transaction) throw new Error('Sui turned it away'); return digest;
+}
+const coins = (tx: Transaction, amount: bigint | number, type = chain.lofi) => tx.coin({ type, balance: BigInt(amount) });
 /** The least USDC the wells may get: today's price in the two pools, less 3 in 100 for movement while the player signs. */
-async function least(half: number) {
-  const pool = '{asMoveObject{contents{json}}}', d = await ask(`query($a:SuiAddress!,$b:SuiAddress!){a:object(address:$a)${pool} b:object(address:$b)${pool}}`, { a: chain.lofiPool, b: chain.usdcPool }), rate = (o: any) => (Number(o.asMoveObject.contents.json.current_sqrt_price) / 2 ** 64) ** 2;
-  return BigInt(Math.floor(half * rate(d.a) / rate(d.b) * .97));
-}
-async function pay(build: (tx: any) => void | Promise<void>) {
-  if (!mine || !selling()) throw new Error('Not open'); const { Transaction } = await import('@mysten/sui/transactions'), tx = new Transaction(); tx.setSender(mine.account.address); await build(tx);
-  await mine.wallet.features[SPEND].signAndExecuteTransaction({ transaction: tx, account: mine.account, chain: 'sui:' + chain.network });
-}
+async function least(half: number) { const [a, b] = await Promise.all([json(chain.lofiPool), json(chain.usdcPool)]), rate = (o: any) => (Number(o.current_sqrt_price) / 2 ** 64) ** 2; return BigInt(Math.floor(half * rate(a) / rate(b) * .97)); }
 /** Buys a look. The tip goes to the jar of `yeti`; the wells' half is swapped and sent before the purchase is over. */
 export const buy = (good: GoodKind, price: number, yeti: number) => pay(async tx => {
-  const cost = BigInt(price) * BigInt(ONE), [jar, floor] = await Promise.all([yetiObject(yeti), least(price * ONE / 2)]);
-  const [flow] = tx.moveCall({ target: chain.stallPackage + '::stall::buy', typeArguments: [chain.lofi], arguments: [tx.object(chain.stall), tx.pure.string(good), tx.pure.id(jar), tx.coin({ type: chain.lofi, balance: cost })] });
-  tx.moveCall({ target: chain.stallPackage + '::wells::pour', typeArguments: [chain.lofi, chain.usdc], arguments: [flow, tx.object(chain.cetusConfig), tx.object(chain.lofiPool), tx.object(chain.usdcPool), tx.pure.u64(floor), tx.object.clock()] });
+  const [jar, floor] = await Promise.all([yetiObject(yeti), least(price * ONE / 2)]);
+  const [flow] = tx.moveCall({ target: P + '::stall::buy', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.string(good), tx.pure.id(jar), coins(tx, price * ONE)] });
+  tx.moveCall({ target: P + '::wells::pour', typeArguments: [chain.lofi, SUI, chain.usdc], arguments: [flow, tx.object(chain.cetusConfig), tx.object(chain.lofiPool), tx.object(chain.usdcPool), tx.pure.u64(floor), tx.object.clock()] });
 });
 /** A tip that goes whole into one yeti's jar. */
-export const cheer = (yeti: number, lofi: number) => pay(async tx => { tx.moveCall({ target: chain.stallPackage + '::stall::cheer', typeArguments: [chain.lofi], arguments: [tx.object(chain.stall), tx.pure.id(await yetiObject(yeti)), tx.coin({ type: chain.lofi, balance: BigInt(lofi) * BigInt(ONE) })] }); });
+export const cheer = (yeti: number, lofi: number) => pay(async tx => { tx.moveCall({ target: P + '::stall::cheer', typeArguments: [chain.lofi, chain.holder], arguments: [tx.object(chain.stall), tx.pure.id(await yetiObject(yeti)), coins(tx, lofi * ONE)] }); });
+
+// --- the Warm Spring ---
+let mySpring: string | null = null, went: string | null = null;
+const at = (tx: Transaction, spring: any) => [spring, tx.object(S.pool), tx.object(S.registry)], T = [S.type];
+/** Reads the pool, everybody's total and the player's own spring. What it has earned is worked out by the contract itself. */
+export async function spring(): Promise<Spring> {
+  const c = await sui(), [pool, village, purse, own] = await Promise.all([json(S.pool), json(S.village), mine && c.getBalance({ owner: mine.address, coinType: S.type }), mine && c.listOwnedObjects({ owner: mine.address, type: `${P}::spring::Spring<${S.type}>`, include: { json: true } })]);
+  const s = pool.state, i = pool.config.interest_config, m = pool.config.margin_pool_config, n = (x: unknown) => Number(x) / 1e9, used = Number(s.total_supply) ? Number(s.total_borrow) / Number(s.total_supply) : 0, best = n(i.optimal_utilization);
+  const borrowers = n(i.base_rate) + n(i.base_slope) * Math.min(used, best) + n(i.excess_slope) * Math.max(0, used - best), free = m.rate_limit_enabled ? Math.min(Number(pool.vault), Number(pool.rate_limiter.available)) : Number(pool.vault);
+  const o = own?.objects[0], held = o?.json as any; mySpring = o?.objectId ?? null; let earned = 0;
+  if (mine && o && Number(held.parked)) { const { Transaction } = await import('@mysten/sui/transactions'), tx = new Transaction(); tx.setSender(mine.address); tx.moveCall({ target: P + '::spring::earned', typeArguments: T, arguments: [tx.object(o.objectId), tx.object(S.pool), tx.object.clock()] }); const r = await c.simulateTransaction({ transaction: tx, include: { commandResults: true } }), b = r.commandResults?.[0]?.returnValues[0]?.bcs; if (b) earned = Number(new DataView(b.buffer, b.byteOffset, 8).getBigUint64(0, true)); }
+  return { coin: S.coin, decimals: S.decimals, least: S.least, purse: Math.max(0, Number(purse?.balance.balance ?? 0) - (S.type === SUI ? 5e7 : 0) /* kept for fees */), parked: Number(held?.parked ?? 0), earned, free, rate: borrowers * used * (1 - n(m.protocol_spread)) * 100, yeti: Number(keep.get('spring.yeti')) || null, warm: Number(held?.parked ?? 0) >= S.least, sent: { wells: Number(village.wells), yetis: Number(village.yetis) }, doing: null, went };
+}
+const splash = async (build: (tx: Transaction, spring: any) => void | Promise<void>) => { went = chain.look + await pay(tx => build(tx, tx.object(mySpring!))); };
+export async function park(amount: number, yeti: number) {
+  const jar = await yetiObject(yeti); keep.set('spring.yeti', String(yeti));
+  went = chain.look + await pay(tx => { const s: any = mySpring ? tx.object(mySpring) : tx.moveCall({ target: P + '::spring::dig', typeArguments: T, arguments: [tx.object(S.registry), tx.pure.id(jar), tx.object.clock()] });
+    tx.moveCall({ target: P + '::spring::park', typeArguments: T, arguments: [...at(tx, s), coins(tx, amount, S.type), tx.object.clock()] }); if (!mySpring) tx.moveCall({ target: P + '::spring::keep', typeArguments: T, arguments: [s] }); });
+}
+export const take = (amount: number) => splash((tx, s) => { tx.transferObjects([tx.moveCall({ target: P + '::spring::take', typeArguments: T, arguments: [...at(tx, s), tx.pure.u64(amount), tx.object.clock()] })], mine!.address); });
+export const flow = () => splash((tx, s) => { tx.moveCall({ target: P + '::spring::send', typeArguments: [S.type, chain.holder], arguments: [s, tx.object(S.village), tx.object(S.pool), tx.object(S.registry), tx.object(S.jars), tx.object.clock()] }); });
+export const release = () => splash((tx, s) => { tx.transferObjects([tx.moveCall({ target: P + '::spring::release', typeArguments: T, arguments: [s] })], mine!.address); });
+export async function sit(yeti: number) { keep.set('spring.yeti', String(yeti)); if (!mySpring) return; const jar = await yetiObject(yeti); await splash((tx, s) => { tx.moveCall({ target: P + '::spring::sit', typeArguments: T, arguments: [s, tx.pure.id(jar)] }); }); }
+
+// --- the board ---
+const hex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], b => parseInt(b, 16)), base64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Today's ten best, as the contract keeps them. */
+export async function top(day: string): Promise<Row[]> {
+  const { Transaction } = await import('@mysten/sui/transactions'), { bcs } = await import('@mysten/sui/bcs'), tx = new Transaction(); tx.setSender(mine?.address ?? '0x' + '0'.repeat(64)); tx.moveCall({ target: P + '::board::best', arguments: [tx.object(chain.board), tx.pure.string(day)] });
+  const r = await (await sui()).simulateTransaction({ transaction: tx, include: { commandResults: true } }), Line = bcs.struct('Row', { player: bcs.Address, score: bcs.u64(), run: bcs.vector(bcs.u8()) });
+  return bcs.vector(Line).parse(r.commandResults![0].returnValues[0].bcs).map(l => ({ player: l.player, score: Number(l.score), run: base64url(Uint8Array.from(l.run)), mine: l.player === mine?.address }));
+}
+/** Has the referee replay the run and seal its score, then puts it on the board. The run itself goes to Walrus. */
+export async function post(run: { day: string; steps: number; log: unknown }) {
+  if (!mine) throw new Error('No wallet'); const r = await fetch(SERVER + '/score', { method: 'POST', body: JSON.stringify({ ...run, player: mine.address, board: chain.board }) }); if (!r.ok) throw new Error(await r.text()); const said = await r.json();
+  await pay(tx => { tx.moveCall({ target: P + '::board::post', arguments: [tx.object(chain.board), tx.pure.string(run.day), tx.pure.u64(said.score), tx.pure.vector('u8', hex(said.run)), tx.pure.vector('u8', hex(said.seal))] }); });
+}
+/** A run from the board, straight from Walrus. */
+export const fetchRun = async (id: string) => { const r = await fetch(chain.walrus + '/v1/blobs/' + id); if (!r.ok) throw new Error('Walrus did not answer'); return r.text(); };

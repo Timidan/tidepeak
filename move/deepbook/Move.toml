@@ -1,0 +1,4 @@
+# Outline of DeepBook Margin's lending pool: only what the Warm Spring calls. Published.toml says where the real code is.
+[package]
+name = "deepbook_margin"
+edition = "2024"

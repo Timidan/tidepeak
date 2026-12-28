@@ -7,7 +7,7 @@ type Meta = { pad: number; loop: number; stream: number; sounds: Record<string, 
 const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25, kettle: .12, organ: .5, noodle: .15, harpoon: .15, prism: .3, brazier: .9, towel: .25, glint: .15, thud: .12, tumble: .2, stampede: 1.5, place: .1, shard: .06, nope: .15, rest: .3, strain: 6, gurgle: 5 };
 /** What the shell's own changes sound like. Taps in the fight answer through the rules instead. */
 const DOES: Partial<Record<Command['c'], string>> = { play: 'wood0', learn: 'wood0', again: 'wood0', level: 'wood0', skip: 'page0', watch: 'brass', pause: 'wood1', speed: 'brass', captain: 'slot', crew: 'slot', mix: 'brass', wear: 'cloth', wallet: 'brass', buy: 'brass', cheer: 'brass', friend: 'brass', share: 'page1' };
-const GOES: Record<Screen, string> = { title: 'stair', map: 'stair', fight: 'stair', village: 'door', captains: 'cloth', almanac: 'page0', jukebox: 'brass', stall: 'cloth' };
+const GOES: Record<Screen, string> = { title: 'stair', map: 'stair', fight: 'stair', village: 'door', captains: 'cloth', almanac: 'page0', jukebox: 'brass', stall: 'cloth', spring: 'door', board: 'stair' };
 /** What each mountain does by itself, far off and seldom: a sound, how loud, how fast it plays. */
 const FAR: Record<LevelId, [string, number, number][]> = { cork: [['count', .16, .8], ['snow', .1, .7]], glass: [['shard2', .1, .6], ['glint', .07, .6]], baths: [['gurgle', .16, .7], ['hush', .08, .8]], drydock: [['creak', .1, .7], ['tide', .06, .8]], cistern: [['count', .22, .65], ['dip', .12, .6]], whirl: [['tide', .08, .7], ['gurgle', .1, .5]], cascade: [['stone', .07, .7], ['count', .14, .7]], dam: [['strain', .14, .6], ['thud', .06, .6]] };
 

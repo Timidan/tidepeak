@@ -21,7 +21,7 @@ public struct Board has key {
     days: Table<String, vector<Row>>,
 }
 
-/// `run` is the fingerprint of the replay, so anyone can fetch it and play it back.
+/// `run` is where the replay is kept on Walrus, so anyone can fetch it and play it back.
 public struct Row has copy, drop, store { player: address, score: u64, run: vector<u8> }
 
 public struct Posted has copy, drop { day: String, player: address, score: u64, run: vector<u8> }
