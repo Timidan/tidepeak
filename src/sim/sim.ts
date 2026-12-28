@@ -1,7 +1,7 @@
 import { CELLS, GROUND, STEP, type CardKind, type Command, type Enemy, type EnemyKind, type GameEvent, type GameState, type Layout, type Patch, type Shot, type Side, type Tower, type Traits } from '../shared/seam.ts';
 import { CARD_AFTER, CARDS, CORK_AFTER, ENEMIES, FORCE, PRICES, RANGE, REST, WAVES, tougher } from './data.ts';
 import { Line, far } from './line.ts';
-import { opsOf, type Ops } from './powers.ts';
+import { opsOf, type Ops, type Trick } from './powers.ts';
 import { Channel, cellAt, other, trunk } from './water.ts';
 
 interface Climber extends Enemy { rung: number; shake: number; snow: number /* seconds it stays covered: more snow on top mostly slides off */; grit: number /* can't be stunned again until this runs out */; gait: number /* its own pace */; lane: number /* how far off the middle of the road it walks */; slide: number /* speed downhill after a push, dying away */ }
@@ -18,7 +18,7 @@ export class Sim {
   readonly log: [number, Command][] = [];
   private s: Omit<GameState, 'water' | 'enemies' | 'towers' | 'shots' | 'shell'>; private enemies: Climber[] = []; private towers: Machine[] = []; private shots: Flying[] = [];
   private trunk = trunk(); private frozen = 0; private queue: { at: number; kind: EnemyKind; side: Side }[] = []; private waveTime = 0; private ids = 1; private rng: number;
-  private dropTimer = 14; private goal: [number, number]; private rest = 0; private pace = 0 /* Lofi's own speed: he gets going and slows down */; private cooledCount = 0; private setup: Setup;
+  private turned = -9 /* when the valve last moved */; private clean = 0 /* waves in a row nobody got through */; private leaked = false; private dropTimer = 14; private goal: [number, number]; private rest = 0; private pace = 0 /* Lofi's own speed: he gets going and slows down */; private cooledCount = 0; private setup: Setup;
   private vents: { side: Side; cell: number; wait: number }[] = [];
 
   constructor(setup: Setup) {
@@ -68,15 +68,15 @@ export class Sim {
     if (s.phase === 'cards') { if (c.c === 'card' && s.offer[c.pick]) { const card = s.offer[c.pick]; s.cards.push(card); s.offer = []; s.phase = 'calm'; this.events.push({ e: 'card', card }); } return; }
     if (c.c === 'build') { const pad = L.pads[c.pad]; if (!pad || !PRICES.build[c.kind] || this.towers.some(t => t.pad === c.pad)) return this.nope('busy'); if ((pad.kind === 'water') !== (c.kind === 'wheel')) return this.nope('wrongPad'); if (!this.pay(PRICES.build[c.kind])) return;
       const [x, y] = pad.at, road = this.roads[pad.side].at(this.roads[pad.side].near(x, y).t);
-      this.towers.push({ id: this.ids++, pad: c.pad, kind: c.kind, level: 1, final: 0, x, y, aim: pad.side ? Math.PI : 0, power: 0, cooldown: .4, range: RANGE[c.kind], yeti: null, blinded: 0, side: pad.side, cell: cellAt(this.beds[pad.side].near(x, y).t), roadX: road[0], roadY: road[1], shots: 0, pulse: 0, earn: 0, ops: opsOf(null) });
+      this.towers.push({ id: this.ids++, pad: c.pad, kind: c.kind, level: 1, final: 0, x, y, aim: pad.side ? Math.PI : 0, power: 0, cooldown: .4, range: RANGE[c.kind], yeti: null, blinded: 0, cheaper: 1, side: pad.side, cell: cellAt(this.beds[pad.side].near(x, y).t), roadX: road[0], roadY: road[1], shots: 0, pulse: 0, earn: 0, ops: opsOf(null) });
       this.events.push({ e: 'build', tower: this.ids - 1, x, y }); }
     else if (c.c === 'upgrade') { const t = this.towers.find(t => t.id === c.tower); if (!t || t.final) return this.nope('busy');
-      if (t.level < 3) { if (!this.pay(PRICES.upgrade[t.kind][t.level - 1])) return; t.level = (t.level + 1) as 2 | 3; } else { if (c.final !== 1 && c.final !== 2) return; if (!this.pay(PRICES.final[t.kind][c.final - 1])) return; t.final = c.final; }
+      if (t.level < 3) { if (!this.pay(this.price(t, PRICES.upgrade[t.kind][t.level - 1]))) return; t.level = (t.level + 1) as 2 | 3; } else { if (c.final !== 1 && c.final !== 2) return; if (!this.pay(this.price(t, PRICES.final[t.kind][c.final - 1]))) return; t.final = c.final; }
       t.range = this.reach(t); this.events.push({ e: 'upgrade', tower: t.id, x: t.x, y: t.y }); }
     else if (c.c === 'sell') { const i = this.towers.findIndex(t => t.id === c.tower); if (i < 0) return; const t = this.towers[i]; s.shards += this.worth(t); this.towers.splice(i, 1); this.events.push({ e: 'sell', tower: t.id, x: t.x, y: t.y }); }
     else if (c.c === 'slot') { const t = this.towers.find(t => t.id === c.tower), y = s.crew[c.yeti]; if (!t || !y) return; const had = this.towers.find(o => o.yeti === y);
       if (had) { had.yeti = null; had.ops = opsOf(null); had.range = this.reach(had); if (had === t) return; } t.yeti = y; t.ops = opsOf(y); t.shots = 0; t.range = this.reach(t); this.events.push({ e: 'slot', tower: t.id, x: t.x, y: t.y }); }
-    else if (c.c === 'valve') { if (s.valveReady > 0) return this.nope('cooling'); s.valve = other(s.valve); s.valveReady = 3; this.events.push({ e: 'valve', side: s.valve }); if (s.cards.includes('flashFreeze')) this.freeze(); }
+    else if (c.c === 'valve') { if (s.valveReady > 0) return this.nope('cooling'); s.valve = other(s.valve); s.valveReady = 3; this.turned = s.t; this.events.push({ e: 'valve', side: s.valve }); if (s.cards.includes('flashFreeze')) this.freeze(); }
     else if (c.c === 'weir') { if (c.side !== 0 && c.side !== 1) return; if (s.weirReady[c.side] > 0) return this.nope('cooling'); const cell = this.weirCells[c.side], ch = this.channels[c.side], shut = s.weirs[c.side] = !s.weirs[c.side]; s.weirReady[c.side] = 1.2;
       this.events.push({ e: 'weir', side: c.side, closed: shut }); if (shut) ch.shut.add(cell); else this.burst(c.side, cell); }
     else if (c.c === 'portableWeir') { const cell = Math.floor(c.at); if ((c.side !== 0 && c.side !== 1) || !(cell > 2 && cell < CELLS - 2) || s.portable.some(p => p.side === c.side)) return this.nope('busy'); if (s.supply.portableWeir > 0) s.supply.portableWeir--; else if (!this.pay(PRICES.portableWeir)) return;
@@ -87,12 +87,12 @@ export class Sim {
     else if (c.c === 'next' && s.phase === 'calm' && s.wave < WAVES.length) { s.shards += Math.floor(Math.max(0, s.countdown) * 2); s.countdown = 0; }
   }
   worth(t: Tower) { const u = PRICES.upgrade[t.kind]; return Math.floor(.7 * (PRICES.build[t.kind] + (t.level > 1 ? u[0] : 0) + (t.level > 2 ? u[1] : 0) + (t.final ? PRICES.final[t.kind][t.final - 1] : 0))); }
-  private reach(t: Machine) { return (RANGE[t.kind] + (t.level - 1) * 25 + (t.final ? 30 : 0)) * t.ops.range; }
+  private reach(t: Machine) { return (RANGE[t.kind] + (t.level - 1) * 25 + (t.final ? 30 : 0)) * t.ops.range * (t.ops.high && t.y < 1100 ? 1.25 : 1); }
 
   private runWaves() {
     const s = this.s;
     if (s.phase === 'calm') { if (s.wave > 0 || this.towers.length) s.countdown -= STEP; if (s.countdown > 0 || s.wave >= WAVES.length) return;
-      this.waveTime = 0; this.queue = WAVES[s.wave].flatMap(([kind, n, side, gap, first]) => Array.from({ length: n }, (_, i) => ({ at: first + (i + (i ? (this.rand() - .5) * .6 : 0)) * gap, kind, side }))).sort((a, b) => a.at - b.at); s.wave++; s.phase = 'wave'; s.countdown = 0; this.events.push({ e: 'wave', n: s.wave }); }
+      this.waveTime = 0; this.queue = WAVES[s.wave].flatMap(([kind, n, side, gap, first]) => Array.from({ length: n }, (_, i) => ({ at: first + (i + (i ? (this.rand() - .5) * .6 : 0)) * gap, kind, side }))).sort((a, b) => a.at - b.at); s.wave++; s.phase = 'wave'; s.countdown = 0; if (s.wave > 1) this.clean = this.leaked ? 0 : this.clean + 1; this.leaked = false; if (s.supply.portableWeir < 3 && this.towers.some(t => t.ops.gate)) s.supply.portableWeir++; this.events.push({ e: 'wave', n: s.wave }); }
     if (s.phase !== 'wave') return;
     this.waveTime += STEP;
     while (this.queue.length && this.queue[0].at <= this.waveTime) { const { kind, side } = this.queue.shift()!, k = ENEMIES[kind], heat = Math.round(k.heat * tougher(s.wave)), at = this.roads[side].at(0); const c = s.coming[side]; c.splice(c.indexOf(kind), 1);
@@ -136,20 +136,29 @@ export class Sim {
       if (e.frozen > 0) { e.frozen = Math.max(0, e.frozen - STEP); speed = 0; } if (e.stun > 0) speed = 0;
       if (shove) e.slide = Math.max(e.slide, e.slide + (shove - e.slide) * .3); else e.slide *= SETTLE; if (e.slide < 4) e.slide = 0;
       e.pos = Math.max(0, e.pos + (speed * Math.max(0, 1 - e.slide / 60) - e.slide) * STEP / len); [e.x, e.y] = this.stand(e);
-      if (e.heat <= 0) { gone.add(e.id); this.cooledCount++; s.shards += k.shards; s.lofi.pop = Math.min(1, s.lofi.pop + .025); const tub = (this.cooledCount - 1) % this.setup.layout.tubs.length; s.soaking = [...s.soaking.filter(q => q.tub !== tub), { yeti: e.yeti, tub }]; this.events.push({ e: 'cooled', enemy: { ...e }, tub }); }
-      else if (e.pos >= 1) { gone.add(e.id); s.lives -= k.lives; this.events.push({ e: 'leak', enemy: { ...e } }); }
+      if (e.heat <= 0) { gone.add(e.id); this.cooledCount++; s.shards += k.shards; for (const t of this.towers) if (t.ops.skim && far(e.x, e.y, t.x, t.y) < t.range && this.rand() < t.ops.skim) s.shards += 2; s.lofi.pop = Math.min(1, s.lofi.pop + .025); const tub = (this.cooledCount - 1) % this.setup.layout.tubs.length; s.soaking = [...s.soaking.filter(q => q.tub !== tub), { yeti: e.yeti, tub }]; this.events.push({ e: 'cooled', enemy: { ...e }, tub }); }
+      else if (e.pos >= 1) { gone.add(e.id); s.lives -= k.lives; this.leaked = true; this.events.push({ e: 'leak', enemy: { ...e } }); }
     }
     if (gone.size) this.enemies = this.enemies.filter(e => !gone.has(e.id));
     for (const v of this.vents) v.wait -= STEP; this.vents = this.vents.filter(v => v.wait > 0);
   }
 
   /** Takes heat off a yeti. Thin jets boil away on a Boil-Over unless it was just rung by a Resonance Bell. */
-  private cool(e: Climber, amount: number, by: Shot['kind'] | 'flood' | 'ford' | 'pop') {
-    if (e.heat <= 0) return; if (e.rung > 0) amount *= 1.3; if (e.frozen > 0) amount *= 1.25;
+  private cool(e: Climber, amount: number, by: Shot['kind'] | 'flood' | 'ford' | 'pop', o?: Ops) {
+    if (e.heat <= 0) return; if (o) amount *= this.keen(o, e); if (e.rung > 0) amount *= 1.3; if (e.frozen > 0) amount *= 1.25;
     if (e.kind === 'boilover' && (by === 'jet' || by === 'ford') && e.rung <= 0) { amount *= .25; if (e.shake <= 0) { e.shake = .5; this.events.push({ e: 'evaporate', x: e.x, y: e.y });
       if (this.s.cards.includes('steamToSnow')) { const back = this.roads[e.side].at(e.pos - 60 / this.roads[e.side].len); this.patch('snow', e.side, back[0], back[1], 95, 4); this.events.push({ e: 'snow', x: back[0], y: back[1] }); } } }
     e.heat -= amount; if (by !== 'ford' && by !== 'flood') this.events.push({ e: 'hit', x: e.x, y: e.y, amount, kind: by === 'pop' ? 'ladle' : by });
   }
+  private keen(o: Ops, e: Climber) { const v = o.vs; let k = o.grows ? 1 + .05 * Math.min(5, this.clean) : 1; if (v.wet && e.wet > 0) k *= v.wet; if (v.boss && e.kind === 'volcanic') k *= v.boss; if (v.heavy && e.max > 200) k *= v.heavy; if (v.fresh && e.heat >= e.max) k *= v.fresh;
+    if (v.stopped && (e.stun > 0 || e.frozen > 0)) k *= v.stopped; if (v.hot && e.heat > e.max * .75) k *= v.hot; return k; }
+  private price(t: Machine, n: number) { return Math.round(n * Math.min(t.ops.price, ...this.towers.filter(q => q !== t && q.yeti?.aura === 'Mystic Scroll' && far(q.x, q.y, t.x, t.y) < 330).map(() => .9))); }
+  /** The things a yeti does on every n-th shot of its machine. */
+  private tricks(t: Machine, lead: Climber, inside: Climber[], force: number) { const due = (k: Trick) => t.ops.every.some(([n, what]) => what === k && t.shots % n === 0), o = t.ops, base = Math.max(force, 12);
+    if (due('frost') || due('pierce')) { const cut = due('pierce'); for (const e of this.along(t, lead)) { this.cool(e, base * (cut ? 2 : 1.4), 'beam', o); if (!cut) e.slow = Math.max(e.slow, 2.5); } this.fly(t, 'beam', lead.x, lead.y, .2, 0, 0, 0); }
+    if (due('big')) this.cool(lead, base * .5, 'jet', o); if (due('twice')) this.cool(lead, base, 'jet', o); if (due('open')) lead.rung = Math.max(lead.rung, 2.5); if (due('stall')) this.stun(lead, .8); if (due('slow')) for (const e of inside) if (far(e.x, e.y, lead.x, lead.y) < 110) e.slow = Math.max(e.slow, 1.8);
+    if (due('second')) { const q = inside.find(e => e !== lead); if (q) this.fly(t, 'jet', q.x, q.y, .2, q.id, base * .8, 0); } if (due('push')) for (const e of inside) if (far(e.x, e.y, lead.x, lead.y) < 130) this.knock(e, 34 * o.shove); if (due('back')) this.knock(lead, 190);
+    if (due('ripple')) for (const e of inside) this.cool(e, base * .3, 'spray', o); if (due('puddle')) this.patch('puddle', lead.side, lead.x, lead.y, 70, 3); if (due('ice')) this.patch('ice', lead.side, lead.x, lead.y, 80, 2.5); }
   private knock(e: Climber, by: number) { if (e.frozen > 0) return; e.slide = Math.max(e.slide, by * (e.kind === 'volcanic' ? .15 : e.kind === 'boilover' ? .6 : 1) * (1 - SETTLE) / STEP); }
   /** Where it stands: its place along the road, off to its own side, back in the middle at both ends. */
   private stand(e: Climber): [number, number] { const road = this.roads[e.side], [x, y] = road.at(e.pos), a = road.at(Math.max(0, e.pos - .01)), b = road.at(Math.min(1, e.pos + .01)), dx = b[0] - a[0], dy = (b[1] - a[1]) / GROUND, d = Math.sqrt(dx * dx + dy * dy) || 1, off = e.lane * Math.min(1, e.pos * 12, (1 - e.pos) * 8); return [x - dy / d * off, y + dx / d * off * GROUND]; }
@@ -159,11 +168,12 @@ export class Sim {
   private runTowers() {
     const s = this.s;
     for (const t of this.towers) {
-      const ch = this.channels[t.side], o = t.ops, live = this.frozen > 0 ? 0 : ch.v[t.cell], near = this.towers.some(q => q.kind === 'siphon' && t.kind === 'wheel' && far(q.x, q.y, t.x, t.y) < 260);
-      const wants = t.kind === 'bell' ? 1 : Math.min(1.5, live) + (near ? .3 : 0) + (o.spring === 3 ? .6 : 0); t.power += (Math.min(1.6, wants) - t.power) * .12; t.blinded = Math.max(0, t.blinded - STEP);
+      const ch = this.channels[t.side], o = t.ops, live = this.frozen > 0 && !o.warm ? 0 : ch.v[t.cell], near = this.towers.some(q => q.kind === 'siphon' && t.kind === 'wheel' && far(q.x, q.y, t.x, t.y) < 260);
+      const wants = t.kind === 'bell' ? 1 : Math.max(o.dry, Math.min(1.5, live)) + (near ? .3 : 0); t.power += (Math.min(1.6, wants) - t.power) * .12; t.cheaper = this.price(t, 1000) / 1000; t.blinded = o.clear ? 0 : Math.max(0, t.blinded - STEP);
       if (t.blinded > 0) continue;
-      const rank = t.final ? 2 + t.final : t.level - 1, force = FORCE[t.kind][rank] * o.force, pace = (t.kind === 'siphon' ? (t.power < .1 ? 0 : .2 + .9 * t.power) /* a dry pipe sprays nothing */ : t.kind === 'mortar' ? .2 + .8 * t.power : 1) * o.pace;
-      if (o.rain) for (const e of this.enemies) if (e.side === t.side && far(e.x, e.y, t.roadX, t.roadY) < 130) { e.wet = 2; this.cool(e, 7 * STEP, 'ford'); }
+      const w = o.when, help = this.towers.reduce((k, q) => q !== t && q.ops.near > 1 && far(q.x, q.y, t.x, t.y) < 330 ? Math.max(k, q.ops.near) : k, 1), hurry = (w.valve && s.t - this.turned < 5 ? w.valve : 1) * (w.low && s.lives * 2 < s.maxLives ? w.low : 1) * (w.danger && this.enemies.some(e => e.pos > .75) ? w.danger : 1) * (w.boss && this.enemies.some(e => e.kind === 'volcanic') ? w.boss : 1);
+      const rank = t.final ? 2 + t.final : t.level - 1, force = FORCE[t.kind][rank] * o.force, pace = (t.kind === 'siphon' ? (t.power < .1 ? 0 : .2 + .9 * t.power) /* a dry pipe sprays nothing */ : t.kind === 'mortar' ? .2 + .8 * t.power : 1) * o.pace * help * hurry;
+      if (o.rain || o.tax) for (const e of this.enemies) if (e.side === t.side && far(e.x, e.y, t.roadX, t.roadY) < 130) { e.wet = 2; this.cool(e, o.rain * STEP, 'ford'); if (o.tax && e.kind === 'volcanic') t.earn += STEP; }
       t.cooldown -= STEP * pace; if (t.kind === 'wheel') this.earn(t);
       if (t.cooldown > 0) continue;
       const inside = this.enemies.filter(e => e.heat > 0 && far(e.x, e.y, t.x, t.y) < t.range);
@@ -171,17 +181,15 @@ export class Sim {
       const first = (a: Climber, b: Climber) => b.pos - a.pos, thick = (e: Climber) => e.kind === 'boilover' && e.rung <= 0 ? 1 : 0;
       t.cooldown = REST[t.kind][t.final];
       if (t.kind === 'siphon') { inside.sort((a, b) => thick(a) - thick(b) || first(a, b)); const shotsAt = t.final === 2 ? inside.slice(0, 3) : inside.slice(0, 1), lead = shotsAt[0]; this.aim(t, lead.x, lead.y); t.shots++;
-        const beam = o.beam && t.shots % 5 === 0;
-        if (t.final === 1 || beam) { const amount = beam ? force * 2.4 : force; for (const e of this.along(t, lead)) { this.cool(e, amount, beam ? 'beam' : 'jet'); if (beam) e.slow = 2.5; else e.wet = 2; } this.fly(t, beam ? 'beam' : 'jet', lead.x, lead.y, .18, 0, 0, 0); }
+        if (t.final === 1) { for (const e of this.along(t, lead)) { this.cool(e, force, 'jet', o); e.wet = 2; } this.fly(t, 'jet', lead.x, lead.y, .18, 0, 0, 0); }
         else for (const e of shotsAt) this.fly(t, 'jet', e.x, e.y, .16, e.id, force, 0);
-        this.events.push({ e: 'fire', tower: t.id, kind: 'siphon', x: lead.x, y: lead.y }); }
-      else if (t.kind === 'mortar') { const reach = inside.filter(e => far(e.x, e.y, t.x, t.y) > 130); if (!reach.length) { t.cooldown = .2; continue; } inside.splice(0, inside.length, ...reach); inside.sort((a, b) => thick(b) - thick(a) || first(a, b)); const e = inside[0], road = this.roads[e.side], ahead = e.stun > 0 || e.frozen > 0 ? 0 : 50 /* aimed by eye at a walking pace, so runners slip past */, at = road.at(e.pos + ahead / road.len); this.aim(t, at[0], at[1]); t.shots++;
-        const beam = o.beam && t.shots % 5 === 0; if (beam) { for (const q of this.along(t, e)) { this.cool(q, force, 'beam'); q.slow = 2.5; } this.fly(t, 'beam', e.x, e.y, .2, 0, 0, 0); }
-        this.fly(t, 'slush', at[0], at[1], .8, 0, force, (t.final === 1 ? 130 : 92) * (o.rain ? 1.5 : 1), t.final === 1 ? 75 : 12, t.final === 2); this.events.push({ e: 'fire', tower: t.id, kind: 'mortar', x: at[0], y: at[1] }); }
-      else if (t.kind === 'bell') { t.shots++; for (const e of inside) { this.cool(e, force, 'spray'); this.knock(e, 24 + t.level * 5); this.stun(e, t.final === 2 ? .9 : .2); e.rung = Math.max(e.rung, t.final === 1 ? 4 : 1.2); if (o.beam && t.shots % 5 === 0) e.slow = 2.5; } for (const q of this.towers) if (far(q.x, q.y, t.x, t.y) < t.range) q.blinded = 0;
+        this.events.push({ e: 'fire', tower: t.id, kind: 'siphon', x: lead.x, y: lead.y }); this.tricks(t, lead, inside, force); }
+      else if (t.kind === 'mortar') { const reach = inside.filter(e => far(e.x, e.y, t.x, t.y) > 130); if (!reach.length) { t.cooldown = .2; continue; } inside.splice(0, inside.length, ...reach); inside.sort((a, b) => thick(b) - thick(a) || first(a, b)); const e = inside[0], road = this.roads[e.side], ahead = e.stun > 0 || e.frozen > 0 ? 0 : o.swift ? ENEMIES[e.kind].speed * (e.slow > 0 ? .55 : 1) * .8 : 50 /* aimed by eye at a walking pace, so runners slip past */, at = road.at(e.pos + ahead / road.len); this.aim(t, at[0], at[1]); t.shots++;
+        this.tricks(t, e, inside, force * .5); this.fly(t, 'slush', at[0], at[1], .8, 0, force, (t.final === 1 ? 130 : 92) * o.wide, (t.final === 1 ? 75 : 12) * o.shove, t.final === 2); this.events.push({ e: 'fire', tower: t.id, kind: 'mortar', x: at[0], y: at[1] }); }
+      else if (t.kind === 'bell') { t.shots++; for (const e of inside) { this.cool(e, force, 'spray', o); this.knock(e, (24 + t.level * 5) * o.shove); this.stun(e, t.final === 2 ? .9 : .2); e.rung = Math.max(e.rung, t.final === 1 ? 4 : 1.2); } this.tricks(t, inside.sort(first)[0], inside, force); for (const q of this.towers) if (far(q.x, q.y, t.x, t.y) < t.range) q.blinded = 0;
         this.events.push({ e: 'fire', tower: t.id, kind: 'bell', x: t.x, y: t.y }); this.events.push({ e: 'ring', tower: t.id, x: t.x, y: t.y, r: t.range }); }
-      else if (t.power > .15) { const lead = inside.sort(first)[0]; this.aim(t, lead.x, lead.y); t.shots++; for (const e of inside) { this.cool(e, force * t.power, 'spray'); e.wet = Math.max(e.wet, 1.5); if (t.final === 2) e.slow = 1; if (o.beam && t.shots % 5 === 0) e.slow = 2.5; }
-        this.fly(t, 'spray', lead.x, lead.y, .35, 0, 0, 0); this.events.push({ e: 'fire', tower: t.id, kind: 'wheel', x: lead.x, y: lead.y }); }
+      else if (t.power > .15) { const lead = inside.sort(first)[0]; this.aim(t, lead.x, lead.y); t.shots++; for (const e of inside) { this.cool(e, force * t.power, 'spray', o); e.wet = Math.max(e.wet, 1.5); if (t.final === 2) e.slow = 1; }
+        this.fly(t, 'spray', lead.x, lead.y, .35, 0, 0, 0); this.events.push({ e: 'fire', tower: t.id, kind: 'wheel', x: lead.x, y: lead.y }); this.tricks(t, lead, inside, force); }
     }
   }
   private earn(t: Machine) { if (this.s.phase !== 'wave') return; t.earn += STEP * t.power * (t.final === 1 ? 2 : 1) * (1 + .4 * (t.level - 1)); if (t.earn >= 3) { t.earn -= 3; this.s.shards += 5; } }
@@ -191,11 +199,11 @@ export class Sim {
   private fly(t: Machine, kind: Shot['kind'], tx: number, ty: number, time: number, target: number, amount: number, r: number, knock = 0, ice = false) { this.shots.push({ id: this.ids++, kind, x: t.x, y: t.y, z: 90, tx, ty, left: time, total: time, from: [t.x, t.y], target, amount, r, tower: t.id, knock, ice }); }
 
   private runShots() {
-    for (const q of this.shots) { q.left -= STEP; const target = q.target ? this.enemies.find(e => e.id === q.target) : null; if (target) { q.tx = target.x; q.ty = target.y; }
+    for (const q of this.shots) { q.left -= STEP; const o = this.towers.find(t => t.id === q.tower)?.ops; const target = q.target ? this.enemies.find(e => e.id === q.target) : null; if (target) { q.tx = target.x; q.ty = target.y; }
       const k = Math.min(1, 1 - q.left / q.total); q.x = q.from[0] + (q.tx - q.from[0]) * k; q.y = q.from[1] + (q.ty - q.from[1]) * k; q.z = 90 * (1 - k) + (q.kind === 'slush' ? 4 * 190 * k * (1 - k) : 40 * k);
       if (q.left > 0) continue;
-      if (target) { this.cool(target, q.amount, q.kind); target.wet = 2; }
-      if (q.r) { let side: Side = 0, hit = false; for (const e of this.enemies) { const d = far(e.x, e.y, q.tx, q.ty); if (d >= q.r) continue; this.cool(e, q.amount * (d < q.r * .45 ? 1 : .45) * (e.rung > 0 ? 1.25 : 1) * (e.snow > 0 ? .35 : 1), 'slush'); e.snow = 1.6; e.wet = 2.5; e.slow = Math.max(e.slow, 1); this.knock(e, q.knock); side = e.side; hit = true; }
+      if (target) { this.cool(target, q.amount, q.kind, o); target.wet = 2; }
+      if (q.r) { let side: Side = 0, hit = false; for (const e of this.enemies) { const d = far(e.x, e.y, q.tx, q.ty); if (d >= q.r) continue; this.cool(e, q.amount * (d < q.r * .45 ? 1 : .45) * (e.rung > 0 ? 1.25 : 1) * (e.snow > 0 ? .35 : 1), 'slush', o); e.snow = 1.6; e.wet = 2.5; e.slow = Math.max(e.slow, 1); this.knock(e, q.knock); side = e.side; hit = true; }
         this.events.push({ e: 'splash', x: q.tx, y: q.ty }); if (q.ice) { if (!hit) side = q.tx < 540 ? 0 : 1; this.patch('ice', side, q.tx, q.ty, 90, 4); } }
     }
     this.shots = this.shots.filter(q => q.left > 0);

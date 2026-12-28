@@ -34,7 +34,7 @@ export type CardKind = 'flashFreeze' | 'steamToSnow' | 'upwardSiphon';
 export interface Traits { id: number; fur: string; eyes: string; mouth: string; head: string; clothes: string; aura: string; face: string; one?: string }
 
 export interface Enemy { id: number; kind: EnemyKind; yeti: Traits; side: Side; pos: number /* 0 bottom .. 1 well */; x: number; y: number; heat: number; max: number; wet: number; frozen: number; slow: number; stun: number }
-export interface Tower { id: number; pad: number; kind: TowerKind; level: 1 | 2 | 3; final: 0 | 1 | 2; x: number; y: number; aim: number /* radians */; power: number /* 0..1, water reaching it */; cooldown: number; range: number; yeti: Traits | null; blinded: number }
+export interface Tower { id: number; pad: number; kind: TowerKind; level: 1 | 2 | 3; final: 0 | 1 | 2; x: number; y: number; aim: number /* radians */; power: number /* 0..1, water reaching it */; cooldown: number; range: number; yeti: Traits | null; blinded: number; cheaper?: number /* what its next upgrade costs against the price list: 1, or less with some yetis */ }
 export interface Shot { id: number; kind: 'jet' | 'slush' | 'spray' | 'ladle' | 'beam'; x: number; y: number; z: number /* height above ground */; tx: number; ty: number }
 export interface Patch { id: number; kind: 'ice' | 'snow' | 'puddle'; side: Side; x: number; y: number; r: number; left: number }
 export interface Drop { id: number; side: Side; x: number; y: number }

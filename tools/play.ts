@@ -8,10 +8,10 @@ const t = (id: number, o: Partial<Traits>): Traits => ({ id, fur: 'White', eyes:
 const crew = [t(1, {}), t(2, { head: 'Storm Cloud', clothes: 'Lab Coat', aura: 'Aurora Borealis' }), t(3, { eyes: 'Ice Laser', head: 'Viking Helmet', clothes: 'Lofi Hoodie' })];
 export const ledger: Record<string, number> = {}; const cool = (Sim.prototype as any).cool; // who does the cooling, by kind of water
 (Sim.prototype as any).cool = function (e: { heat: number }, n: number, by: string) { const h = Math.max(0, e.heat); cool.call(this, e, n, by); ledger[by] = (ledger[by] ?? 0) + h - Math.max(0, e.heat); };
-type Plan = { order: [number, TowerKind][]; final: 1 | 2; water: 'still' | 'smart' | 'flip'; lofi: boolean; crew: boolean; weirs: boolean; every?: number /* steps between looks: 15 is a machine, 75 is a person */ };
+type Plan = { order: [number, TowerKind][]; final: 1 | 2; water: 'still' | 'smart' | 'flip'; lofi: boolean; crew: boolean; weirs: boolean; crewOf?: Traits[]; every?: number /* steps between looks: 15 is a machine, 75 is a person */ };
 const wants = (s: GameState): Side => { const danger = [0, 0]; for (const e of s.enemies) danger[e.side] += e.heat * (.4 + e.pos); return danger[0] > danger[1] ? 0 : 1; };
 export function play(p: Plan, seed: number) {
-  const sim = new Sim({ layout, crew, crowd: Array.from({ length: 40 }, (_, i) => t(10 + i, {})), boss: t(99, { one: 'Volcanic' }), seed }); let shots = 0;
+  const sim = new Sim({ layout, crew: p.crewOf ?? crew, crowd: Array.from({ length: 40 }, (_, i) => t(10 + i, {})), boss: t(99, { one: 'Volcanic' }), seed }); let shots = 0;
   for (let n = 0; n < 30 * 900; n++) { const s = sim.look() as GameState, out: Command[] = [];
     if (s.phase === 'won' || s.phase === 'lost') break;
     if (s.phase === 'cards') { sim.step([{ c: 'card', pick: 0 }]); continue; }
