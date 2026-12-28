@@ -1,8 +1,9 @@
-import { CELLS, WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
 import type { UiPart } from '../parts.ts'
-import { CARDS, TOWERS } from '../../shared/names.ts'
+import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
-import { centerY, path } from '../stage/path.ts'
+import { available, itemName, placement, supply, type Item } from './placement.ts'
+import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
 import { towerIcon } from '../towers/index.ts'
 import './ui.css'
@@ -27,51 +28,68 @@ function perk(y: Traits) {
   const powers = powersOf(y)
   const power = powers.find(p=>p.trait === 'Storm Cloud' || p.trait === 'Ice Laser') ?? powers[0]
   if (!power) return [y.fur,'Work the machine']
-  if (power.trait === 'Storm Cloud') return ['Storm cloud','Rain wets the road']
-  if (power.trait === 'Ice Laser') return ['Ice laser','5th shot slows yetis']
-  if (power.trait === 'None') return ['Living spring','Feed the channel']
-  return [power.trait[0]+power.trait.slice(1).toLowerCase(),power.words]
+  return [power.trait==='None' ? 'Living spring' : 'Yeti '+y.id, power.words]
 }
 const machine = (kind: TowerKind, level = 1, final = 0) =>
   `<img draggable="false" src="${towerIcon(kind,level,final)}" alt="${named(kind,final)}">`
+const visitors = {...CLIMBERS,...BOSSES}
+function read(key:string) {
+  try { return localStorage.getItem('tidepeak.'+key) } catch { return null }
+}
+function remember(key:string,value:string) {
+  try { localStorage.setItem('tidepeak.'+key,value) } catch { /* local memory still works */ }
+}
+function seenKinds():Set<EnemyKind> {
+  try { return new Set(JSON.parse(read('seen')??'[]')) } catch { return new Set() }
+}
 let font: FontFace | undefined
 
 export class Ui implements UiPart {
   private root = document.createElement('div')
   private find = (s: string) => this.root.querySelector<HTMLElement>(s)!
   private layout: Layout
-  private channels: ReturnType<typeof path>[]
+  private placing?: Item
+  private bagState = ''
   private prices: Prices
   private send: (c: Command) => void
   private now!: GameState
   private controls: HTMLElement
   private sound: HTMLButtonElement
   private portraits = new Map<number,Promise<HTMLCanvasElement>>()
-  private arrivals = ['', '']
+  private arrivals: string[] = []
+  private seen=seenKinds()
+  private noticeUntil=0
   private selectedPad = 0
+  private selectedTower?: Tower
+  private handles = new Map<number,HTMLButtonElement>()
   private hold?: number
   private speed: HTMLButtonElement
   private menu: HTMLElement
   private guide: HTMLElement
   private modal: HTMLElement
-  private pop: HTMLButtonElement
-  private gate: HTMLButtonElement
+  private pop!: HTMLButtonElement
+  private bag: HTMLButtonElement
   private next: HTMLButtonElement
   private observer: ResizeObserver
   private anchor?: Point
-  private cooled = 0
+  private leaked?: EnemyKind
   private lastTime = -1
   private guided = false
+  private firstCalm = true
+  private levelUntil = 0
+  private guidePad=0
+  private guideValve=0
   private phase = ''
   private charge = -1
-  private stock = -1
+  private captain = ''
+  private hand = ''
+  private tipTimer?: number
   private counters: NodeListOf<Element>
   private bonus: HTMLElement
   private lastShards = -1
 
   constructor(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void) {
     this.layout = layout
-    this.channels = layout.channels.map(path)
     this.prices = prices
     this.send = send
     if (!font) {
@@ -80,21 +98,29 @@ export class Ui implements UiPart {
     }
     const r = this.root
     r.className = 'tide-ui'
+    r.addEventListener('error',e=>{
+      const img=e.target
+      if (!(img instanceof HTMLImageElement)) return
+      if (img.closest('.portrait')) {img.parentElement!.className='pop scoop';img.src=art('ladle')}
+      else if (img.closest('.arrivals,.notice,.leak') && !img.src.endsWith('/plain.webp')) img.src=art('plain')
+    },true)
     for (const name of ['sign','shelf','ledge','bucket','peg']) r.style.setProperty('--'+name, `url("${art(name)}")`)
     r.innerHTML = `<div class="stats"><span>${icon('well','Lives ')}<b></b></span>
       <span>${icon('wave','Wave ')}<b></b></span><span>${icon('shard','Shards ')}<b></b></span></div>
-      <div class="controls"></div><div class="dock"></div>
+      <div class="handles"></div><div class="friend" hidden></div><div class="controls"></div><div class="dock"></div>
       <div class="arrivals">${layout.ways.map(()=>'<div></div>').join('')}</div>
-      <div class="guide" hidden>${icon('mallet')}${icon('point')}</div>
-      <div class="menu" hidden></div><div class="modal" hidden></div>`
+      <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+      <div class="lesson" hidden></div><div class="notice" role="status" hidden></div><div class="guide" hidden>${icon('mallet')}${icon('point')}</div>
+      <div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="modal" hidden></div>`
     this.counters = r.querySelectorAll('.stats b')
     this.menu = this.find('.menu')
     this.guide = this.find('.guide')
     this.modal = this.find('.modal')
-    this.pop = button('pop', `<i></i>${icon('ladle','Lofi’s Pop')}`, () => this.act({c:'pop'}))
-    this.gate = button('gate', icon('gate','Portable gate ')+'<b></b>', () => this.place())
+    this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
+    this.bag.setAttribute('aria-label','Supplies and traps')
+    this.bag.setAttribute('aria-expanded','false')
     this.next = button('call sign', 'Call now<span>+<b></b>'+icon('shard',' shards')+'</span>', () => this.act({c:'next'}))
-    this.find('.dock').append(this.gate,this.next,this.pop)
+    this.find('.dock').append(this.bag,this.next)
     this.bonus = this.find('.call b')
     const pause = button('pause','<i></i>',()=>this.act({c:'pause'}))
     pause.setAttribute('aria-label','Pause')
@@ -114,27 +140,38 @@ export class Ui implements UiPart {
   }
 
   update(s: GameState, events: GameEvent[]) {
+    if (s.t<this.lastTime) {
+      if (!this.firstCalm) this.guided=true
+      this.levelUntil=0
+      this.leaked=undefined
+      this.close()
+    }
     this.now = s
-    if (s.t < this.lastTime || ((this.phase === 'won' || this.phase === 'lost') && this.phase !== s.phase)) this.cooled = 0
     this.lastTime = s.t
     for (const event of events) {
-      if (event.e === 'cooled') this.cooled++
-      if (event.e === 'valve' && !this.guided) {
-        this.guided = true
-        try { localStorage.setItem('tidepeak.guide','1') } catch { /* private frame */ }
-      }
-    }
-    if (!this.phase) {
-      try { this.guided ||= !!localStorage.getItem('tidepeak.guide') } catch { /* private frame */ }
+      if (event.e === 'leak') this.leaked=event.enemy.kind
+      if (event.e === 'valve') this.guided=true
     }
     const {title,paused,speed,sound,best} = s.shell
-    const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') : s.phase
+    if (!title && s.shell.screen!=='fight') {
+      if (!this.root.hidden) {this.close();this.root.hidden=true;this.phase=''}
+      return
+    }
+    if (this.root.hidden) {this.root.hidden=false;this.position()}
+    const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') :
+      s.phase==='won'||s.phase==='lost' ? s.phase+':'+JSON.stringify(s.shell.reward) : s.phase
     if (this.phase !== phase) {
       this.phase = phase
       this.modal.hidden = phase === 'wave' || phase === 'calm'
       this.modal.classList.toggle('start',title)
       this.controls.hidden = !this.modal.hidden
-      this.find('.arrivals').hidden = phase !== 'calm'
+      this.find('.handles').hidden=!this.modal.hidden
+      if (!this.modal.hidden) this.find('.friend').hidden=true
+      this.find('.arrivals').hidden = !this.modal.hidden
+      this.find('.notice').hidden = true
+      this.find('.heat').hidden = true
+      this.find('.tokens').hidden = !this.modal.hidden
+      this.find('.lesson').hidden = true
       if (!title && this.sound.parentElement !== this.controls) this.speed.before(this.sound)
       this.modal.replaceChildren()
       this.find('.stats').hidden = this.find('.dock').hidden = !this.modal.hidden
@@ -149,8 +186,9 @@ export class Ui implements UiPart {
             if (best) intro.insertAdjacentHTML('beforeend',`<span class="best">${icon('well','Best ')}${best}</span>`)
             intro.append(button('sign','Play',()=>this.send({c:'play'})),this.sound)
           } else {
+            this.modal.innerHTML='<strong>Paused</strong>'
             this.modal.append(button('sign','Continue',()=>this.send({c:'pause'})),
-              button('restart','Start again',()=>this.send({c:'again'})))
+              button('restart','Start again',()=>this.send({c:'again'})),this.go('map'))
           }
         }
         else if (s.phase === 'cards') this.cards(s.offer)
@@ -163,52 +201,199 @@ export class Ui implements UiPart {
     }
     if (!this.modal.hidden) return
     text(this.speed,speed+'×')
+    const friend=this.find('.friend')
+    const status=s.shell.friend?.state ?? (s.mate?'here':'')
+    if (friend.hidden===!!status) friend.hidden=!status
+    if (friend.dataset.status!==status) {
+      friend.dataset.status=status
+      text(friend,status==='gone'?'Friend left':status==='waiting'?'Waiting':'Friend here')
+    }
     const calm = s.phase === 'calm'
-    if (calm) this.preview(s.coming)
+    const hand=s.cards.join(',')
+    if (hand!==this.hand) {
+      this.hand=hand
+      const tokens=this.find('.tokens')
+      tokens.replaceChildren()
+      for (const k of new Set(s.cards)) {
+        const b=button('token',icon(k),()=>{})
+        this.describe(b,...CARDS[k])
+        tokens.append(b)
+      }
+      tokens.scrollLeft=tokens.scrollWidth
+    }
+    const boss=s.enemies.find(e=>e.boss)
+    const heat=this.find('.heat')
+    if (heat.hidden===!!boss) heat.hidden=!boss
+    if (boss) {
+      const name=visitors[boss.kind][0],percent=Math.max(0,Math.round(100*boss.heat/boss.max))
+      const meter=heat.lastElementChild!
+      text(heat.firstElementChild!,name)
+      if (meter.getAttribute('aria-label')!==name) meter.setAttribute('aria-label',name)
+      if (meter.getAttribute('aria-valuenow')!==String(percent)) {
+        meter.setAttribute('aria-valuenow',String(percent))
+        heat.style.setProperty('--heat',percent+'%')
+      }
+    }
+    this.preview(s.coming)
+    const notice=this.find('.notice')
+    if (!notice.hidden && s.t>=this.noticeUntil) notice.hidden=true
+    if (notice.hidden && this.menu.hidden) {
+      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind))
+      if (newcomer) {
+        const k=newcomer.kind, [name,line]=visitors[k]
+        notice.innerHTML=icon(k)+`<div><b>${name}</b>${line}</div>`
+        notice.hidden=false
+        this.noticeUntil=s.t+4.5*speed
+        this.seen.add(k)
+        remember('seen',JSON.stringify([...this.seen]))
+      }
+    }
     const [lives,wave,shards] = this.counters
     text(lives,s.lives)
     text(shards,s.shards)
-    text(wave,`${s.wave + Number(calm)}/${s.waves}${calm ? ' · '+Math.ceil(s.countdown)+'s' : ''}`)
+    const number=s.wave+Number(calm)
+    text(wave,`${number}${s.waves?'/'+s.waves:''}${calm ? ' · '+Math.ceil(s.countdown)+'s' : ''}`)
     if (this.next.hidden === calm) this.next.hidden = !calm
     if (calm) text(this.bonus,Math.max(0,Math.floor(s.countdown*2)))
+    const captain=CAPTAINS[s.captain.kind]
+    if (s.captain.kind!==this.captain) {
+      this.captain=s.captain.kind
+      this.charge=-1
+      const img='captain-'+this.captain
+      const pop=button('pop portrait','<i></i>'+icon(img)+'<b></b>',()=>{if (this.charge===100) this.act({c:'pop'})})
+      this.describe(pop,captain.name+' · '+captain.move[0],captain.move[1])
+      if (this.pop) this.pop.replaceWith(pop)
+      else this.find('.dock').append(pop)
+      this.pop=pop
+    }
     const charge = Math.floor(s.captain.pop * 100)
     if (charge !== this.charge) {
       this.charge = charge
-      this.pop.disabled = charge < 100
+      this.pop.setAttribute('aria-disabled',String(charge<100))
       this.pop.style.setProperty('--charge',charge+'%')
-      this.pop.setAttribute('aria-label',charge === 100 ? 'Pop ready' : 'Pop '+charge+'%')
+      text(this.pop.lastElementChild!,charge===100?'Ready':charge+'%')
+      this.pop.setAttribute('aria-label',captain.name+' · '+captain.move[0]+' · '+this.pop.lastElementChild!.textContent)
     }
-    const stock = s.supply.portableWeir ?? 0
-    if (stock !== this.stock) {
-      this.stock = stock
-      this.find('.gate b').innerHTML = stock ? '×'+stock : cost(this.prices.supply.portableWeir)
+    if (!this.menu.hidden && !this.anchor) {
+      const key=this.inventory()
+      if (key!==this.bagState) {
+        if (this.placing) this.place(this.placing)
+        else this.openBag()
+      }
     }
-    const unavailable = s.portable.length >= 2 || (!stock && s.shards < this.prices.supply.portableWeir)
-    if (this.gate.disabled !== unavailable) this.gate.disabled = unavailable
+    this.towerHandles(s)
+    if (this.selectedTower) {
+      const before = this.selectedTower
+      const t=s.towers.find(t=>t.id===before.id)
+      if (!t || t.iced || t.copy) this.close()
+      else if (t.kind!==before.kind || t.cheaper!==before.cheaper || t.level!==before.level || t.final!==before.final || t.yeti?.id!==before.yeti?.id)
+        this.openTower(t,this.anchor!)
+      else if (t.kind==='vault') this.fill(t)
+    } else if (this.anchor && (s.towers.some(t=>t.pad===this.selectedPad) ||
+      (s.twist.k==='dam' && s.twist.smashed.includes(this.selectedPad)))) this.close()
     if (this.lastShards !== s.shards && !this.menu.hidden) {
       for (const b of this.menu.querySelectorAll<HTMLButtonElement>('[data-cost]')) {
         const disabled = Number(b.dataset.cost) > s.shards
-        if (b.disabled !== disabled) b.disabled = disabled
+        if (b.getAttribute('aria-disabled') !== String(disabled)) b.setAttribute('aria-disabled',String(disabled))
       }
     }
     this.lastShards = s.shards
-    const hint = this.guided || !this.menu.hidden || s.wave > 1 ? '' : s.towers.length ? 'valve' : 'pad'
+    this.hints(s,calm)
+  }
+
+  // The canvas releases a charged vault directly. Keep a named target
+  // on the cistern itself so the player can still inspect it or upgrade.
+  private towerHandles(s:GameState,resize=false) {
+    for (const [id,b] of this.handles) {
+      if (!s.towers.some(t=>t.id===id && (t.iced || t.kind==='vault'))) {
+        b.remove()
+        this.handles.delete(id)
+      }
+    }
+    for (const t of s.towers) {
+      if (t.copy || !(t.iced || t.kind==='vault')) continue
+      const id=t.id
+      let b=this.handles.get(id)
+      if (!b || resize) {
+        const w=this.root.clientWidth,h=this.root.clientHeight,scale=Math.min(w/WORLD.w,h/WORLD.playH)
+        const x=w/2+(t.x-WORLD.w/2)*scale,y=centerY(w,h)+(t.y-WORLD.h/2)*scale
+        b?.remove()
+        b=button('handle','',()=>{
+          const live=this.now.towers.find(q=>q.id===id)
+          if (live) this.openTower(live,{x,y})
+        })
+        b.style.cssText=`left:${Math.max(24,Math.min(w-24,x))}px;top:${y}px`
+        this.find('.handles').append(b)
+        this.handles.set(id,b)
+      }
+      const value=t.iced?'×'+t.iced:Math.floor(t.store*100)+'%'
+      if (b.textContent!==value) {
+        b.innerHTML=(t.iced?icon('mallet'):'')+value
+        b.setAttribute('aria-label',t.iced?'Thaw '+named(t.kind)+' · '+t.iced+' left':'Vault menu · '+value+' full')
+      }
+    }
+  }
+
+  private hints(s:GameState,calm:boolean) {
+    const l=this.layout
+    const lesson=this.find('.lesson')
+    if (this.firstCalm && calm) {
+      this.firstCalm=false
+      if (!this.guided) {
+        this.guided=!!read('guide') || s.wave>1
+        remember('guide','1')
+        const open=l.pads.findIndex(p=>p.kind==='land'&&!p.locked && p.at[0]>130 && p.at[0]<950)
+        this.guidePad=open>=0?open:Math.max(0,l.pads.findIndex(p=>!p.locked))
+      }
+      const key='lesson.'+l.id
+      if (!read(key)) {
+        remember(key,'1')
+        this.levelUntil=s.t+5*s.shell.speed
+        text(lesson,LEVELS[l.id][1])
+      }
+    }
+    const show=calm && this.menu.hidden && s.t<this.levelUntil
+    if (lesson.hidden===show) {
+      lesson.hidden=!show
+      if (show) this.position()
+    }
+    if (s.wave>1) this.guided=true
+    const hint = this.firstCalm || this.guided || !this.menu.hidden ? '' : s.towers.length ? 'valve' : 'pad'
     if (this.guide.dataset.hint !== hint) {
       this.guide.dataset.hint = hint
       this.guide.hidden = !hint
+      if (hint==='valve') {
+        const bed=l.pads[s.towers[0].pad]?.bed
+        this.guideValve=Math.max(0,l.valves.findIndex(v=>v.to.includes(bed)))
+      }
       if (hint) this.position()
     }
   }
 
   private preview(coming: GameState['coming']) {
-    coming.forEach((lane,side)=>{
-      const key = lane.join(',')
-      if (this.arrivals[side] === key) return
-      this.arrivals[side] = key
-      const counts = new Map<EnemyKind,number>()
-      for (const k of lane) counts.set(k,(counts.get(k) ?? 0)+1)
-      this.find('.arrivals').children[side].innerHTML = Array.from(counts,([kind,n])=>
-        `<span>${icon(kind,kind)}${n}</span>`).join('')
+    this.layout.ways.forEach((_,side)=>{
+      const lane=coming[side]??[]
+      const key=lane.join(',')
+      if (this.arrivals[side]===key) return
+      this.arrivals[side]=key
+      const counts=new Map<EnemyKind,number>()
+      for (const k of lane) counts.set(k,(counts.get(k)??0)+1)
+      const row=this.find('.arrivals').children[side]
+      row.replaceChildren()
+      if (!counts.size) return
+      const list=[...counts]
+      let page=0
+      const draw=()=>{
+        const visible=list.slice(page,page+3)
+        const html=visible.map(([k,n])=>`<span>${icon(k,visitors[k][0])}${n}</span>`).join('')
+        if (list.length<=3) {row.innerHTML=html;return}
+        const b=button('more',html+'<i>›</i>',()=>{page=page+3>=list.length?0:page+3;draw()})
+        b.setAttribute('aria-label',visible.map(([k,n])=>visitors[k][0]+' '+n).join(', ')+'. More arrivals')
+        const focused=row.contains(document.activeElement)
+        row.replaceChildren(b)
+        if (focused) b.focus()
+      }
+      draw()
     })
   }
 
@@ -216,92 +401,179 @@ export class Ui implements UiPart {
     const {clientWidth:w,clientHeight:h} = this.root
     const scale = Math.min(w/WORLD.w,h/WORLD.playH)
     const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:centerY(w,h)+(y-WORLD.h/2)*scale})
+    if (resize && this.now) this.towerHandles(this.now,true)
+    if (resize && this.placing) this.place(this.placing)
     if (resize && this.anchor) this.anchor = project(this.layout.pads[this.selectedPad].at)
+    const lesson=this.find('.lesson')
+    if (!lesson.hidden) {
+      const p=project(this.layout.spots[0]??this.layout.well)
+      const half=lesson.offsetWidth/2+7
+      lesson.style.left=Math.max(half,Math.min(w-half,p.x))+'px'
+      lesson.style.top=Math.max(this.controls.offsetTop+48,Math.min(h-170,p.y-53))+'px'
+    }
     if (!this.guide.hidden) {
       const pad = this.guide.dataset.hint === 'pad'
-      const p = project(pad ? this.layout.pads[1].at : this.layout.valves[0].at)
-      this.guide.style.left = p.x+'px'
+      const p = project(pad ? this.layout.pads[this.guidePad].at : this.layout.valves[this.guideValve].at)
+      this.guide.style.left = Math.max(28,Math.min(w-(pad?28:75),p.x))+'px'
       this.guide.style.top = p.y-(pad?8:14)+'px'
     }
     this.layout.ways.forEach(([first],i)=>{
-      const road = this.layout.roads[first]
-      const row = this.find('.arrivals').children[i] as HTMLElement
-      const p = project(road[0])
-      row.style.left = Math.min(w-6,Math.max(6,p.x))+'px'
-      row.style.top = Math.min(h-105,p.y-8)+'px'
+      const p=project(this.layout.roads[first][0])
+      const row=this.find('.arrivals').children[i] as HTMLElement
+      // The entrances can be closer than two full rows of portraits.
+      const other=this.layout.ways[1-i]?.[0]
+      const side=other===undefined || this.layout.roads[first][0][0]<this.layout.roads[other][0][0]?0:1
+      row.style.left=(this.layout.ways.length===2?w*(.25+side*.5):Math.min(w*.75,Math.max(w*.25,p.x)))+'px'
     })
     if (!this.anchor) return
     const m = this.menu, {x,y} = this.anchor
-    const width = m.offsetWidth, height = m.offsetHeight
+    const builds = m.classList.contains('builds')
+    const choices = m.querySelectorAll<HTMLButtonElement>('.build')
+    const count = choices.length
+    // On a tight switchback, trade one leaf of choices for a shorter reach.
+    const shapes = !builds ? [[0,0]] : count<3 ? [[count,1],[1,count]] :
+      count===3 ? [[3,1],[1,3],[2,2],[2,1],[1,2]] : [[3,2],[2,3],[2,2],[4,1],[1,4],[3,1],[1,3],[2,1],[1,2]]
     const own = this.layout.pads[this.selectedPad].road
     const valves = this.layout.valves.map(v=>project(v.at))
     const gates = this.layout.weirs.map(w=>project(w.at))
     const roads = this.layout.roads.map(road=>road.map(project))
     const enemies = this.now.enemies.map(e=>project([e.x,e.y]))
-    // Fit the small group into the nearest gap beside the tower. Penalize
-    // covering its own lane first, then the far lane and the valve.
-    let best = Infinity, left = 0, top = 0
-    for (let l=5;l<=w-width-4;l+=9) for (let t=100;t<=h-height-110;t+=9) {
-      if (l<x+34 && l+width>x-34 && t<y+20 && t+height>y-76) continue
-      const distance = Math.hypot(l+width/2-x,t+height/2-y+22)
-      let score = distance + 6*Math.max(0,distance-125)
-      for (let i=0;i<roads.length;i++) for (const pt of roads[i]) {
-        if (pt.x>l-16 && pt.x<l+width+16 && pt.y>t-10 && pt.y<t+height+15)
-          score += i===own ? 1800 : 6
+    const heat=this.find('.heat'), tokens=this.find('.tokens')
+    const topEdge = Math.max(this.controls.offsetTop+this.controls.offsetHeight,
+      heat.offsetTop+heat.offsetHeight,this.hand?tokens.offsetTop+44:0)+4
+    const bottomEdge = this.find('.dock').offsetTop - 6
+    // Try both orientations before moving away from the pad. Test along
+    // the bend with clearance for the width of a climber.
+    let best = Infinity, left = 0, top = 0, cols = 0
+    let rows = 0
+    const item=m.querySelector<HTMLElement>('.build:not([hidden])')
+    const row = builds?parseFloat(getComputedStyle(m).gridAutoRows):0
+    for (const [n,lines] of shapes) {
+      const scroll=n*lines===2 && count>2
+      const width = item ? n*item.offsetWidth+(scroll && n===2?12:0) : m.offsetWidth
+      const height = item ? lines*row+8+(scroll && lines===2?12:0) : m.offsetHeight
+      for (let l=6;l<=w-width-5;l+=6) for (let t=topEdge;t<=bottomEdge-height;t+=6) {
+        const right=l+width, bottom=t+height
+        if (l<x+19 && right>x-19 && t<y+12 && bottom>y-(builds?16:49)) continue
+        const distance = Math.hypot(l+width/2-x,t+height/2-y+16)
+        const capacity=n*lines
+        let score = distance + 4*Math.max(0,distance-110) + 16*Math.max(0,distance-154)
+        if (capacity<count) score += (6-capacity)*35
+        if (capacity===2 && count>2) score += 260
+        if (capacity>count) score += 20
+        if (score>=best) continue
+        const covers = (p:Point,dx:number,dy:number)=>p.x>l-dx && p.x<right+dx && p.y>t-dx && p.y<bottom+dy
+        for (let i=0;i<roads.length;i++) for (const p of roads[i]) {
+          if (covers(p,14,15)) score += i===own ? 10000 : builds ? 3500 : 32
+        }
+        for (const e of enemies) if (covers(e,20,46)) score += 420
+        for (const v of valves) if (covers(v,21,35)) score += 90
+        for (const g of gates) if (covers(g,17,25)) score += 75
+        if (score<best) {best=score;left=l;top=t;cols=n;rows=lines}
       }
-      for (const e of enemies) {
-        if (e.x>l-18 && e.x<l+width+18 && e.y>t && e.y<t+height+46) score += 48
+    }
+    if (builds) {
+      m.style.setProperty('--cols',String(cols))
+      m.style.setProperty('--end',String(rows))
+      m.querySelector('.turn')?.remove()
+      m.classList.remove('narrow','across')
+      const slots=cols*rows
+      choices.forEach(b=>b.hidden=false)
+      if (slots===2 && count>slots) {
+        // Two thumb widths between roads. Scroll the rack rather than
+        // spending half that space on a button for every single machine.
+        m.classList.add(cols===1?'narrow':'across')
+      } else if (slots<count) {
+        const size=slots-1
+        let page=0
+        const turn=button('turn','',()=>{page=page+size>=count?0:page+size;draw()})
+        const draw=()=>{
+          choices.forEach((b,i)=>b.hidden=i<page||i>=page+size)
+          const more=page+size<count
+          turn.innerHTML=more?'›<small>More</small>':'‹<small>First</small>'
+          turn.setAttribute('aria-label',more?'More machines':'First machines')
+        }
+        m.append(turn)
+        draw()
       }
-      for (const v of valves) if (v.x>l-20 && v.x<l+width+20 && v.y>t-12 && v.y<t+height+35) score += 125
-      for (const g of gates) {
-        if (g.x>l-17 && g.x<l+width+17 && g.y>t-18 && g.y<t+height+25) score += 175
-      }
-      if (score<best) {best=score;left=l;top=t}
     }
     m.style.left = left+'px'
     m.style.top = top+'px'
-    m.classList.toggle('tip-below',top>y && left<x+34 && left+width>x-34)
+    this.find('.pin').style.cssText = `left:${x}px;top:${y}px`
   }
 
-  private place() {
+  private inventory() {
+    const s=this.now
+    return JSON.stringify([s.supply,s.portable.map(p=>p.bed),s.traps.map(t=>t.id),
+      s.towers.map(t=>[t.id,!!t.iced,!!t.copy]),available('bathMat',s,this.layout),available('chilledLadle',s,this.layout)])
+  }
+
+  private openBag() {
     this.close()
-    const m = this.menu
-    m.hidden = false
-    this.guide.hidden = true
-    this.guide.dataset.hint = ''
-    m.className = 'menu placement'
-    m.append(button('sign','Tap a channel · Cancel',()=>this.close()))
-    m.onclick = e => {
-      if (e.target !== m) return
-      const box = m.getBoundingClientRect()
-      const scale = Math.min(box.width/WORLD.w,box.height/WORLD.playH)
-      const x = (e.clientX-box.left-box.width/2)/scale+WORLD.w/2
-      const y = (e.clientY-box.top-centerY(box.width,box.height))/scale+WORLD.h/2
-      const hits = this.channels.map(c=>c.nearest(x,y))
-      const bed = hits.reduce((best,h,i)=>h.distance<hits[best].distance?i:best,0)
-      const hit = hits[bed]
-      const at = Math.floor(hit.f*CELLS)
-      if (hit.distance*scale <= 32 && at > 2 && at < CELLS-2 && !this.now.portable.some(p=>p.bed===bed))
-        this.act({c:'supply',kind:'portableWeir',bed,at})
-      else text(m.firstElementChild!,'Try a free channel · Cancel')
+    const m=this.menu, s=this.now
+    this.bagState=this.inventory()
+    this.bag.setAttribute('aria-expanded','true')
+    m.className='menu supplies'
+    m.hidden=false
+    for (const keys of [Object.keys(SUPPLIES),Object.keys(TRAPS)]) {
+      const shelf=document.createElement('div')
+      shelf.className='rack'
+      for (const k of keys as Item[]) {
+        if (k==='bathMat' && !s.towers.some(t=>t.kind==='bathhouse'&&!t.copy)) continue
+        if (k==='corkPlug' && !['baths','dam'].includes(this.layout.id)) continue
+        const stock=supply(k)?s.supply[k]??0:0
+        const price=stock?0:supply(k)?this.prices.supply[k]:this.prices.trap[k]
+        const ready=available(k,s,this.layout)
+        const b=button('item',icon(k==='portableWeir'?'gate':k)+(stock?'<b class="price">×'+stock+'</b>':cost(price)),()=>{
+          if (!ready || this.now.shards<price) return
+          if (k==='chilledLadle'||k==='bathMat') this.act({c:'supply',kind:k})
+          else this.place(k)
+        })
+        if (ready) b.dataset.cost=String(price)
+        b.setAttribute('aria-disabled',String(!ready||s.shards<price))
+        this.describe(b,...itemName(k))
+        shelf.append(b)
+      }
+      m.append(shelf)
     }
   }
 
+  private place(k:Item) {
+    this.close()
+    this.placing=k
+    this.bagState=this.inventory()
+    const m=this.menu
+    m.hidden=false
+    m.className='menu placement'
+    const where=placement(m,k,this.now,this.layout,c=>this.act(c))
+    const cancel=button('sign',icon(k==='portableWeir'?'gate':k)+where+' · Cancel',()=>this.close())
+    cancel.addEventListener('click',e=>e.stopPropagation())
+    m.append(cancel)
+  }
+
   private priced(cls: string, title: string, price: number, cmd: Command) {
-    const b = button(cls,title+cost(price),()=>this.act(cmd))
+    const b = button(cls,title+cost(price),()=>{
+      if (price <= this.now.shards) this.act(cmd)
+    })
     b.dataset.cost = String(price)
-    b.disabled = price > this.now.shards
+    b.setAttribute('aria-disabled', String(price > this.now.shards))
     return b
   }
 
   private describe(b: HTMLButtonElement, name: string, detail: string, confirm = false) {
-    b.setAttribute('aria-label', [name,detail,b.textContent].join(' '))
+    const price=b.querySelector('.price')?.textContent
+    b.setAttribute('aria-label', [name,detail,price?.startsWith('×')?price+' owned':price?price+' shards':''].join(' ').trim())
     const reveal = () => {
+      clearTimeout(this.tipTimer)
       const tip = this.find('.tip')
       tip.replaceChildren(document.createElement('b'),document.createElement('span'))
       text(tip.firstElementChild!,name)
       text(tip.lastElementChild!,detail)
       tip.hidden = false
+    }
+    if (b.classList.contains('token')) b.onclick=()=>{
+      reveal()
+      this.tipTimer=window.setTimeout(()=>this.find('.tip').hidden=true,4000)
     }
     let held = false
     b.onpointerdown = () => {
@@ -315,11 +587,13 @@ export class Ui implements UiPart {
     }
     b.onpointerup = b.onpointercancel = b.onpointerleave = () => {
       clearTimeout(this.hold)
-      if (held) this.menu.querySelector('.tip')?.setAttribute('hidden','')
+      if (held) this.find('.tip').hidden = true
     }
+    b.onfocus = ()=>{ if (b.matches(':focus-visible')) reveal() }
+    b.onblur = ()=>{ this.find('.tip').hidden=true }
     b.oncontextmenu = e => e.preventDefault()
     b.addEventListener('click',e=>{
-      if (held) {
+      if (held && e.detail) {
         e.stopImmediatePropagation()
         held = false
       } else if (confirm && b.getAttribute('aria-pressed') !== 'true') {
@@ -331,13 +605,16 @@ export class Ui implements UiPart {
   }
 
   openPad(pad: number, kind: 'land'|'water', at: Point) {
-    if (!this.modal.hidden) return
+    if (this.root.hidden || !this.modal.hidden) return
     this.close()
+    const twist=this.now.twist
+    if (twist.k==='cistern' && twist.locks.some(lock=>lock.pad===pad&&!lock.open)) return
     this.selectedPad = pad
     const kinds = this.now.machines.filter(k=>(k==='wheel'||k==='vault') === (kind==='water'))
     this.menu.className = 'menu builds'
+    if (!kinds.length) return
     for (const k of kinds) {
-      const b = this.priced('build',machine(k),this.prices.build[k],{c:'build',kind:k,pad})
+      const b=this.priced('build',machine(k),this.prices.build[k],{c:'build',kind:k,pad})
       this.describe(b,named(k),TOWERS[k].does)
       this.menu.append(b)
     }
@@ -345,8 +622,11 @@ export class Ui implements UiPart {
   }
 
   openTower(t: Tower, at: Point) {
-    if (!this.modal.hidden) return
+    if (this.root.hidden || !this.modal.hidden) return
     this.close()
+    if (t.iced) return this.send({c:'tapTower',tower:t.id})
+    if (t.copy) return
+    this.selectedTower = {...t}
     this.selectedPad = t.pad
     const m = this.menu, k = t.kind, tower = t.id, p = this.prices
     const price = (base: number) => Math.round(base*(t.cheaper ?? 1))
@@ -363,6 +643,10 @@ export class Ui implements UiPart {
         this.describe(b,named(k,final),TOWERS[k].finals[final-1][1],true)
         actions.append(b)
       }
+    }
+    if (k==='vault') {
+      const release=button('release', icon('wave')+'Let go<b></b>',()=>this.act({c:'tapTower',tower}))
+      actions.append(release)
     }
     const paid = p.build[k]+p.upgrade[k].slice(0,t.level-1).reduce((a,b)=>a+b,0)+(t.final?p.final[k][t.final-1]:0)
     const sell = button('sell',icon('sell')+`<span class="price">+${Math.floor(paid*.7)}</span>`,()=>this.act({c:'sell',tower}))
@@ -382,11 +666,23 @@ export class Ui implements UiPart {
       plank.append(b)
     })
     this.show(at)
+    if (k==='vault') this.fill(t)
+  }
+
+  private fill(t: Tower) {
+    const release = this.find('.release') as HTMLButtonElement
+    const value = Math.floor(t.store*100)+'%'
+    if (release.lastElementChild!.textContent!==value) {
+      text(release.lastElementChild!,value)
+      release.setAttribute('aria-label','Let go · Vault '+value+' full')
+    }
+    const disabled=t.store<.25 || t.hot>0
+    if (release.disabled!==disabled) release.disabled=disabled
   }
 
   private show(at: Point) {
-    this.menu.insertAdjacentHTML('beforeend','<div class="tip" hidden></div>')
     this.anchor = at
+    this.find('.pin').hidden=false
     this.menu.hidden = false
     this.guide.hidden = true
     this.guide.dataset.hint = ''
@@ -409,6 +705,7 @@ export class Ui implements UiPart {
         text(this.find('.copy strong'),name)
         text(this.find('.copy p'),description+' Tap again to take it.')
       })
+      b.setAttribute('aria-label',name+' · '+description)
       const offset = i-(offer.length-1)/2
       b.style.setProperty('--angle',offset*9+'deg')
       b.style.setProperty('--lift',Math.abs(offset)*15+'px')
@@ -417,25 +714,62 @@ export class Ui implements UiPart {
     })
   }
 
-  private result(won: boolean) {
-    this.modal.innerHTML = `<div class="result">${icon('logo','Tidepeak')}
-      <strong>${won?'Well saved!':'Well overrun'}</strong>
-      <p>${icon('well','Lives saved ')}${Math.max(0,this.now.lives)} / ${this.now.maxLives}</p>
-      <p>${icon('plain')}${this.cooled} cooled</p></div>`
-    this.find('.result').append(button('sign',won?'Play again':'Try again',()=>this.send({c:'again'})))
+  private go(to:'map'|'village') {
+    return button('route',to==='map'?'Map':'Village',()=>this.send({c:'go',to}))
+  }
+
+  private result(won:boolean) {
+    const {shell,score,wave,lives,maxLives}=this.now
+    const {mode,reward:r,save}=shell
+    const next=won?r?.next:null
+    const stars=won?r?.stars??0:0
+    const level=mode==='daily'?'Daily tide':mode==='endless'?'Endless':LEVELS[shell.level][0]
+    const best=mode==='daily'?(save.daily?.day===shell.today.day?save.daily.score:0):save.endless
+    const record=mode==='daily' || mode==='endless'
+      ? `<p>Score ${score} · Best ${mode==='endless'?'wave ':''}${best}</p>`:''
+    const leak=this.leaked
+    const end=leak?icon(leak)+visitors[leak][0]+' got through':'The well ran dry'
+    const loot:string[]=[]
+    if (won && r) {
+      for (const k of r.machines) loot.push(machine(k)+named(k))
+      if (r.tune) loot.push(icon('horn')+TUNES[r.tune])
+    }
+    this.modal.innerHTML=`<div class="result" style="--wait:${stars*.22+.29}s">
+      <div class="place">${level}</div>
+      ${stars?`<div class="stars" role="img" aria-label="${stars} stars">${'<img src="art/ui/brass-star.svg" alt="">'.repeat(stars)}</div>`:''}
+      <strong>${won?'Well saved!':'Wave '+wave}</strong>
+      <p class="${won?'saved':'leak'}">${won?icon('well','Lives ')+lives+' / '+maxLives:end}</p>
+      ${record}
+      ${r?.frost?`<p class="frost">${icon('shard')}+${r.frost} frost</p>`:''}
+      ${loot.length?`<div class="loot">${loot.map(thing=>'<div>'+thing+'</div>').join('')}</div>`:''}
+      <div class="routes"></div></div>`
+    const routes=this.find('.routes')
+    const main=button('sign',next?'Next':won?'Play again':'Try again',()=>{
+      this.send(next?{c:'level',id:next,mode}:{c:'again'})
+    })
+    if (next) main.setAttribute('aria-label','Next · '+LEVELS[next][0])
+    routes.append(main,this.go('map'),this.go('village'))
   }
 
   close() {
-    if (this.menu.hidden) return
     clearTimeout(this.hold)
+    clearTimeout(this.tipTimer)
+    this.find('.tip').hidden = true
+    if (this.menu.hidden) return
+    this.find('.pin').hidden=true
     this.anchor = undefined
+    this.placing=undefined
+    this.bag.setAttribute('aria-expanded','false')
+    this.selectedTower=undefined
     this.menu.removeAttribute('style')
+    this.menu.className='menu'
     this.menu.hidden = true
     this.menu.onclick = null
     this.menu.replaceChildren()
   }
   destroy() {
     clearTimeout(this.hold)
+    clearTimeout(this.tipTimer)
     this.observer.disconnect()
     this.root.remove()
   }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<base href="../../../">
+<title>Tidepeak · Fight controls</title>
+<link rel="icon" href="art/ui/well.webp">
+<style>
+  body {margin:0;background:#0b2233;overflow:hidden}
+  #game {position:fixed;inset:0;touch-action:none}
+  #scene {position:fixed;right:0;bottom:env(safe-area-inset-bottom);width:44px;height:44px;
+    font:bold 30px sans-serif;color:white;background:none;border:0;text-shadow:1px 2px 3px black}
+  @media(max-width:360px) and (max-height:640px) {#scene {left:0;right:auto}}
+</style>
+</head>
+<body>
+<main id="game"></main>
+<button id="scene" aria-label="Next demo scene">›</button>
+<script type="module" src="/src/view/ui/demo.ts"></script>
+</body></html>

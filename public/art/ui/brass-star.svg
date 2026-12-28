@@ -1,0 +1,17 @@
+<svg viewBox="0 0 120 118" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="rim" x2=".26" y2="1">
+   <stop stop-color="#fffada"/><stop offset=".28" stop-color="#ffd85f"/><stop offset=".6" stop-color="#f18b28"/><stop offset=".9" stop-color="#a73f17"/><stop offset="1" stop-color="#ffac34"/>
+  </linearGradient>
+  <path id="plate" d="M55 8Q60 -1 65 8L80 36L111 41Q120 43 113 51L91 73L96 105Q97 114 87 109L60 94L32 109Q23 114 24 103L29 73L7 51Q0 43 10 41L41 36Z"/>
+ </defs>
+ <use href="#plate" y="3" fill="#7b371c" stroke="#130f19" stroke-width="6"/>
+ <use href="#plate" fill="url(#rim)" stroke="#23121b" stroke-width="3.5"/>
+ <path fill="#fff29a" stroke="#883813" stroke-width="2" stroke-linejoin="round" d="M60 14 76 42 107 47 84 70 89 101 60 86 31 101 36 70 13 47 45 42Z"/>
+ <path fill="#ffcc38" d="M60 16 60 61 75 42ZM15 48 60 61 45 43ZM33 98 60 61 37 70Z"/>
+ <path fill="#ee7821" d="M75 43 60 61 104 48ZM16 49 37 70 60 61ZM60 61 60 85 88 99Z"/>
+ <path fill="#ffad1b" d="M33 99 60 85 60 61ZM60 61 83 70 104 48Z"/>
+ <path fill="#fff9d4" d="M46 42 60 17 55 42 31 47Z"/>
+ <path fill="none" stroke="#fff5af" stroke-width="3" stroke-linecap="round" d="M12 44 25 42M30 41 33 40.5M49 28 57 12M32 76 30 87"/>
+ <path stroke="#702f1d" stroke-width="2" fill="none" d="m94 97 -4 -2m-59 10 5 -4m64 -58 -4 3"/>
+</svg>
