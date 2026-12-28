@@ -2,23 +2,23 @@
 import type { BossKind, BuildingKind, CaptainKind, CardKind, ClimberKind, GoodKind, LevelId, SupplyKind, TowerKind, TrapKind, TuneKind } from './seam.ts';
 
 export const TOWERS: Record<TowerKind, { name: string; does: string; finals: [[string, string], [string, string]] }> = {
-  siphon: { name: 'Bamboo siphon', does: 'Rapid jets at one yeti. Weaker below another siphon', finals: [['Pressure needle', 'Goes through everyone in a line'], ['Split nozzle', 'Three jets at once']] },
+  siphon: { name: 'Bamboo sprayer', does: 'Rapid jets at one yeti. Weaker below another sprayer', finals: [['Pressure needle', 'Goes through everyone in a line'], ['Split nozzle', 'Three jets at once']] },
   mortar: { name: 'Slush mortar', does: 'Splashes a crowd', finals: [['Avalanche bowl', 'Knocks a crowd downhill'], ['Glacier lobber', 'Leaves ice on the road']] },
-  bell: { name: 'Copper steam bell', does: 'Pushes back and shows the hidden', finals: [['Resonance bell', 'Rung yetis soak up more water'], ['Sub-bass drum', 'Stops everyone near for a moment']] },
-  wheel: { name: 'Sluice wheel', does: 'Sprays and earns shards in running water', finals: [['Hydro turbine', 'Earns double and pumps water uphill'], ['Mist cannon', 'A wide, slowing spray']] },
+  bell: { name: 'Copper steam bell', does: 'Pushes back and shows the hidden', finals: [['Resonance bell', 'Rung yetis soak up more water'], ['Thunder drum', 'Stops everyone near for a moment']] },
+  wheel: { name: 'Waterwheel', does: 'Sprays and earns shards in running water', finals: [['Pump wheel', 'Earns double and pumps water uphill'], ['Mist cannon', 'A wide, slowing spray']] },
   bathhouse: { name: 'Walrus bathhouse', does: 'Two attendants block the road', finals: [['Tusked guards', 'Attendants ride armoured walruses'], ['Soaking spa', 'Attendants cool all around them']] },
-  brazier: { name: 'Frost brazier', does: 'Chills the air and the water beside it', finals: [['Permafrost core', 'Freezes wet yetis solid'], ['Aurora prism', 'Joins another brazier with a freezing beam']] },
+  brazier: { name: 'Ice beacon', does: 'Chills the air and the water beside it', finals: [['Permafrost core', 'Freezes wet yetis solid'], ['Aurora prism', 'Joins another beacon with a freezing beam']] },
   kettle: { name: 'Tea kettle', does: 'Cups bounce between three yetis', finals: [['Oolong chain', 'Cups bounce six times'], ['Chamomile cloud', 'Nobody it hits can be reheated']] },
   harpoon: { name: 'Cetus harpoon', does: 'Pulls yetis back and flyers down', finals: [['Tidal reel', 'Drags yetis into the water'], ['Deep-sea anchor', 'Holds a boss for three seconds']] },
   organ: { name: 'Coral organ', does: 'A cooling wave on every fourth beat', finals: [['Vinyl deck', 'Slows everyone near to the music'], ['Glacier choir', 'Three machines beside it play along']] },
-  vault: { name: 'Walrus vault', does: 'Stores water. Tap to let it go', finals: [['Blob dam', 'Stores twice as much'], ['Epoch geyser', 'Throws its water up to the ledges']] },
-  prism: { name: 'Seal prism', does: 'Freezes three yetis at half heat', finals: [['Multi-sig beam', 'Ties five together'], ['Zero-knowledge veil', 'Hides your helpers from the heat']] },
+  vault: { name: 'Walrus vault', does: 'Stores water. Tap to let it go', finals: [['Double tank', 'Stores twice as much'], ['High geyser', 'Throws its water up to the ledges']] },
+  prism: { name: 'Seal prism', does: 'Freezes three yetis at half heat', finals: [['Five-way beam', 'Ties five together'], ['Mist veil', 'Hides your helpers from the heat']] },
   noodle: { name: 'Noodle catapult', does: 'Nets flyers and tangles feet', finals: [['Ramen snare', 'Caught flyers stay rooted'], ['Broth deluge', 'Covers the road in broth']] },
 };
 export const CARDS: Record<CardKind, [string, string]> = {
   flashFreeze: ['Flash freeze', 'Turning a valve traps wet yetis in ice. Wheels stop for 6 seconds.'], steamToSnow: ['Steam to snow', 'When a yeti boils your water away, the steam falls as snow behind it.'],
   tuskBowling: ['Tusk bowling', 'Bathhouse attendants arrive inside giant snowballs.'], kettleShrapnel: ['Kettle shrapnel', 'Teacups break on their last bounce and leave slippery pieces.'],
-  bassQuake: ['Bass quake', 'Every organ wave shakes flyers out of the sky.'], upwardSiphon: ['Upward siphon', 'Idle siphons pour water into dry channels.'],
+  bassQuake: ['Bass quake', 'Every organ wave shakes flyers out of the sky.'], upwardSiphon: ['Upward sprayer', 'Idle sprayers pour water into dry channels.'],
   mirrorPuddles: ['Mirror puddles', 'Slush freezes into mirrors that bounce jets around corners.'], walrusOverflow: ['Walrus overflow', 'A full vault sprays mist that mends your helpers.'],
   cetusUndertow: ['Cetus undertow', 'A harpoon leaves its line on the road. Runners trip on it.'], chillEcho: ['Chill echo', 'Every bell ring comes back a second time.'],
   tubVolley: ['Tub volley', 'Every fifth yeti in a tub throws an ice cube at the road.'], boilingBackfire: ['Boiling backfire', 'An overheated machine cools the furnace that did it.'],
@@ -34,13 +34,13 @@ export const CAPTAINS: Record<CaptainKind, { name: string; does: string; move: [
   kael: { name: 'Kael the water engineer', does: 'Carries a valve and tops up the channels', move: ['Flash flood', 'Every channel runs at double strength'] }, mina: { name: 'Mina the tea master', does: 'Throws teapots that bounce', move: ['Kettle storm', 'Cooling tea rains on the whole terrace'] },
 };
 export const CLIMBERS: Record<ClimberKind, [string, string]> = {
-  walker: ['Ember walker', 'Climbs at an easy pace'], boilover: ['Boil-over', 'Boils thin jets away. Use slush or deep water'], sprinter: ['Plug sprinter', 'Fast, and takes 3 from the well'], boulder: ['Boulder hat', 'Slush bounces off its hat'], glider: ['Glider', 'Flies over helpers and water'],
+  walker: ['Ember walker', 'Climbs at an easy pace'], boilover: ['Boil-over', 'Boils thin jets away. Use slush or deep water'], sprinter: ['Cork runner', 'Fast, and takes 3 from the well'], boulder: ['Boulder hat', 'Slush bounces off its hat'], glider: ['Glider', 'Flies over helpers and water'],
   wraith: ['Steam wraith', 'Hidden until a bell or a prism finds it'], furnace: ['Furnace carrier', 'Overheats machines it passes'], sponge: ['Sponge', 'Drinks water and grows. Keep its road dry'], blower: ['Dry-wind blower', 'Blows the water back up'], cinder: ['Cinder swarm', 'Fifteen tiny ones at once'],
   stack: ['Stack-o-yetis', 'Falls into three when cooled'], mini: ['Little one', 'Quick, and one of three'], medic: ['Hot-spring medic', 'Heats the others up again'], skater: ['Slipstream skater', 'Faster on wet ground'], mirror: ['Mirror coat', 'Throws straight jets back'],
 };
 export const BOSSES: Record<BossKind, [string, string]> = {
   volcanic: ['Volcanic', 'Dries the channels he crosses'], jackfrost: ['Jack Frost', 'Freezes your best machine. Tap it twice'], bubble: ['Bubble', 'Its bubble takes the first 15 hits'], phantom: ['Phantom', 'Turns to steam every 5 seconds'], diamond: ['Diamond', 'Jets glance off'], matrix: ['Matrix', 'Swaps places with whoever leads'],
-  slime: ['Slime', 'Leaves hot ooze that slows your captain'], queen: ['Queen', 'Everyone near her runs'], zeues: ['Zeues', 'His lightning turns your valves'], origami: ['Origami', 'Folds flat for every third shot'], legend: ['Sui Legend', 'Sends a wave that throws your helpers back'], dam: ['The Great Dam', 'Breaks the machines it passes'],
+  slime: ['Slime', 'Leaves hot ooze that slows your captain'], queen: ['Queen', 'Everyone near her runs'], zeues: ['Zeues', 'His lightning turns your valves'], origami: ['Origami', 'Folds flat for every third shot'], legend: ['Sui Legend', 'Sends a wave that throws your helpers back'], dam: ['The walking dam', 'Breaks the machines it passes'],
 };
 export const LEVELS: Record<LevelId, [string, string]> = {
   cork: ['The Cork Terrace', 'One valve, two roads'], glass: ['The Glass Aqueducts', 'Tap a floor plug to drop a waterfall'], baths: ['The Boiling Baths', 'Send cold water over a vent before it blows'], drydock: ['The Walrus Drydock', 'The tide comes in, and the rudder swings'],

@@ -8,7 +8,7 @@
 
 Tidepeak is a tower defence you play upright on a phone, in the browser, with one thumb. It needs no wallet, no sign-up and no download.
 
-![A daily fight, the climb, the Warm Spring and the stall](docs/play.webp)
+![A daily fight, the climb, the Warm Spring and the shop](docs/play.webp)
 
 ## The game
 
@@ -23,7 +23,7 @@ The climbers are the real Mystic Yetis. Each one is drawn from the traits its to
 | Combinations | 12 cards that make machines work together |
 | Along the way | 6 supplies, 4 traps, sluice gates and valves you turn by hand |
 | Ways to play | The climb, a new daily dam, endless, expeditions, and two phones on one fight |
-| The village | 8 buildings to raise, a music porch where you mix the soundtrack, an almanac of every yeti you've met |
+| The village | 8 buildings to raise, a music porch where you mix the soundtrack, a guestbook of every yeti you've met |
 
 New players start with a practice dam that shows one thing at a time.
 
@@ -34,7 +34,7 @@ The contracts are in [`move/`](move/sources). They are live on Sui's test networ
 | Place in the game | What happens on chain | Built on |
 |---|---|---|
 | **The Warm Spring** | Park spare coins and they are lent to traders. The interest, never the coins, goes 80% to clean-water wells and 20% to a yeti you choose. The spring thaws and your village glows while your coins are in it. | DeepBook Margin |
-| **The stall** | Buy a look for your dams. In one transaction half the price is swapped to USDC for the wells, 35% goes to the builders and 15% to a yeti's tip jar. | Cetus |
+| **The shop** | Buy a look for your dams. In one transaction half the price is swapped to USDC for the wells, 35% goes to the builders and 15% to a yeti's tip jar. | Cetus |
 | **Tip jars** | Every yeti has one, under the ID it already has on Sui. A holder empties it by showing the yeti in their kiosk. Every free test wallet comes with a stand-in yeti and a first tip, so you can try it in the tea house or the almanac. | Sui Kiosk |
 | **Today's board** | A referee replays your daily run from its taps, seals the score, and the contract checks the seal. The run itself is stored, so anyone can watch it move by move. | Walrus |
 

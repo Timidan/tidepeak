@@ -24,7 +24,7 @@ export class Practice {
     const g = this.sim, s = g.s, has = (road: number) => g.towers.some(t => t.road === road && t.kind === 'siphon'), quiet = s.phase === 'calm' && !g.enemies.length, waited = s.t - this.since, captain = CAPTAINS[s.captain.kind];
     if (s.shards < PRICES.build.siphon) s.shards = PRICES.build.siphon; // nobody gets stuck for having upgraded first
     switch (this.step) {
-      case 0: if (has(0)) { this.go(1); this.come(); return null; } return { say: 'Tap the stone and build a siphon. It shoots the water that runs past.', at: [{ at: 'pad', i: LEFT }, { at: 'build', kind: 'siphon' }] };
+      case 0: if (has(0)) { this.go(1); this.come(); return null; } return { say: 'Tap the stone and build a sprayer. It shoots the water that runs past.', at: [{ at: 'pad', i: LEFT }, { at: 'build', kind: 'siphon' }] };
       case 1: if (s.wave > 0 && quiet) { this.go(2); return null; } return this.dry(0) ?? { say: 'Hot yetis climb to plug the well. Cool them before they reach it.' };
       case 2: if (has(1)) { this.go(3); return null; } return { say: 'They come up the right side too. Build one there.', at: [{ at: 'pad', i: RIGHT }, { at: 'build', kind: 'siphon' }] };
       case 3: if (s.valves[0].to === 1) { this.go(4); this.come(); return null; } return { say: 'There is no water on this side. Turn the valve.', at: [{ at: 'valve', i: 0 }] };
