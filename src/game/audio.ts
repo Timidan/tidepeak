@@ -69,7 +69,7 @@ export class Audio {
       case 'valve': this.play('valve', .9, e.bed % 2 ? 760 : 320); break; case 'weir': this.play('weir', .8, e.bed % 2 ? 860 : 220); break;
       case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), e.bed % 2 ? 860 : 220); break;
       case 'leak': this.play('leak', .9); break; case 'offer': this.play('card', .5); break; case 'card': this.play('card', .8); break;
-      case 'wave': this.play('wave', .6); break; case 'pop': this.play(({ lofi: 'pop', tashi: 'hush', bram: 'stampede', sora: 'bell0', kael: 'valve', mina: 'kettle' } as const)[e.captain], 1, e.x, e.captain === 'mina' ? .7 : 1); if (e.captain !== 'lofi') this.play('splash2', .6, e.x); break; case 'pickup': this.play('pickup', .8, e.x); break;
+      case 'wave': this.play('wave', .6); break; case 'pop': this.play(({ lofi: 'pop', tashi: 'hush', bram: 'stampede', sora: 'bell0', kael: 'valve', mina: 'kettle' } as const)[e.captain], 1, e.x, e.captain === 'mina' ? .7 : 1); if (e.captain !== 'lofi') this.play('splash2', .6, e.x); break; case 'pickup': this.play(e.kind === 'vinyl' ? 'vinyl' : 'pickup', .8, e.x); break;
       case 'nope': this.play('nope', .5); break; case 'freeze': case 'cork': case 'boss': case 'won': case 'lost': this.play(e.e, 1); break;
     }
   }

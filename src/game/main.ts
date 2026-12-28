@@ -43,7 +43,7 @@ async function sui(work: () => Promise<unknown>, paid = false) {
 }
 function play(code?: string) {
   friend?.leave(); shell.friend = null; shell.note = undefined; if (!canPlay()) { shell.note = 'Playing with a friend opens with the public release.'; return; }
-  friend = new Friend(save, code, h => { if ('friend' in h) shell.friend = h.friend!; if (h.note) shell.note = h.note; if (h.paused !== undefined) shell.paused = h.paused; if (h.fast !== undefined) shell.speed = h.fast ? 2 : 1; if (h.begin) void climb(h.begin.level, 'together', h.begin); });
+  friend = new Friend(save, code, h => { if ('friend' in h) shell.friend = h.friend!; if (h.note) shell.note = h.note; if (h.alone) friend = null; /* the fight goes on here with both captains */ if (h.paused !== undefined) shell.paused = h.paused; if (h.fast !== undefined) shell.speed = h.fast ? 2 : 1; if (h.begin) void climb(h.begin.level, 'together', h.begin); });
 }
 function send(c: Command) {
   if (c.c === 'play') { void audio.start(); if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
@@ -69,7 +69,7 @@ function frame(time: number) {
   if (!shell.paused && (shell.title || shell.screen === 'fight')) spare += dt * shell.speed;
   if (duo && friend) { const behind = friend.ahead(sim.steps); if (behind > 9) spare += STEP; else if (behind <= 0) spare = Math.min(spare, STEP * .99); } // wait for the relay, or hurry after it
   while (spare >= STEP && (!duo || !friend || friend.ahead(sim.steps) > 0)) {
-    spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else { sim.step(waiting); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
+    spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else { const me = duo?.who ?? 0; sim.step(waiting.map(c => [c, me] as const)); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
     for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
       if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); }
     if (now.phase === 'won' && shell.mode === 'climb' && now.lives > shell.best) { shell.best = now.lives; keep.set('best.' + shell.level, String(now.lives)); }
