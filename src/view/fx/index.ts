@@ -15,9 +15,9 @@ type Cast = ReturnType<typeof actors>
 type River = ReturnType<typeof streams>
 type Motion = 'arc' | 'mist' | 'spray' | 'melt' | 'wash'
 
-export function effects(layout: Layout, river: River, mock:boolean) {
+export function effects(layout: Layout, river: River) {
   const floor = new Container(), air = new Container()
-  let quiet=false, lastX=layout.valve[0], lastY=layout.valve[1]
+  let quiet=false, lastX=layout.valves[0].at[0], lastY=layout.valves[0].at[1]
   function sprite(parent:Container) {
     const s=parent.addChild(new Sprite())
     s.anchor.set(.5)
@@ -222,26 +222,26 @@ export function effects(layout: Layout, river: River, mock:boolean) {
         scatter(x,y,72,false)
         break
       case 'valve': {
-        const dir=e.side?1:-1
-        scatter(layout.valve[0]+dir*65,layout.valve[1]+3,47,false)
+        const [vx,vy]=layout.valves[e.valve].at, dir=river.pieces[e.bed].route.at(.1)[0]>vx?1:-1
+        scatter(vx+dir*65,vy+3,47,false)
         break
       }
       case 'weir': {
-        const pt=layout.weirs[e.side]
-        for (const p of state.portable) if (p.side===e.side && p.left>8.9) {
-          const at=river.pieces[p.side].route.at((p.cell+.5)/CELLS)
+        for (const p of state.portable) if (e.weir<0 && p.bed===e.bed && p.left>8.9) {
+          const at=river.pieces[p.bed].route.at((p.cell+.5)/CELLS)
           mist(at[0],at[1],86)
           return
         }
-        if (river.pieces[e.side].levels[Math.floor(river.pieces[e.side].gate*CELLS)]>.03)
-          scatter(pt[0],pt[1],56,false)
+        if (e.weir>=0 && river.pieces[e.bed].levels[Math.floor(river.pieces[e.bed].gate*CELLS)]>.03)
+          scatter(...layout.weirs[e.weir].at,56,false)
         break
       }
       // The moving front, including releases from portable barriers, is
       // carried by the local depth gradient in the channel mesh.
       case 'burst': {
-        if (prev.weirs[e.side] && !state.weirs[e.side]) {
-          const pt=layout.weirs[e.side]
+        const i=layout.weirs.findIndex(w=>w.bed===e.bed)
+        if (i>=0 && prev.weirs[i].closed && !state.weirs[i].closed) {
+          const pt=layout.weirs[i].at
           scatter(pt[0],pt[1]+10,Math.min(106,60+e.volume*2),false)
         }
         break
@@ -252,15 +252,15 @@ export function effects(layout: Layout, river: River, mock:boolean) {
         spray.emit('geyser','spray',x,y,292,.98,.13)
         break
       case 'wave':
-        for (let i=0;i<2;i++) if (state.coming[i].length) {
-          const road=layout.roads[i][1]
+        for (let i=0;i<layout.ways.length;i++) if (state.coming[i].length) {
+          const road=layout.roads[layout.ways[i][0]][1]
           mist(road[0],road[1],160,.4)
         }
         break
       case 'pickup': {
         let at=x
         for (const drop of prev.drops) if (Math.hypot(drop.x-x,drop.y-y)<26) {
-          at=river.pieces[drop.side].floatX(x,y,drop.id)
+          at=river.pieces[drop.bed].floatX(x,y,drop.id)
           break
         }
         splash(at,y,91)
@@ -284,10 +284,10 @@ export function effects(layout: Layout, river: River, mock:boolean) {
           residue.emit('slush','melt',x,y,144,3.1,.08)
           return
         }
-        if (state.lofi.act!=='splash' || y!==state.lofi.y) splash(x,y,101)
+        if (state.captain.act!=='splash' || y!==state.captain.y) splash(x,y,101)
         break
       }
-      case 'dry': mist(...layout.weirs[e.side],98,.36); break
+      case 'dry': { const w=layout.weirs.find(w=>w.bed===e.bed); if (w) mist(...w.at,98,.36); break }
       case 'nope': spray.emit('waterline','wash',lastX,lastY,90,.24).node.tint=0xff9660; break
       case 'won': for (const pt of layout.tubs) scatter(pt[0],pt[1]-26,67,false); break
       case 'lost': mist(x,y,286,.68); break
@@ -298,9 +298,9 @@ export function effects(layout: Layout, river: River, mock:boolean) {
   const beads: Sprite[]=[]
   const flights=new Map<number,Flight>()
   const patches=Array.from({length:40},()=>sprite(floor))
-  const shotArt={} as Record<Shot['kind'],Texture>
-  for (const k of Object.keys(shots) as Shot['kind'][]) {
-    shotArt[k]=mock?textures[k==='slush'?'snow':k==='spray'?'splash':'jet']:Assets.get<Texture>(fxUrl(k))
+  const shotArt={} as Partial<Record<Shot['kind'],Texture>>
+  for (const k of Object.keys(shots) as (keyof typeof shots)[]) {
+    shotArt[k]=Assets.get<Texture>(fxUrl(k))
   }
   function projectiles(prev:GameState,now:GameState,f:number,cast:Cast) {
     for (let i=0;i<patches.length;i++) {
@@ -351,9 +351,9 @@ export function effects(layout: Layout, river: River, mock:boolean) {
         start.released=slush?u>0:u>.32
       }
       const dx=q.tx-start.x, dy=q.ty-(slush?0:40)-start.y
-      s.texture=slush && start.load ? start.load : shotArt[q.kind]
+      s.texture=slush && start.load ? start.load : shotArt[q.kind] ?? shotArt.jet!
       s.anchor.set(.5)
-      const size=shots[q.kind]
+      const size=shots[q.kind as keyof typeof shots] ?? shots.jet
       if (slush) {
         s.position.set(start.x+dx*u,start.y+dy*u-4*164*u*(1-u))
         const load=source?.tower.load

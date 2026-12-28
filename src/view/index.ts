@@ -7,7 +7,7 @@ import { centerY } from './stage/path.ts'
 import { weather } from './stage/air.ts'
 import { streams } from './water/index.ts'
 
-import { loadYetis, makeLofi, makeVolcanic, makeYeti } from './yeti/index.ts'
+import { loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
 import { loadTowers, makeProps, makeTower } from './towers/index.ts'
 import { Ui } from './ui/index.ts'
 
@@ -18,10 +18,10 @@ async function realParts(): Promise<Parts> {
     const atlas = Assets.get<Texture>(path)
     if (atlas) atlas.source.autoGenerateMipmaps = true
   }
-  return {makeLofi,makeVolcanic,makeYeti,makeProps,makeTower:t=>makeTower(t,true),Ui}
+  return {makeCaptain,makeVolcanic,makeYeti,makeProps,makeTower:t=>makeTower(t,true),Ui}
 }
 
-export function createView(test?:{parts:Parts; painting?:Texture}):View {
+function createView():View {
   let draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
   return {
     async start(host,layout,prices,send) {
@@ -30,8 +30,8 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
       const fronts = import.meta.glob('/public/art/levels/*/front.webp',{query:'?url'})
       const front = layout.painting.replace(/ground\.webp$/,'front.webp')
       const [parts,texture,overlay,flow] = await Promise.all([
-        test?.parts ?? realParts(), test?.painting ?? Assets.load<Texture>(layout.painting),
-        fronts['/public/'+front] && !test?.painting ? Assets.load<Texture>(front) : undefined,
+        realParts(), Assets.load<Texture>(layout.painting),
+        fronts['/public/'+front] ? Assets.load<Texture>(front) : undefined,
         Assets.load<Texture>('art/fx/flow.webp'),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
           autoStart:false,backgroundAlpha:0,antialias:false, eventMode:'none'})
       ])
@@ -62,13 +62,13 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
         edge.y = bottom ? WORLD.playTop+WORLD.playH : WORLD.playTop
         return edge
       })
-      const river = streams(layout,flow), fx = effects(layout,river,!!test)
+      const river = streams(layout,flow), fx = effects(layout,river)
       const people = actors(layout,parts,river,fx.splash), air = weather(layout)
       world.addChild(river.root)
       world.addChild(fx.floor,people.root)
       if (overlay) world.addChild(new Sprite(overlay)).setSize(WORLD.w,WORLD.h)
       world.addChild(people.sky,fx.air,air.root,people.portrait)
-      const ui = new parts.Ui(host,prices,send)
+      const ui = new parts.Ui(host,layout,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       let state:GameState | undefined, cost = 1/60, paused = false
       resize = ()=>{
@@ -104,8 +104,8 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
           const flask=people.drops.get(drop.id)
           offer([flask?.x??drop.x,flask?.y??drop.y],79,()=>send({c:'pickup',drop:drop.id}),52)
         }
-        offer(layout.valve,92,()=>send({c:'valve'}),78)
-        for (const side of [0,1] as const) offer(layout.weirs[side],74,()=>send({c:'weir',side}),37)
+        for (const [valve,{at}] of layout.valves.entries()) offer(at,92,()=>send({c:'valve',valve}),78)
+        for (const [weir,{at}] of layout.weirs.entries()) offer(at,74,()=>send({c:'weir',weir}),37)
         for (const [i,p] of layout.pads.entries()) {
           const tower = state.towers.find(t=>t.pad===i)
           const at = {x:world.x+p.at[0]*s,y:world.y+p.at[1]*s}
@@ -113,7 +113,7 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
         }
         if (x>=0 && x<=WORLD.w) for (const road of river.roads) {
           const hit = road.nearest(x,y)
-          offer(road.at(hit.f),78,()=>send({c:'lofi',x,y}))
+          offer(road.at(hit.f),78,()=>send({c:'move',x,y}))
         }
         actions.sort((a,b)=>a.d-b.d)
         actions[0]?.run()

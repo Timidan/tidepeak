@@ -6,64 +6,100 @@ export const WORLD = { w: 1080, h: 2400, playTop: 240, playH: 1920 } as const;
 export const STEP = 1 / 30; // seconds per rules step; the view blends between steps
 /** The level is seen from above at a slant: a circle on the ground is drawn GROUND times as tall as it is wide. Distances, ranges and rings use this too. */
 export const GROUND = 0.6;
-/** Water: the trunk and each channel are cut into cells of equal length along their line. Cell c covers from c / n to (c + 1) / n of the line, counted from the wellhead (trunk) or the valve (channels). */
+/** Water: the trunk and each channel are cut into cells of equal length along their line. Cell c covers from c / n to (c + 1) / n of the line, counted from where its water comes in. */
 export const CELLS = 48, TRUNK_CELLS = 8;
-export type Side = 0 | 1; // 0 left road and channel, 1 right
 export type Pt = [number, number]; // world pixels
 
-/** Everything placed on a painting. The painting is made over a flat guide of this plan (tools/plan-cork.mjs), so rules and picture agree.
- *  Where a channel meets a road the water runs across it: a shallow ford that the yetis wade through. */
+export type LevelId = 'cork' | 'glass' | 'baths' | 'drydock' | 'cistern' | 'whirl' | 'cascade' | 'dam';
+/** Everything placed on a painting. The painting is made over a flat guide of this plan (tools/plan.mjs), so rules and picture agree.
+ *  Where a channel meets a road the water runs across it: a shallow ford that the yetis wade through, unless `over` says it passes above on a bridge. */
 export interface Layout {
-  id: string; painting: string;
-  roads: Pt[][];       // one per side, from the bottom of the picture to the well's rim
-  trunk: Pt[];         // water from the wellhead to the valve
-  channels: Pt[][];    // one per side, from the valve down to where it leaves the picture
-  valve: Pt; well: Pt;
-  weirs: Pt[];         // one per side, a gate across that side's channel
-  pads: { at: Pt; kind: 'land' | 'water'; side: Side }[]; // 'water' pads stand in a channel (wheels, vaults)
+  id: LevelId; painting: string;
+  roads: Pt[][];       // each from the bottom of the picture to the well's rim
+  ways: number[][];    // where climbers come in. Each way lists the roads that start there: usually one, two where a road can be switched
+  trunk: Pt[];         // water from the wellhead to the first valve
+  channels: Pt[][];    // each from its valve down to where it leaves the picture or reaches the next valve
+  over: [number, number][]; // [road, channel]: here the channel crosses above the road on a bridge
+  valves: { at: Pt; from: number /* the channel that feeds it, -1 for the trunk */; to: [number, number] /* the two channels it chooses between */ }[];
+  well: Pt; weirs: { at: Pt; bed: number }[]; // gates across a channel
+  pads: { at: Pt; kind: 'land' | 'water'; road: number /* the road it guards */; bed: number /* the channel that feeds it */; locked?: boolean }[]; // 'water' pads stand in a channel (wheels, vaults)
+  spots: Pt[];         // where this level's own thing is: floor plugs, vents, the rudder, locks, the whirlpool, the scale, cracks in the dam
   tubs: Pt[];          // where cooled yetis soak, 8 or more
   depth: [number, number]; // drawing scale at the top and the bottom of the road, e.g. [0.8, 1.1]
 }
 
-export type TowerKind = 'siphon' | 'mortar' | 'bell' | 'wheel';
-export type EnemyKind = 'walker' | 'boilover' | 'sprinter' | 'volcanic';
+/** The first four are the starting machines, the next four come with the climb, the last four are built in the village. */
+export type TowerKind = 'siphon' | 'mortar' | 'bell' | 'wheel' | 'bathhouse' | 'brazier' | 'kettle' | 'harpoon' | 'organ' | 'vault' | 'prism' | 'noodle';
+export type ClimberKind = 'walker' | 'boilover' | 'sprinter' | 'boulder' | 'glider' | 'wraith' | 'furnace' | 'sponge' | 'blower' | 'cinder' | 'stack' | 'mini' /* what a stack falls into */ | 'medic' | 'skater' | 'mirror';
+export type BossKind = 'volcanic' | 'jackfrost' | 'bubble' | 'phantom' | 'diamond' | 'matrix' | 'slime' | 'queen' | 'zeues' | 'origami' | 'legend' | 'dam';
+export type EnemyKind = ClimberKind | BossKind;
 export type YetiPose = 'walk' | 'pant' | 'cooled' | 'tub' | 'operate' | 'cheer';
-export type CardKind = 'flashFreeze' | 'steamToSnow' | 'upwardSiphon';
+export type CardKind = 'flashFreeze' | 'steamToSnow' | 'tuskBowling' | 'kettleShrapnel' | 'bassQuake' | 'upwardSiphon' | 'mirrorPuddles' | 'walrusOverflow' | 'cetusUndertow' | 'chillEcho' | 'tubVolley' | 'boilingBackfire';
+export type SupplyKind = 'portableWeir' | 'bucketBrigade' | 'bathMat' | 'glacierMirror' | 'corkPlug' | 'chilledLadle';
+export type TrapKind = 'stickyRice' | 'teaStand' | 'soapstone' | 'iceGrate' /* goes in a channel */;
+export type CaptainKind = 'lofi' | 'tashi' | 'bram' | 'sora' | 'kael' | 'mina';
 
 /** A real yeti's traits, as written on Sui. `one` is set for the one-of-a-kind yetis. */
 export interface Traits { id: number; fur: string; eyes: string; mouth: string; head: string; clothes: string; aura: string; face: string; one?: string }
 
-export interface Enemy { id: number; kind: EnemyKind; yeti: Traits; side: Side; pos: number /* 0 bottom .. 1 well */; x: number; y: number; heat: number; max: number; wet: number; frozen: number; slow: number; stun: number }
-export interface Tower { id: number; pad: number; kind: TowerKind; level: 1 | 2 | 3; final: 0 | 1 | 2; x: number; y: number; aim: number /* radians */; power: number /* 0..1, water reaching it */; cooldown: number; range: number; yeti: Traits | null; blinded: number; cheaper?: number /* what its next upgrade costs against the price list: 1, or less with some yetis */ }
-export interface Shot { id: number; kind: 'jet' | 'slush' | 'spray' | 'ladle' | 'beam'; x: number; y: number; z: number /* height above ground */; tx: number; ty: number }
-export interface Patch { id: number; kind: 'ice' | 'snow' | 'puddle'; side: Side; x: number; y: number; r: number; left: number }
-export interface Drop { id: number; side: Side; x: number; y: number }
-export interface Water { trunk: Float32Array; side: [Float32Array, Float32Array]; cold: [Float32Array, Float32Array]; frozen: number } // volume per cell, 1 = a full bed, up to about 3 behind a closed weir
-/** Around the fight rather than in it: the title, pause, speed and sound. `title` shows the living level behind the logo until the player starts. */
-export interface Shell { title: boolean; paused: boolean; speed: 1 | 2; sound: boolean; best: number /* most lives ever saved, 0 if never won */ }
+export interface Enemy { id: number; kind: EnemyKind; boss: boolean; yeti: Traits; road: number; pos: number /* 0 bottom .. 1 well */; x: number; y: number; heat: number; max: number; wet: number; frozen: number; slow: number; stun: number;
+  high: number /* how far above the ground it flies, 0 on foot */; seen: number /* 1 plain to see .. 0 hidden in steam */; size: number /* 1, or more when a sponge has drunk */; guard: number /* a boss's bubble or fold, 0..1 left */; held: number /* seconds it stays put with a helper, a tea or a hook */ }
+export interface Tower { id: number; pad: number; kind: TowerKind; level: 1 | 2 | 3; final: 0 | 1 | 2; x: number; y: number; aim: number /* radians */; power: number /* 0..1, water reaching it */; cooldown: number; range: number; yeti: Traits | null; blinded: number; cheaper?: number /* what its next upgrade costs against the price list: 1, or less with some yetis */;
+  hot: number /* seconds a furnace has it too hot to work */; iced: number /* taps still needed to free it from Jack Frost, 0 when free */; store: number /* 0..1, how full a vault is */; copy: number /* seconds left for an ice copy, 0 for a real one */; beat: boolean /* working in time with an organ */ }
+export type ShotKind = 'jet' | 'slush' | 'spray' | 'ladle' | 'beam' | 'cup' | 'hook' | 'net' | 'pulse' | 'icicle' | 'cube' /* thrown by a soaking yeti */ | 'pot' | 'tide' /* a vault let go */;
+export interface Shot { id: number; kind: ShotKind; tower: number /* 0 when nobody's machine */; x: number; y: number; z: number /* height above ground */; tx: number; ty: number }
+export interface Patch { id: number; kind: 'ice' | 'snow' | 'puddle' | 'shards' | 'broth' | 'ooze' | 'mirror' | 'mat' /* Tashi's steam mat */ | 'spring' /* his hot spring */; road: number; x: number; y: number; r: number; left: number }
+/** Those who walk among the climbers on our side. They stand in a climber's way and splash it. */
+export interface Helper { id: number; kind: 'flurry' | 'guard' /* on a walrus */ | 'runner' /* with a bucket */ | 'snowball' | 'walrus' /* stampeding */; tower: number; x: number; y: number; face: 1 | -1; act: 'walk' | 'hold' | 'splash' | 'down' | 'roll'; health: number /* 0..1 */; armour: boolean }
+export interface Trap { id: number; kind: TrapKind; road: number; bed: number; x: number; y: number; left: number /* uses */ }
+export interface Link { kind: 'aurora' | 'seal' | 'tether'; from: Pt; to: Pt; share: number /* 0..1 of the way to its moment */ }
+export interface Drop { id: number; kind: 'drop' | 'vinyl'; bed: number; x: number; y: number }
+export interface Water { trunk: Float32Array; beds: Float32Array[]; cold: Float32Array[]; frozen: number } // volume per cell, 1 = a full bed, up to about 3 behind a closed weir
+
+/** Each level's own rule, drawn at `layout.spots`. */
+export type Twist =
+  | { k: 'cork' }                                                                            // Lofi's old ice cork bursts half way: twice the water
+  | { k: 'glass'; plugs: { open: number /* seconds left */; ready: number }[]; cracks: { bed: number; cell: number }[] } // floor plugs in the ice bridges; heavy feet crack them for good
+  | { k: 'baths'; vents: { rise: number /* 0..1, blows at 1 */; blow: number /* seconds left */; doused: boolean }[] }
+  | { k: 'drydock'; tide: number /* 0 low .. 1 the lowest pads are under water */; rudder: number /* 0 long way .. 1 short cut open */ }
+  | { k: 'cistern'; locks: { pad: number; pips: number /* 0..3 */; left: number /* seconds before the pips go out */; open: boolean }[] }
+  | { k: 'whirl'; ring: 0 | 1 | 2; turn: number /* angle */; power: number }
+  | { k: 'cascade'; heat: number; water: number /* the two pans, 0..1 */; level: boolean /* close enough to tap */; ready: number }
+  | { k: 'dam'; cracks: { flow: number }[]; smashed: number[] /* pads broken for good */ };
+
+/** Around the fight rather than in it. `title` shows the living level behind the logo until the player starts. */
+export type Screen = 'title' | 'map' | 'fight' | 'village' | 'almanac' | 'jukebox' | 'captains';
+export type Mode = 'climb' | 'daily' | 'endless' | 'expedition' | 'together';
+export type BuildingKind = 'tubs' | 'lanterns' | 'noodles' | 'falls' | 'teahouse' | 'workshop' | 'porch' | 'lookout';
+/** What the player keeps between fights, on this phone. */
+export interface Save { stars: Partial<Record<LevelId, 1 | 2 | 3>>; frost: number /* shards to spend in the village */; village: Partial<Record<BuildingKind, 1 | 2 | 3>>; captain: CaptainKind; captains: CaptainKind[]; machines: TowerKind[]; crew: number[] /* yeti ids */; met: number[] /* yeti ids cooled, for the almanac */; bosses: BossKind[]; tunes: string[]; endless: number; daily: { day: string; score: number } | null }
+export interface Shell { title: boolean; screen: Screen; mode: Mode; level: LevelId; paused: boolean; speed: 1 | 2; sound: boolean; best: number /* most lives ever saved here, 0 if never won */; save: Save }
+
 export interface GameState {
   t: number; phase: 'calm' | 'wave' | 'cards' | 'won' | 'lost'; wave: number; waves: number; countdown: number;
-  lives: number; maxLives: number; shards: number; valve: Side; valveReady: number; weirs: [boolean, boolean] /* closed */; weirReady: [number, number];
-  enemies: Enemy[]; towers: Tower[]; shots: Shot[]; patches: Patch[]; drops: Drop[]; soaking: { yeti: Traits; tub: number }[];
-  lofi: { x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop'; at: number; pop: number /* 0..1 ready */ };
-  cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: { portableWeir: number }; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
-  portable: { side: Side; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
-  plugs: { side: Side; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
-  coming: [EnemyKind[], EnemyKind[]] /* who climbs each road in the next wave, or still has to in this one */;
-  water: Water; beat: number /* counts up at 85 a minute, in time with the music once it plays */;
+  lives: number; maxLives: number; shards: number; valves: { to: number /* the channel it feeds now */; ready: number }[]; weirs: { closed: boolean; ready: number }[];
+  enemies: Enemy[]; towers: Tower[]; shots: Shot[]; patches: Patch[]; helpers: Helper[]; traps: Trap[]; links: Link[]; drops: Drop[]; soaking: { yeti: Traits; tub: number }[];
+  captain: { kind: CaptainKind; x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop' /* its big move */; at: number; pop: number /* 0..1 ready */ };
+  machines: TowerKind[] /* what can be built here */; cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: Partial<Record<SupplyKind, number>> /* owned; more can be bought */; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
+  portable: { bed: number; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
+  plugs: { bed: number; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
+  coming: EnemyKind[][] /* who comes in each way in the next wave, or still has to in this one */;
+  water: Water; twist: Twist; beat: number /* counts up at 85 a minute, in time with the music once it plays */;
   shell: Shell;
 }
 export type GameEvent =
-  | { e: 'fire'; tower: number; kind: TowerKind; x: number; y: number } | { e: 'hit'; x: number; y: number; amount: number; kind: Shot['kind'] }
-  | { e: 'evaporate' | 'snow' | 'slip'; x: number; y: number } | { e: 'cooled'; enemy: Enemy; tub: number } | { e: 'leak'; enemy: Enemy }
-  | { e: 'ring'; tower: number; x: number; y: number; r: number } | { e: 'build' | 'upgrade' | 'sell' | 'slot'; tower: number; x: number; y: number }
-  | { e: 'valve'; side: Side } | { e: 'weir'; side: Side; closed: boolean } | { e: 'burst'; side: Side; volume: number } | { e: 'freeze' } | { e: 'cork' }
-  | { e: 'wave'; n: number } | { e: 'boss'; enemy: Enemy } | { e: 'offer' } | { e: 'card'; card: CardKind } | { e: 'pickup'; x: number; y: number } | { e: 'pop'; x: number; y: number; r: number } | { e: 'splash'; x: number; y: number }
-  | { e: 'dry'; side: Side } | { e: 'nope'; why: 'shards' | 'busy' | 'wrongPad' | 'cooling' } | { e: 'won' | 'lost' };
+  | { e: 'fire'; tower: number; kind: TowerKind; x: number; y: number } | { e: 'hit'; x: number; y: number; amount: number; kind: ShotKind }
+  | { e: 'evaporate' | 'snow' | 'slip' | 'glint' /* a jet thrown back */ | 'unfold' | 'crack' | 'thaw' | 'steam' /* a vent */; x: number; y: number } | { e: 'cooled'; enemy: Enemy; tub: number } | { e: 'leak'; enemy: Enemy } | { e: 'split'; enemy: Enemy } | { e: 'reveal'; enemy: Enemy }
+  | { e: 'ring'; tower: number; x: number; y: number; r: number } | { e: 'build' | 'upgrade' | 'sell' | 'slot' | 'overheat' | 'backfire' | 'ice' | 'smash'; tower: number; x: number; y: number }
+  | { e: 'valve'; valve: number; bed: number } | { e: 'weir'; weir: number /* -1 for one the player dropped in */; bed: number; closed: boolean } | { e: 'burst'; bed: number; volume: number } | { e: 'freeze' } | { e: 'cork' }
+  | { e: 'wave'; n: number } | { e: 'boss'; enemy: Enemy } | { e: 'offer' } | { e: 'card'; card: CardKind } | { e: 'pickup'; kind: Drop['kind']; x: number; y: number } | { e: 'pop'; captain: CaptainKind; x: number; y: number; r: number } | { e: 'splash'; x: number; y: number }
+  | { e: 'supply'; kind: SupplyKind; x: number; y: number } | { e: 'trap'; kind: TrapKind; x: number; y: number; sprung: boolean } | { e: 'seal'; at: Pt[] } | { e: 'tide'; up: boolean } | { e: 'rudder'; open: boolean } | { e: 'unlock'; pad: number } | { e: 'ringMove'; ring: 0 | 1 | 2 } | { e: 'fill' /* the scale is struck in balance */; x: number; y: number } | { e: 'bolt'; valve: number } | { e: 'swap'; a: Pt; b: Pt }
+  | { e: 'dry'; bed: number } | { e: 'nope'; why: 'shards' | 'busy' | 'wrongPad' | 'cooling' | 'locked' } | { e: 'won' | 'lost' };
 export type Command =
-  | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ }
-  | { c: 'valve' } | { c: 'weir'; side: Side } | { c: 'lofi'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number } | { c: 'portableWeir'; side: Side; at: number /* cell */ } | { c: 'next' }
-  | { c: 'play' } | { c: 'again' } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } /* these five go to the shell, not the rules */;
+  | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ } | { c: 'tapTower'; tower: number } /* lets a vault go, thaws a frozen machine */
+  | { c: 'valve'; valve: number } | { c: 'weir'; weir: number } | { c: 'twist'; spot: number } /* taps this level's own thing */ | { c: 'move'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number }
+  | { c: 'supply'; kind: SupplyKind; bed?: number; at?: number /* channel and cell, for a gate */; tower?: number /* for a copy */; x?: number; y?: number } | { c: 'trap'; kind: TrapKind; x: number; y: number } | { c: 'next' }
+  | { c: 'play' } | { c: 'again' } | { c: 'pause' } | { c: 'speed' } | { c: 'sound' } | { c: 'go'; to: Screen } | { c: 'level'; id: LevelId; mode?: Mode } | { c: 'captain'; kind: CaptainKind } | { c: 'crew'; ids: number[] } | { c: 'raise'; what: BuildingKind } /* these go to the shell, not the rules */;
 
 /** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps.
  *  `prev` and `now` are separate snapshots, safe to keep until the next call. Things keep their id, so match by id. Each event is handed over exactly once, in the frame after it happened. */
@@ -72,4 +108,4 @@ export interface View {
   frame(prev: GameState, now: GameState, events: GameEvent[], blend: number, dt: number): void;
   resize(): void; destroy(): void;
 }
-export interface Prices { build: Record<TowerKind, number>; upgrade: Record<TowerKind, [number, number]>; final: Record<TowerKind, [number, number]>; portableWeir: number }
+export interface Prices { build: Record<TowerKind, number>; upgrade: Record<TowerKind, [number, number]>; final: Record<TowerKind, [number, number]>; supply: Record<SupplyKind, number>; trap: Record<TrapKind, number>; village: Record<BuildingKind, [number, number, number]> }

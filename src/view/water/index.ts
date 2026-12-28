@@ -1,6 +1,7 @@
 import { Container, Geometry, Mesh, Shader, type Texture } from 'pixi.js'
-import { CELLS, TRUNK_CELLS, type GameState, type Layout, type Pt, type Side } from '../../shared/seam.ts'
+import { CELLS, TRUNK_CELLS, type GameState, type Layout, type Pt } from '../../shared/seam.ts'
 import { mix, path, unit } from '../stage/path.ts'
+import cork from '../levels/cork.json'
 import fragment from './stream.frag?raw'
 
 const vertex = `
@@ -15,33 +16,41 @@ void main(){
     gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.)).xy,0.,1.);
 }`
 
+// Heights where each level's painting drops a step, written with the painting.
+const drops = import.meta.glob<typeof cork>('../levels/*.json',{eager:true,import:'default'})
+
 export function streams(layout: Layout, flowMap: Texture) {
   const roads = layout.roads.map(path)
+  const falls = drops['../levels/'+layout.id+'.json'] ?? {ledges:[],trunk:[]}
   const root = new Container()
   flowMap.source.addressMode = 'mirror-repeat'
   flowMap.source.autoGenerateMipmaps = true
   const shader = Shader.from({ gl: { vertex, fragment }, resources: { uSpring: flowMap.source, river: {
     uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
   } } })
-  function strip(line: Pt[], side?: Side) {
-    const route = path(line), n = side === undefined ? TRUNK_CELLS : CELLS
-    const gate = side === undefined ? -1 : route.nearest(...layout.weirs[side]).f
-    const pads = layout.pads.filter(p=>p.side===side && p.kind==='water')
+  function strip(line: Pt[], bed?: number) {
+    const route = path(line), n = bed === undefined ? TRUNK_CELLS : CELLS
+    const weir = layout.weirs.findIndex(w=>w.bed===bed)
+    // A channel that ends at a lower valve stops there. The others run on, out of the picture.
+    const joins = bed===undefined || layout.valves.some(v=>v.from===bed)
+    const crossed = bed===undefined ? [] : roads.filter((_,road)=>!layout.over.some(([r,c])=>r===road && c===bed))
+    const gate = weir<0 ? -1 : route.nearest(...layout.weirs[weir].at).f
+    const pads = layout.pads.filter(p=>p.bed===bed && p.kind==='water')
     // Lip positions in ground.webp. Travel time compresses at each slow pool,
     // stretches down each chute. Rows continue beyond the last simulation cell.
-    const ledges = side===undefined ? [486] : side ? [849,1257,1661] : [840,1247,1658]
-    const rows = n*12, end = rows+(side===undefined?0:42)
-    const positions:number[] = [], bed:number[] = [], banks:number[] = [], indices:number[] = []
+    const ledges = bed===undefined ? falls.trunk : falls.ledges[bed] ?? []
+    const rows = n*12, end = rows+(joins?0:42)
+    const positions:number[] = [], span:number[] = [], banks:number[] = [], indices:number[] = []
     const data = new Float32Array((end+1)*16), levels = new Float32Array(n)
     const cold = new Float32Array(n), wet = new Float32Array(n)
-    let travel = side===1 ? 1.7 : 0
+    let travel = (bed ?? 0)*1.7
     for (let i=0;i<=end;i++) {
       const f = Math.min(1,i/rows), extra = Math.max(0,i-rows)*6
       let [x,y] = route.at(f)
       const [a,b] = route.at(f-.009), [c,d] = route.at(f+.009)
       const len = Math.hypot((d-b)/.6,c-a)
       let nx = (d-b)/(.6*len), ny = -.6*(c-a)/len
-      const ford = side===undefined ? 0 : unit((87-roads[side].nearest(x,y).distance)/54)
+      const ford = crossed.reduce((w,road)=>Math.max(w,unit((87-road.nearest(x,y).distance)/54)),0)
       let fall = 0, roll = 0, split = 0, inner = 0
       let outer = 31 + ford*13
       for (const lip of ledges) {
@@ -62,13 +71,13 @@ export function streams(layout: Layout, flowMap: Texture) {
         outer = Math.max(outer,Math.min(75,Math.max(inner+12,75*Math.sqrt(Math.max(0,1-(dy/54)**2)))))
         roll = Math.max(roll,unit(1-Math.abs(dy+46)/18),.8*unit(1-Math.abs(dy-48)/21))
       }
-      if (side===undefined) {
-        // The arch opens a little to the right of the line of the spillway.
-        x += 7*Math.sin(f*Math.PI) - 2*(1-f)
+      if (bed===undefined) {
+        // Cork's arch opens a little to the right of the line of the spillway.
+        if (layout.id==='cork') x += 7*Math.sin(f*Math.PI) - 2*(1-f)
         outer -= 10*unit(1-f*6)
         ny *= unit(f*6)
       }
-      if (side!==undefined) roll = Math.max(roll,.67*unit(1-Math.abs(f*route.length-76)/28))
+      if (bed!==undefined) roll = Math.max(roll,.67*unit(1-Math.abs(f*route.length-76)/28))
       if (extra) {
         x -= 8*unit(extra/85)
         y += extra
@@ -84,7 +93,7 @@ export function streams(layout: Layout, flowMap: Texture) {
       for (const sign of [-1,1]) for (const edge of [0,1]) {
         const w = sign*(edge ? outer+(1-split)*9 : inner)
         positions.push(x+w*nx,y+w*ny)
-        bed.push(sign*edge*(1+9*(1-split)/(outer-inner)),travel,fall,ford)
+        span.push(sign*edge*(1+9*(1-split)/(outer-inner)),travel,fall,ford)
         banks.push(split,roll,(f-gate)*n,extra/252)
       }
       const k = i*4
@@ -92,7 +101,7 @@ export function streams(layout: Layout, flowMap: Texture) {
     }
     const geometry = new Geometry({ attributes: {
       aPosition: { buffer: new Float32Array(positions), format:'float32x2' },
-      aBed: { buffer:new Float32Array(bed), format:'float32x4' },
+      aBed: { buffer:new Float32Array(span), format:'float32x4' },
       aBanks: { buffer:new Float32Array(banks), format:'float32x4' },
       aDepth: { buffer:data, format:'float32x4' }
     }, indexBuffer:new Uint16Array(indices) })
@@ -100,15 +109,15 @@ export function streams(layout: Layout, flowMap: Texture) {
     const buffer = geometry.getBuffer('aDepth')
     let previousTime = -1, wasClosed = false
     function update(prev: GameState, now: GameState, blend: number, dt:number) {
-      const before = side===undefined ? prev.water.trunk : prev.water.side[side]
-      const after = side===undefined ? now.water.trunk : now.water.side[side]
-      const closed = side!==undefined && now.weirs[side]
+      const before = bed===undefined ? prev.water.trunk : prev.water.beds[bed]
+      const after = bed===undefined ? now.water.trunk : now.water.beds[bed]
+      const closed = weir>=0 && now.weirs[weir].closed
       let max = 0, dirty = wasClosed!==closed
       wasClosed=closed
       for (let i=0;i<n;i++) {
         const old=levels[i], temp=cold[i], stain=wet[i]
         levels[i] = mix(before[i],after[i],blend)
-        cold[i] = side===undefined ? 0 : mix(prev.water.cold[side][i],now.water.cold[side][i],blend)
+        cold[i] = bed===undefined ? 0 : mix(prev.water.cold[bed][i],now.water.cold[bed][i],blend)
         wet[i] = Math.max(unit(levels[i]*1.65),now.t<previousTime?0:wet[i]-dt*.18)
         max = Math.max(max,wet[i])
         dirty ||= old!==levels[i] || temp!==cold[i] || stain!==wet[i]
@@ -150,7 +159,7 @@ export function streams(layout: Layout, flowMap: Texture) {
     }
     return {route,gate,levels,update,geometry,floatX}
   }
-  const pieces = [strip(layout.channels[0],0),strip(layout.channels[1],1),strip(layout.trunk)]
+  const pieces = [...layout.channels.map(strip),strip(layout.trunk)]
   function frame(prev:GameState,now:GameState,blend:number,dt:number) {
     const u = shader.resources.river.uniforms
     const frozen = now.water.frozen>0

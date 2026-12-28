@@ -4,7 +4,7 @@ import type { Shot } from '../../shared/seam.ts'
 // World sizes. Shots point along +X, centred on (shot.x, shot.y - shot.z).
 export const shots = {
   jet: [100, 23], slush: [53, 50], spray: [119, 72], ladle: [132, 83], beam: [190, 24],
-} satisfies Record<Shot['kind'], [number, number]>
+} satisfies Partial<Record<Shot['kind'], [number, number]>>
 const sizes = { ...shots, bead: [12, 12], cloud: [130, 79], steam: [41, 69], fall: [44, 81] }
 type Effect = keyof typeof sizes
 export const fxUrl = (id: Effect) => 'art/towers/fx/' + id + '.webp'

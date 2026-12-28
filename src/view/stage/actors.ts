@@ -1,6 +1,6 @@
 import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
 import { CELLS, GROUND, STEP, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
-import type { LofiSprite, MakeYeti, Props, UiMaker, YetiSprite } from '../parts.ts'
+import type { CaptainSprite, MakeCaptain, MakeYeti, Props, UiMaker, YetiSprite } from '../parts.ts'
 import type { StageTower } from '../towers/index.ts'
 import type { streams } from '../water/index.ts'
 import { mark } from '../fx/art.ts'
@@ -9,7 +9,7 @@ import { bath, iceJam } from './springs.ts'
 import { mix, unit } from './path.ts'
 
 export interface Parts {
-  makeLofi(): LofiSprite
+  makeCaptain: MakeCaptain
   makeYeti: MakeYeti
   makeVolcanic(t:Traits): YetiSprite
   makeTower(t:Tower): StageTower
@@ -42,9 +42,13 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     place(node,x,y)
     return node
   }
-  const sides = [0,1] as const
   const props = parts.makeProps()
-  const lofi = parts.makeLofi(), hero = stand(lofi.root,0,0,164)
+  // Which way a valve points when it feeds a channel: 0 to the left, 1 to the right.
+  const turn = (valve:number,bed:number):0|1 => {
+    const [a,b] = layout.valves[valve].to.map(i=>layout.channels[i][Math.min(4,layout.channels[i].length-1)][0])
+    return (bed===layout.valves[valve].to[0])===(a<b) ? 0 : 1
+  }
+  const captain:CaptainSprite = parts.makeCaptain('lofi'), hero = stand(captain.root,0,0,164)
   const spray:Sprite[]=[]
   function hydraulic(body:Container,pt:[number,number],name:'fall'|'ladle',width:number) {
     stand(body,...pt,width)
@@ -53,26 +57,37 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     const source=Assets.get<Texture>(url).source
     for (const s of body.children) if (s instanceof Sprite && s.texture.source===source) spray.push(s)
   }
-  hydraulic(props.valve(0,0),layout.valve,'fall',154)
-  for (const side of sides) hydraulic(props.weir(side),layout.weirs[side],'ladle',130)
+  const valves = layout.valves.map(({at,to},i)=>{
+    const set = i ? parts.makeProps() : props
+    hydraulic(set.valve(turn(i,to[0]),0),at,'fall',154)
+    return set
+  })
+  const weirs = layout.weirs.map(({at,bed},i)=>{
+    const set = i<2 ? props : parts.makeProps(), side = (i%2) as 0|1
+    hydraulic(set.weir(side),at,'ladle',130)
+    return (closed:boolean)=>{
+      const {levels,gate} = water.pieces[bed]
+      set.setWeir(side,closed,levels[Math.floor(gate*CELLS)])
+    }
+  })
   const tubs = layout.tubs.map(pt=>stand(props.tub(),...pt,137))
   const baths = tubs.map((node,i)=>bath(node,i,layout.tubs[i][1]>750))
   const jam = iceJam()
   const cork = stand(jam.root,...layout.well,186)
   let last: GameState | undefined, clock = 0
   const dams = new Map<number,Container>()
-  const seen = new Uint8Array(4*CELLS)
+  const lanes = layout.channels.length, seen = new Uint8Array(2*lanes*CELLS)
   function barriers(now:GameState) {
     if (!now.portable.length && !now.plugs.length && !dams.size) return
     seen.fill(0)
     for (let i=0;i<now.portable.length+now.plugs.length;i++) {
       const lava = i>=now.portable.length
       const p = lava?now.plugs[i-now.portable.length]:now.portable[i]
-      const key = (p.side+(lava?2:0))*CELLS+p.cell
+      const key = (p.bed+(lava?lanes:0))*CELLS+p.cell
       seen[key]=1
       let node = dams.get(key)
       if (!node) {
-        const at = water.pieces[p.side].route.at((p.cell+.5)/CELLS)
+        const at = water.pieces[p.bed].route.at((p.cell+.5)/CELLS)
         if (lava) {
           const crust = new Container()
           const rock = crust.addChild(mark('ice',122,110))
@@ -80,8 +95,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
           node = stand(crust,...at,134)
         } else {
           const gate = parts.makeProps()
-          node = stand(gate.weir(p.side),...at,129)
-          gate.setWeir(p.side,true)
+          node = stand(gate.weir(0),...at,129)
+          gate.setWeir(0,true)
         }
         dams.set(key,node)
       }
@@ -97,12 +112,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   const drops = new Map<number,Container>()
   const towers = new Map<number,{node:Container; tower:StageTower; display:Tower; muzzle:Pt; crew?:YetiSprite; id?:number}>()
   function machines(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number) {
-    if (last?.valve!==now.valve) props.turnValve(now.valve)
-
-    for (const side of sides) {
-      const channel = water.pieces[side]
-      props.setWeir(side,now.weirs[side],channel.levels[Math.floor(channel.gate*CELLS)])
-    }
+    for (let i=0;i<valves.length;i++) if (last?.valves[i].to!==now.valves[i].to) valves[i].turnValve(turn(i,now.valves[i].to))
+    for (let i=0;i<weirs.length;i++) weirs[i](now.weirs[i].closed)
     for (const jet of spray) jet.visible=now.water.frozen<=0
     jam.frame(now,dt)
     cork.visible=jam.root.visible
@@ -120,7 +131,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         drops.set(d.id,node)
       }
       const y=mix(p.y,d.y,blend)
-      place(node,water.pieces[d.side].floatX(mix(p.x,d.x,blend),y,d.id),y)
+      place(node,water.pieces[d.bed].floatX(mix(p.x,d.x,blend),y,d.id),y)
       node.children[1].y = now.water.frozen>0?0:-3+4*Math.sin(clock*3.2+d.id)
     }
     if (last) for (const {id} of last.towers) if (!byId(now.towers,id)) {
@@ -193,11 +204,20 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     return {sheet,feet,runoff:node.addChild(new Container()),raised:[false,false],impact:[0,0]}
   }
   const heroWake = wake(hero)
-  function wade(node:Container,trail:ReturnType<typeof wake>,side:number,dt:number) {
-    const {route,levels} = water.pieces[side]
-    const {distance,f} = route.nearest(node.x,node.y,near)
+  // The channels that run across each road.
+  const fords = layout.roads.map((_,road)=>layout.channels.map((_,bed)=>bed).filter(bed=>!layout.over.some(([r,c])=>r===road && c===bed)
+    && layout.channels[bed].some(([x,y])=>water.roads[road].nearest(x,y).distance<60)))
+  const every = layout.channels.map((_,bed)=>bed)
+  function wade(node:Container,trail:ReturnType<typeof wake>,beds:number[],dt:number) {
+    let stream = water.pieces[beds[0] ?? 0]
+    let {distance,f} = stream.route.nearest(node.x,node.y,near)
+    for (let i=1;i<beds.length;i++) {
+      const other = water.pieces[beds[i]], hit = other.route.nearest(node.x,node.y,near)
+      if (hit.distance<distance) { stream=other; distance=hit.distance; f=hit.f }
+    }
+    const {route,levels} = stream
     const {sheet}=trail
-    sheet.visible = distance<75+65*sheet.scale.x && !frozen
+    sheet.visible = beds.length>0 && distance<75+65*sheet.scale.x && !frozen
     if (!sheet.visible) return
     for (let i=0;i<2;i++) {
       const crest=sheet.children[i*2], bead=sheet.children[i*2+1]
@@ -262,7 +282,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         d.alpha=1-fall*fall
       }
     }
-    return {node,rig,sheet,drench,drain,soaked:0,face:(e.side?-1:1) as -1|1}
+    return {node,rig,sheet,drench,drain,soaked:0,face:(e.x>540?-1:1) as -1|1}
   }
   const walking = new Map<number,ReturnType<typeof walker>>()
   const flights: {rig:YetiSprite; node:Container; e:Enemy; tub:number; age:number; duration:number}[] = []
@@ -289,7 +309,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       rig.wet(e.wet>0 && sheet.sheet.visible)
       rig.frozen(e.frozen>0)
       rig.tick(dt,speed)
-      wade(node,sheet,e.side,dt)
+      wade(node,sheet,fords[e.road],dt)
       actor.drain(dt)
     }
     if (last) for (const {id} of last.enemies) if (!byId(now.enemies,id)) {
@@ -299,16 +319,16 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       a.node.destroy({children:true})
       walking.delete(id)
     }
-    const h = now.lofi, b = prev.lofi
+    const h = now.captain, b = prev.captain
     const x=mix(b.x,h.x,blend), y=mix(b.y,h.y,blend)
     // The rules' home is in the pool. Project the resting pose onto the
     // adjacent stones, easing the offset out before he reaches either road.
     const home=layout.id==='cork'?unit(1-Math.hypot(x-470,y-850)/185):0
     const ledge=home*home*(3-2*home)
     place(hero,x-88*ledge,y+13*ledge)
-    lofi.act(h.act,h.act===b.act?mix(b.at,h.at,blend):h.at,h.face)
-    lofi.tick(dt)
-    wade(hero,heroWake,hero.x<layout.valve[0]?0:1,dt)
+    captain.act(h.act,h.act===b.act?mix(b.at,h.at,blend):h.at,h.face)
+    captain.tick(dt)
+    wade(hero,heroWake,every,dt)
   }
 
   function launch(e:Enemy,tub:number) {

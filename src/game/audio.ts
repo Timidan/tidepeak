@@ -36,11 +36,11 @@ export class Audio {
 
   /** The band follows the fight: brushes and bass come in with a wave, the strings for a boss or a close call, and everything sinks under water while the channel is frozen. */
   frame(s: GameState, events: GameEvent[]) {
-    if (!this.bank) return; const now = this.ctx!.currentTime, wave = s.phase === 'wave', boss = s.enemies.some(e => e.kind === 'volcanic'), low = s.lives <= 6, set = (p: AudioParam, v: number, k = .7) => p.setTargetAtTime(v, now, k);
+    if (!this.bank) return; const now = this.ctx!.currentTime, wave = s.phase === 'wave', boss = s.enemies.some(e => e.boss), low = s.lives <= 6, set = (p: AudioParam, v: number, k = .7) => p.setTargetAtTime(v, now, k);
     const mix = { keys: .8, air: .7, bass: s.shell.title ? .35 : wave ? .85 : .6, drums: s.shell.title ? 0 : wave ? .85 : .4, strings: s.shell.title || boss || low || s.wave % 3 === 0 && s.wave > 0 ? .8 : .12 };
     for (const [k, v] of Object.entries(mix)) set(this.stems.get(k)!.gain, v);
     set(this.tone.frequency, s.water.frozen > 0 || s.shell.paused ? 620 : 18000, .15);
-    const flow = (i: 0 | 1) => { let v = 0; for (const c of s.water.side[i]) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
+    const flow = (i: number) => { let v = 0; for (const c of s.water.beds[i] ?? []) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
     set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, (r - l) * .5, .5);
     for (const e of events) this.hear(e);
   }
@@ -53,8 +53,8 @@ export class Audio {
       case 'cooled': this.play('cooled' + pick(6), .6, e.enemy.x); break;
       case 'evaporate': this.play('steam', .5, e.x, near()); break; case 'snow': this.play('snow', .5, e.x); break;
       case 'build': case 'upgrade': case 'sell': case 'slot': this.play(e.e, .8, e.x); break;
-      case 'valve': this.play('valve', .9, e.side ? 760 : 320); break; case 'weir': this.play('weir', .8, e.side ? 860 : 220); break;
-      case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), e.side ? 860 : 220); break;
+      case 'valve': this.play('valve', .9, e.bed % 2 ? 760 : 320); break; case 'weir': this.play('weir', .8, e.bed % 2 ? 860 : 220); break;
+      case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), e.bed % 2 ? 860 : 220); break;
       case 'leak': this.play('leak', .9); break; case 'offer': this.play('card', .5); break; case 'card': this.play('card', .8); break;
       case 'wave': this.play('wave', .6); break; case 'pop': this.play('pop', 1, e.x); break; case 'pickup': this.play('pickup', .8, e.x); break;
       case 'nope': this.play('nope', .5); break; case 'freeze': case 'cork': case 'boss': case 'won': case 'lost': this.play(e.e, 1); break;

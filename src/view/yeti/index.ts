@@ -1,6 +1,7 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
 import type { EnemyKind, GameState, Traits, YetiPose } from '../../shared/seam.ts'
-import type { LofiSprite, YetiSprite } from '../parts.ts'
+import type { MakeCaptain, YetiSprite } from '../parts.ts'
+import { ENEMIES } from '../../sim/data.ts'
 import { auras, hats, crownSocket, shirts, eyeVariants } from './traits.ts'
 import { ease, pulse, springs, swingAt, unit } from './spring.ts'
 import { strideFor } from './stride.ts'
@@ -36,11 +37,11 @@ const colors: Record<string,number> = {
   Orange:0xff964a, Fuscia:0xff5f9d, Beige:0xffdda9, Blue:0x6abfff
 }
 const pad = (value:string) => value==='Purple'||value==='Pink' ? value : 'Blue'
-type Act = GameState['lofi']['act']
+type Act = GameState['captain']['act']
 type Motion = YetiPose | Act
 
 function rig(t:Traits, kind?:EnemyKind|'lofi') {
-  const hero=kind==='lofi', boss=kind==='volcanic', fast=kind==='sprinter', boil=kind==='boilover'
+  const hero=kind==='lofi', boss=!!kind&&!hero&&!!ENEMIES[kind as EnemyKind].boss, fast=kind==='sprinter', boil=kind==='boilover'
   const height=boss?340:hero?196:boil?206:fast?133:170
   const root=new Container(), figure=root.addChild(new Container())
   const skin=boss?'rock':''
@@ -455,7 +456,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   }
 }
 const white:Traits={id:0,fur:'White',face:'Blue',head:'None',clothes:'None',eyes:'Normal',mouth:'Blue Smile',aura:'None'}
-export function makeLofi():LofiSprite { return rig(white,'lofi') }
+export const makeCaptain:MakeCaptain = () => rig(white,'lofi')
 export function makeYeti(t:Traits,kind?:EnemyKind):YetiSprite { return rig(t,kind) }
 export function makeVolcanic(t:Traits):YetiSprite { return rig(t,'volcanic') }
 

@@ -1,6 +1,6 @@
-import { CELLS, WORLD, type CardKind, type Command, type GameEvent, type GameState, type Prices, type Pt, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { CELLS, WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
 import type { UiPart } from '../parts.ts'
-import cork from '../../data/levels/cork.json'
+import { CARDS, TOWERS } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
 import { centerY, path } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
@@ -8,24 +8,7 @@ import { towerIcon } from '../towers/index.ts'
 import './ui.css'
 
 type Point = { x: number; y: number }
-const channels = cork.channels.map(points => path(points as Pt[]))
-const machines = {
-  siphon: ['Bamboo siphon', 'Pressure needle', 'Split nozzle'],
-  mortar: ['Slush mortar', 'Avalanche bowl', 'Glacier lobber'],
-  bell: ['Copper steam bell', 'Resonance bell', 'Sub-bass drum'],
-  wheel: ['Sluice wheel', 'Hydro turbine', 'Mist cannon'],
-}
-const effects = {
-  siphon: ['Pierce a line', 'Three jets'],
-  mortar: ['Knock back', 'Leave ice'],
-  bell: ['Boost hits', 'Stun longer'],
-  wheel: ['Double shards', 'Slow crowds'],
-}
-const blessings: Record<CardKind, string[]> = {
-  flashFreeze: ['Flash freeze', 'Flip the valve to trap wet yetis in ice. Wheels pause for 6 seconds.'],
-  steamToSnow: ['Steam to snow', 'Steam falls as snow, slowing the yetis behind it.'],
-  upwardSiphon: ['Upward siphon', 'Idle bamboo siphons pour water into dry channels.'],
-}
+const named = (kind: TowerKind, final = 0) => final ? TOWERS[kind].finals[final-1][0] : TOWERS[kind].name
 const art = (name: string) => `art/ui/${name}.webp`
 const icon = (name: string, alt = '') => `<img draggable="false" src="${art(name)}" alt="${alt}">`
 const cost = (n: number) => `<span class="price">${icon('shard','Shards ')}${n}</span>`
@@ -50,12 +33,14 @@ function perk(y: Traits) {
   return [power.trait[0]+power.trait.slice(1).toLowerCase(),power.words]
 }
 const machine = (kind: TowerKind, level = 1, final = 0) =>
-  `<img draggable="false" src="${towerIcon(kind,level,final)}" alt="${machines[kind][final]}">`
+  `<img draggable="false" src="${towerIcon(kind,level,final)}" alt="${named(kind,final)}">`
 let font: FontFace | undefined
 
 export class Ui implements UiPart {
   private root = document.createElement('div')
   private find = (s: string) => this.root.querySelector<HTMLElement>(s)!
+  private layout: Layout
+  private channels: ReturnType<typeof path>[]
   private prices: Prices
   private send: (c: Command) => void
   private now!: GameState
@@ -84,7 +69,9 @@ export class Ui implements UiPart {
   private bonus: HTMLElement
   private lastShards = -1
 
-  constructor(host: HTMLElement, prices: Prices, send: (c: Command) => void) {
+  constructor(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void) {
+    this.layout = layout
+    this.channels = layout.channels.map(path)
     this.prices = prices
     this.send = send
     if (!font) {
@@ -97,7 +84,7 @@ export class Ui implements UiPart {
     r.innerHTML = `<div class="stats"><span>${icon('well','Lives ')}<b></b></span>
       <span>${icon('wave','Wave ')}<b></b></span><span>${icon('shard','Shards ')}<b></b></span></div>
       <div class="controls"></div><div class="dock"></div>
-      <div class="arrivals"><div></div><div></div></div>
+      <div class="arrivals">${layout.ways.map(()=>'<div></div>').join('')}</div>
       <div class="guide" hidden>${icon('mallet')}${icon('point')}</div>
       <div class="menu" hidden></div><div class="modal" hidden></div>`
     this.counters = r.querySelectorAll('.stats b')
@@ -184,19 +171,19 @@ export class Ui implements UiPart {
     text(wave,`${s.wave + Number(calm)}/${s.waves}${calm ? ' · '+Math.ceil(s.countdown)+'s' : ''}`)
     if (this.next.hidden === calm) this.next.hidden = !calm
     if (calm) text(this.bonus,Math.max(0,Math.floor(s.countdown*2)))
-    const charge = Math.floor(s.lofi.pop * 100)
+    const charge = Math.floor(s.captain.pop * 100)
     if (charge !== this.charge) {
       this.charge = charge
       this.pop.disabled = charge < 100
       this.pop.style.setProperty('--charge',charge+'%')
       this.pop.setAttribute('aria-label',charge === 100 ? 'Pop ready' : 'Pop '+charge+'%')
     }
-    const stock = s.supply.portableWeir
+    const stock = s.supply.portableWeir ?? 0
     if (stock !== this.stock) {
       this.stock = stock
-      this.find('.gate b').innerHTML = stock ? '×'+stock : cost(this.prices.portableWeir)
+      this.find('.gate b').innerHTML = stock ? '×'+stock : cost(this.prices.supply.portableWeir)
     }
-    const unavailable = s.portable.length >= 2 || (!stock && s.shards < this.prices.portableWeir)
+    const unavailable = s.portable.length >= 2 || (!stock && s.shards < this.prices.supply.portableWeir)
     if (this.gate.disabled !== unavailable) this.gate.disabled = unavailable
     if (this.lastShards !== s.shards && !this.menu.hidden) {
       for (const b of this.menu.querySelectorAll<HTMLButtonElement>('[data-cost]')) {
@@ -229,14 +216,15 @@ export class Ui implements UiPart {
     const {clientWidth:w,clientHeight:h} = this.root
     const scale = Math.min(w/WORLD.w,h/WORLD.playH)
     const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:centerY(w,h)+(y-WORLD.h/2)*scale})
-    if (resize && this.anchor) this.anchor = project(cork.pads[this.selectedPad].at)
+    if (resize && this.anchor) this.anchor = project(this.layout.pads[this.selectedPad].at)
     if (!this.guide.hidden) {
       const pad = this.guide.dataset.hint === 'pad'
-      const p = project(pad ? cork.pads[1].at : cork.valve)
+      const p = project(pad ? this.layout.pads[1].at : this.layout.valves[0].at)
       this.guide.style.left = p.x+'px'
       this.guide.style.top = p.y-(pad?8:14)+'px'
     }
-    cork.roads.forEach((road,i)=>{
+    this.layout.ways.forEach(([first],i)=>{
+      const road = this.layout.roads[first]
       const row = this.find('.arrivals').children[i] as HTMLElement
       const p = project(road[0])
       row.style.left = Math.min(w-6,Math.max(6,p.x))+'px'
@@ -245,10 +233,10 @@ export class Ui implements UiPart {
     if (!this.anchor) return
     const m = this.menu, {x,y} = this.anchor
     const width = m.offsetWidth, height = m.offsetHeight
-    const side = cork.pads[this.selectedPad].side
-    const valve = project(cork.valve)
-    const gates = cork.weirs.map(project)
-    const roads = cork.roads.map(road=>road.map(project))
+    const own = this.layout.pads[this.selectedPad].road
+    const valves = this.layout.valves.map(v=>project(v.at))
+    const gates = this.layout.weirs.map(w=>project(w.at))
+    const roads = this.layout.roads.map(road=>road.map(project))
     const enemies = this.now.enemies.map(e=>project([e.x,e.y]))
     // Fit the small group into the nearest gap beside the tower. Penalize
     // covering its own lane first, then the far lane and the valve.
@@ -257,14 +245,14 @@ export class Ui implements UiPart {
       if (l<x+34 && l+width>x-34 && t<y+20 && t+height>y-76) continue
       const distance = Math.hypot(l+width/2-x,t+height/2-y+22)
       let score = distance + 6*Math.max(0,distance-125)
-      for (const i of [0,1]) for (const pt of roads[i]) {
+      for (let i=0;i<roads.length;i++) for (const pt of roads[i]) {
         if (pt.x>l-16 && pt.x<l+width+16 && pt.y>t-10 && pt.y<t+height+15)
-          score += i===side ? 1800 : 6
+          score += i===own ? 1800 : 6
       }
       for (const e of enemies) {
         if (e.x>l-18 && e.x<l+width+18 && e.y>t && e.y<t+height+46) score += 48
       }
-      if (valve.x>l-20 && valve.x<l+width+20 && valve.y>t-12 && valve.y<t+height+35) score += 125
+      for (const v of valves) if (v.x>l-20 && v.x<l+width+20 && v.y>t-12 && v.y<t+height+35) score += 125
       for (const g of gates) {
         if (g.x>l-17 && g.x<l+width+17 && g.y>t-18 && g.y<t+height+25) score += 175
       }
@@ -289,12 +277,12 @@ export class Ui implements UiPart {
       const scale = Math.min(box.width/WORLD.w,box.height/WORLD.playH)
       const x = (e.clientX-box.left-box.width/2)/scale+WORLD.w/2
       const y = (e.clientY-box.top-centerY(box.width,box.height))/scale+WORLD.h/2
-      const hits = channels.map(c=>c.nearest(x,y))
-      const side = hits[0].distance < hits[1].distance ? 0 : 1
-      const hit = hits[side]
+      const hits = this.channels.map(c=>c.nearest(x,y))
+      const bed = hits.reduce((best,h,i)=>h.distance<hits[best].distance?i:best,0)
+      const hit = hits[bed]
       const at = Math.floor(hit.f*CELLS)
-      if (hit.distance*scale <= 32 && at > 2 && at < CELLS-2 && !this.now.portable.some(p=>p.side===side))
-        this.act({c:'portableWeir',side,at})
+      if (hit.distance*scale <= 32 && at > 2 && at < CELLS-2 && !this.now.portable.some(p=>p.bed===bed))
+        this.act({c:'supply',kind:'portableWeir',bed,at})
       else text(m.firstElementChild!,'Try a free channel · Cancel')
     }
   }
@@ -346,11 +334,11 @@ export class Ui implements UiPart {
     if (!this.modal.hidden) return
     this.close()
     this.selectedPad = pad
-    const kinds: TowerKind[] = kind === 'water' ? ['wheel'] : ['siphon','mortar','bell']
+    const kinds = this.now.machines.filter(k=>(k==='wheel'||k==='vault') === (kind==='water'))
     this.menu.className = 'menu builds'
     for (const k of kinds) {
       const b = this.priced('build',machine(k),this.prices.build[k],{c:'build',kind:k,pad})
-      this.describe(b,machines[k][0],{siphon:'Rapid jets',mortar:'Splash crowds',bell:'Push yetis back',wheel:'Spray and earn shards'}[k])
+      this.describe(b,named(k),TOWERS[k].does)
       this.menu.append(b)
     }
     this.show(at)
@@ -368,17 +356,17 @@ export class Ui implements UiPart {
     if (!t.final) {
       if (t.level < 3) {
         const b = this.priced('upgrade',icon('mallet'),price(p.upgrade[k][t.level-1]),{c:'upgrade',tower})
-        this.describe(b,machines[k][0],'Upgrade to level '+(t.level+1))
+        this.describe(b,named(k),'Upgrade to level '+(t.level+1))
         actions.append(b)
       } else for (const final of [1,2] as const) {
         const b = this.priced('form',machine(k,3,final),price(p.final[k][final-1]),{c:'upgrade',tower,final})
-        this.describe(b,machines[k][final],effects[k][final-1],true)
+        this.describe(b,named(k,final),TOWERS[k].finals[final-1][1],true)
         actions.append(b)
       }
     }
     const paid = p.build[k]+p.upgrade[k].slice(0,t.level-1).reduce((a,b)=>a+b,0)+(t.final?p.final[k][t.final-1]:0)
     const sell = button('sell',icon('sell')+`<span class="price">+${Math.floor(paid*.7)}</span>`,()=>this.act({c:'sell',tower}))
-    this.describe(sell,'Sell',machines[k][t.final])
+    this.describe(sell,'Sell',named(k,t.final))
     actions.append(sell)
     const plank = document.createElement('div')
     plank.className = 'plank'
@@ -409,7 +397,7 @@ export class Ui implements UiPart {
     this.modal.innerHTML = '<div class="draft"><div class="copy"><strong>Choose a blessing</strong><p>Tap to look</p></div><div class="fan"></div></div>'
     let selected = -1
     offer.forEach((kind,i)=>{
-      const [name,description] = blessings[kind]
+      const [name,description] = CARDS[kind]
       const b = button('card',icon(kind)+`<span>${name}</span>`,()=>{
         if (selected === i) {
           b.disabled = true

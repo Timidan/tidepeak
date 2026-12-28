@@ -1,7 +1,7 @@
 import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
 import { loadTowers, part } from '../towers/art.ts'
 import type { Traits, YetiPose } from '../../shared/seam.ts'
-import { makeYeti, makeLofi, makeVolcanic } from './index.ts'
+import { makeYeti, makeCaptain, makeVolcanic } from './index.ts'
 
 const moves=['Weary','Stamp','Waddle','Drag','Wipe','Look','Pant','Cooled','Tub','Operate','Cheer',
   'Boil-over','Sprint','Volcanic','Freeze','Idle','Walk','Splash','Pop','Cooling','Shoulder to splash']
@@ -28,7 +28,7 @@ export async function film(app:Application,plain:Traits) {
     const speed=walk?(index===16||index===20?148:index===12?115:index===13?30:index===11?48:64):0
     const traits={...plain,id:index<6?60+index:187,fur:index===19?'Beige':'White'}
     const yeti=hero?null:index===13?makeVolcanic(traits):makeYeti(traits,kind)
-    const lofi=hero?makeLofi():null
+    const lofi=hero?makeCaptain('lofi'):null
     const zoom=index===20?.56:index===13?.64:index===8?1.56:index===18?.85:index===17?.70:hero?1:1.15
     field.scale.set(zoom)
     terrain.position.set(index===17?-384:walk?-375:-430,walk?-2185:-2230)

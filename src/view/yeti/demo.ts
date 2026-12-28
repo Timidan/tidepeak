@@ -1,7 +1,7 @@
 import { Application, Assets, Graphics, Sprite, Text } from 'pixi.js'
 import type { Traits, YetiPose } from '../../shared/seam.ts'
 import { loadTowers, part } from '../towers/art.ts'
-import { loadYetis,makeLofi,makeVolcanic,makeYeti,yetiIcon } from './index.ts'
+import { loadYetis,makeCaptain,makeVolcanic,makeYeti,yetiIcon } from './index.ts'
 
 import book from '../../data/yetis.json' with { type: 'json' }
 
@@ -54,7 +54,7 @@ function stage(){
   const names=['Climb','Pant','Cool down','Soak','Operate','Cheer','Boil-over','Sprint','Volcanic','Frozen']
   const heroes=['idle','walk','splash','pop'] as const
   const shadows:Graphics[]=[]
-  const lofi=heroes.map(()=>makeLofi())
+  const lofi=heroes.map(()=>makeCaptain('lofi'))
   for (const [i,a] of [...crowd,...lofi].entries()) {
     const x=[60,188,321,60,188,321,60,188,321,53,156,316,62,286][i]
     const y=[113,113,113,247,247,247,382,382,382,532,532,532,695,695][i]

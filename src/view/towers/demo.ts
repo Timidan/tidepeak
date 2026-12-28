@@ -1,5 +1,5 @@
 import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
-import type { Tower, TowerKind, Side, Shot } from '../../shared/seam.ts'
+import type { Tower, TowerKind, Shot } from '../../shared/seam.ts'
 import layout from '../../data/levels/cork.json'
 import { loadTowers, makeTower, makeProps } from './index.ts'
 import { shots, effect } from './fx.ts'
@@ -14,10 +14,10 @@ ground.y = -240
 map.addChild(ground)
 const props = makeProps()
 const kinds: TowerKind[] = ['siphon','mortar','bell','wheel']
-let dry = false, fog = false, turn = false, clock = 0, side: Side = 0
+let dry = false, fog = false, turn = false, clock = 0, side: 0 | 1 = 0
 function build(parent: Container,kind: TowerKind,step: number,x:number,y:number,id:number) {
   const tower: Tower = {kind,id,x,y,level:Math.min(3,step) as Tower['level'],final:Math.max(0,step-3) as Tower['final'],
-    aim:0,pad:0,power:1,cooldown:0,range:0,yeti:null,blinded:0}
+    aim:0,pad:0,power:1,cooldown:0,range:0,yeti:null,blinded:0,hot:0,iced:0,store:0,copy:0,beat:false}
   const rig = makeTower(tower)
   const base = parent.addChild(new Container({x,y}))
   base.addChild(rig.root)
@@ -53,16 +53,16 @@ function arrange() {
     if (show) map.addChild(p).position.set(at[0],at[1]-240)
     else table.addChild(p).position.set(x,y)
   }
-  set(valve,layout.valve,165,1530)
-  set(gates[0],layout.weirs[0],412,1530)
-  set(gates[1],layout.weirs[1],662,1530)
+  set(valve,layout.valves[0].at,165,1530)
+  set(gates[0],layout.weirs[0].at,412,1530)
+  set(gates[1],layout.weirs[1].at,662,1530)
   set(plug,layout.well,909,1530)
   set(drop,[468,797],905,1760)
   tubs.forEach((t,i)=>{set(t,layout.tubs[i],165+i*251,1760);t.visible=show||i<3})
 }
 arrange()
 props.setWeir(0,true)
-const samples = (Object.keys(shots) as Shot['kind'][]).map(kind=>bench.addChild(effect(kind)))
+const samples = (Object.keys(shots) as (keyof typeof shots)[]).map(kind=>bench.addChild(effect(kind)))
 function flip() {
   side = side===0?1:0
   props.turnValve(side)

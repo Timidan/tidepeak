@@ -1,6 +1,6 @@
 import { Container } from 'pixi.js'
 import type { Props } from '../parts.ts'
-import type { Side } from '../../shared/seam.ts'
+type Side = 0 | 1
 import { clamp, ease, part } from './art.ts'
 import { effect, vapour } from './fx.ts'
 

@@ -40,17 +40,17 @@ export function makeTower(initial: Tower, live = false): StageTower {
       if (tex===Assets.get(fxUrl('slush')) || is(frames.block)) load=part
     }
   }
-  let move: ReturnType<typeof siphon>
+  let move: ReturnType<typeof mortar>
   function update(t: Tower, dt: number) {
     const next = t.final ? 3+t.final : t.level
     if (next !== tier) {
       for (const child of machine.removeChildren()) child.destroy({children:true})
       tier = next
-      const row = ['siphon','mortar','bell','wheel'].indexOf(t.kind)
+      const row = Math.max(0,['siphon','mortar','bell','wheel'].indexOf(t.kind))
       shadow.texture = casts[row*5+tier-1]
       shadow.scale.set(2*machine.scale.x,1.5)
       shadow.x = -105*machine.scale.x
-      move = ({ siphon, mortar, bell, wheel })[t.kind](machine, tier, local, t)
+      move = (({ siphon, mortar, bell, wheel } as Partial<Record<TowerKind,typeof wheel>>)[t.kind] ?? siphon)(machine, tier, local, t)
       load=bellFace=undefined
       if (live) useStageShots(machine)
     }
