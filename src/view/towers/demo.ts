@@ -1,12 +1,12 @@
 import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
 import type { Tower, TowerKind, Shot } from '../../shared/seam.ts'
 import layout from '../../data/levels/cork.json'
-import { loadTowers, makeTower, makeProps } from './index.ts'
+import { loadTowers, loadLater, makeTower, makeProps } from './index.ts'
 import { effect } from './fx.ts'
 import { shots } from './shots.ts'
 
 const app = new Application()
-await Promise.all([app.init({width:1080,height:2160,resolution:1,background:0x293245}), loadTowers()])
+await Promise.all([app.init({width:1080,height:2160,resolution:1,background:0x293245}), loadTowers(),loadLater()])
 document.querySelector('main div')!.append(app.canvas)
 const bench = app.stage.addChild(new Container())
 const map = app.stage.addChild(new Container({visible:false}))

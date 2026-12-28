@@ -1,7 +1,7 @@
 import { Application, Assets, Graphics, Sprite, Text } from 'pixi.js'
 import type { Traits, YetiPose } from '../../shared/seam.ts'
-import { loadTowers, part } from '../towers/art.ts'
-import { loadYetis,makeCaptain,makeVolcanic,makeYeti,yetiIcon } from './index.ts'
+import { loadTowers, loadLater, part } from '../towers/art.ts'
+import { loadYetis, loadClimbers,makeCaptain,makeVolcanic,makeYeti,yetiIcon } from './index.ts'
 
 import book from '../../data/yetis.json' with { type: 'json' }
 
@@ -26,14 +26,14 @@ const samples:Traits[]=[plain,storm,laser,...[
 const mode=location.search.slice(1)
 const sheet=mode==='sheet'
 const app=new Application()
-await Promise.all([app.init({width:sheet?780:390,height:sheet?1000:mode==='film'?328:722,resolution:2,backgroundAlpha:0,antialias:true}),loadYetis()])
+await Promise.all([app.init({width:sheet?780:390,height:sheet?1000:mode==='film'?328:722,resolution:2,backgroundAlpha:0,antialias:true}),loadYetis(),loadClimbers()])
 const section=document.querySelector('section')!
 section.appendChild(app.canvas)
 if(mode==='film') {
   await (await import('./film.ts')).film(app,plain)
 } else {
 if(!mode) {
-  await loadTowers()
+  await Promise.all([loadTowers(),loadLater()])
   const ground=app.stage.addChild(new Sprite(await Assets.load('art/levels/cork/ground.webp')))
   ground.setSize(390,867)
   ground.y=-80

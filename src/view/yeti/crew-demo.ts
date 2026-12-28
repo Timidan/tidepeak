@@ -1,14 +1,14 @@
 import {Application,Assets,Container,Graphics,Sprite,Text} from 'pixi.js'
 import { CAPTAINS } from '../../shared/names.ts'
 import type { CaptainKind, Helper, GameState } from '../../shared/seam.ts'
-import {loadYetis,makeCaptain} from './index.ts'
+import {loadYetis, loadClimbers,makeCaptain} from './index.ts'
 import {makeHelper} from './helpers.ts'
 
 const actions:Partial<Record<Helper['kind'],Helper['act'][]>>={
   flurry:['walk','hold','splash','down'], guard:['walk','hold','splash','down'], runner:['walk'], snowball:['roll'], walrus:['roll']
 }
 const app=new Application()
-const [ground]=await Promise.all([Assets.load('art/levels/cork/ground.webp'),loadYetis(),
+const [ground]=await Promise.all([Assets.load('art/levels/cork/ground.webp'),loadYetis(),loadClimbers(),
   app.init({width:1080,height:1840,antialias:true,autoStart:false})])
 document.querySelector('section')!.appendChild(app.canvas)
 const terrain=app.stage.addChild(new Sprite(ground))

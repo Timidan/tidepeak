@@ -1,5 +1,5 @@
 import { Application, Assets, Container, Graphics, Sprite } from 'pixi.js'
-import { loadTowers, part } from '../towers/art.ts'
+import { loadTowers, loadLater, part } from '../towers/art.ts'
 import type { Traits, YetiPose } from '../../shared/seam.ts'
 import { makeYeti, makeCaptain, makeVolcanic } from './index.ts'
 
@@ -8,7 +8,7 @@ const moves=['Weary','Stamp','Waddle','Drag','Wipe','Look','Pant','Cooled','Tub'
 const duration=[1.15,1.24,1.03,1.36,2,2.85,1.55,.76,4.4,2.12,1.5,1.35,.76,2.45,2.4,2.3,1.05,.60,1.55,2,.96]
 export async function film(app:Application,plain:Traits) {
   const field=app.stage.addChild(new Container())
-  const [ground]=await Promise.all([Assets.load('art/levels/cork/ground.webp'),loadTowers()])
+  const [ground]=await Promise.all([Assets.load('art/levels/cork/ground.webp'),loadTowers(),loadLater()])
   const terrain=field.addChild(new Sprite(ground))
   const selector=document.createElement('select')
   selector.setAttribute('aria-label','Motion')

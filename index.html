@@ -12,6 +12,15 @@
 <meta name="description" content="Overheated yetis are marching up the mountain to plug the well. Cool them down. A tower defence for your phone, on Sui.">
 <meta property="og:image" content="https://tidepeak.timidan.xyz/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<script>
+// The big pictures start loading before the game's code and styles do. The wait shows how much of what the title needs has really arrived; the rest follows while the title is up. The game picks them up from `early`.
+{ const files = ['art/levels/cork/ground.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp', 'art/yeti/crew.webp', 'art/fx/terrace.webp'], rest = ['art/yeti/climbers.webp', 'art/towers/second.webp', 'art/towers/village.webp', 'art/yeti/bosses.webp'], got = files.map(() => 0), of = files.map(() => 0);
+  const bring = async (f, i) => {
+    const r = await fetch(f); if (i === undefined) return r; of[i] = +r.headers.get('content-length') || 700000; const bits = [], from = r.body.getReader();
+    for (let b; !(b = await from.read()).done;) { bits.push(b.value); got[i] += b.value.length; const word = document.querySelector('#wait span'); if (word && !word.closest('[data-now]')) word.textContent = 'Filling the well ' + Math.round(files.reduce((a, _, k) => a + Math.min(1, got[k] / (of[k] || 700000)), 0) / files.length * 100) + '%'; }
+    return new Response(new Blob(bits, { type: 'image/webp' }), { status: r.status }); };
+  window.early = Object.fromEntries(files.map((f, i) => [f, bring(f, i)])); const first = Promise.allSettled(Object.values(early)); for (const f of rest) early[f] = first.then(() => bring(f)); for (const p of Object.values(early)) p.catch(() => {}); }
+</script>
 <link rel="preload" href="art/ui/spill.svg" as="image">
 <link rel="preload" href="art/ui/sign.webp" as="image">
 <style>
@@ -49,14 +58,6 @@ html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; ove
 <body>
 <main id="game"></main>
 <div id="wait"><img src="art/ui/logo.webp" alt="Tidepeak"><span>Filling the well</span></div>
-<script>
-// The big pictures start loading before the game's code does, and the wait shows how much has really arrived. The game picks them up from `early`.
-{ const files = ['art/levels/cork/ground.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp', 'art/yeti/bosses.webp', 'art/towers/second.webp', 'art/yeti/crew.webp', 'art/fx/terrace.webp', 'art/yeti/climbers.webp', 'art/towers/village.webp'], got = files.map(() => 0), of = files.map(() => 0), word = document.querySelector('#wait span');
-  window.early = Object.fromEntries(files.map((f, i) => [f, (async () => {
-    const r = await fetch(f); of[i] = +r.headers.get('content-length') || 700000; const bits = [], from = r.body.getReader();
-    for (let b; !(b = await from.read()).done;) { bits.push(b.value); got[i] += b.value.length; const all = files.map((_, k) => Math.min(1, got[k] / (of[k] || 700000))); word.textContent = 'Filling the well ' + Math.round(all.reduce((a, b) => a + b) / files.length * 100) + '%'; }
-    return new Response(new Blob(bits, { type: 'image/webp' }), { status: r.status }); })()])); for (const p of Object.values(early)) p.catch(() => {}); }
-</script>
 <script type="module" src="/src/game/main.ts"></script>
 </body>
 </html>

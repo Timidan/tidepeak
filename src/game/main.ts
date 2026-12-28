@@ -41,15 +41,17 @@ const lift = async () => { wait.dataset.now = 'opening'; await nap(OPEN); wait.h
 const behind = (name: string, change: () => unknown) => cover = cover.then(async () => { word.textContent = name; wait.dataset.now = 'closing'; wait.hidden = false; audio.told('cover'); await nap(CLOSE); wait.dataset.now = 'closed'; try { await change(); } catch (e) { console.error(e); } last = performance.now(); await lift(); });
 /** The next mountain's pictures arrive while the map or the reward is being looked at. */
 const warm = () => { const id = Object.keys(LEVELS).find(l => !save.stars[l as LevelId]) as LevelId | undefined; if (id && id !== drawn) void view.warm(plan(id)); };
+/** Whatever leaves the title waits, behind the cover, for the pictures the title didn't need. */
+let rested = false; const rest = () => view.rest().then(() => { rested = true; });
 /** Between the mountain and the places around it. */
-const visit = (to: Screen) => { const change = () => { shell.screen = to; shell.title = to === 'title'; shell.paused = false; if (to === 'map') warm(); if (to !== 'title') void arrive(to); }, out = (s: Screen) => s === 'title' || s === 'fight'; if (out(shell.screen) === out(to)) change(); else void behind('', change); };
+const visit = (to: Screen) => { const change = () => { shell.screen = to; shell.title = to === 'title'; shell.paused = false; if (to === 'map') warm(); if (to !== 'title') void arrive(to); }, out = (s: Screen) => s === 'title' || s === 'fight'; if (out(shell.screen) === out(to)) change(); else void behind('', async () => { await rest(); change(); }); };
 /** Puts a level on the screen and starts its fight. */
 async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin, tape: Tape | null = null) {
   if (mode === 'together' && !begin && !tape) { if (friend) return friend.say({ level: id }); mode = 'climb'; } duo = begin; // the relay answers both phones with the same start
   const day = today(); if (day.day !== shell.today.day) { shell.today = day; shell.bench = bench(day.day); }
   if (tape) { /* its own level */ } else if (mode === 'daily') id = day.daily; else if (mode === 'expedition') id = day.expedition[save.expedition?.at ?? 0]; else if (!begin && !reached(save, id)) return;
   const change = async () => { shell.level = id; shell.mode = mode; shell.best = best(id); fresh(tape); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (setup.rare) void loadOnes(); /* ready before the guest arrives in the third wave */ if (drawn === id) return; ready = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; };
-  if (shell.title && drawn === id) await change(); /* the title already shows this mountain */ else await behind(LEVELS[id][0], change);
+  if (shell.title && drawn === id && rested) await change(); /* the title already shows this mountain */ else await behind(LEVELS[id][0], async () => { await rest(); await change(); });
 }
 /** Everything that waits for the player's wallet ends here, with the reason in words when it didn't work. */
 async function sui(work: () => Promise<unknown>, paid = false) {
@@ -157,7 +159,7 @@ host.addEventListener('click', e => { const b = (e.target as Element).closest?.(
 host.addEventListener('animationstart', e => audio.told(e.animationName)); host.addEventListener('tidepeak:shard', () => audio.told('shard'));
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, plan('cork'), PRICES, send); ready = true;
-requestAnimationFrame(frame); void lift();
+requestAnimationFrame(frame); void lift(); void rest().catch(() => {}); // asked for again when it is needed
 
 // For checking late waves by hand: tide.skip(9) builds a full terrace and plays up to that wave.
 if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fresh(); shell.title = false; shell.screen = 'fight'; const s = (sim as any).s, L = plan(shell.level); s.shards = 1e5;

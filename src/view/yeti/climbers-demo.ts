@@ -5,7 +5,7 @@ import { CLIMBERS } from '../../shared/names.ts'
 import { yeti } from '../../shared/book.ts'
 import type { ClimberKind, Enemy, Pt } from '../../shared/seam.ts'
 import cork from '../../data/levels/cork.json' with { type:'json' }
-import { loadYetis, makeYeti } from './index.ts'
+import { loadYetis, loadClimbers, makeYeti } from './index.ts'
 import { dresses } from './climbers.ts'
 import { pulse } from './spring.ts'
 
@@ -15,7 +15,7 @@ for(const k of Object.keys(CLIMBERS) as ClimberKind[]) select.add(new Option(CLI
 select.value=focus??''
 select.onchange=()=>location.search=select.value?'?kind='+select.value:''
 const app=new Application()
-const [ground]=await Promise.all([Assets.load(cork.painting),loadYetis(),
+const [ground]=await Promise.all([Assets.load(cork.painting),loadYetis(),loadClimbers(),
   app.init({width:1080,height:2180,antialias:true,autoStart:false})])
 const field=app.stage.addChild(new Container())
 field.addChild(new Sprite(ground)).setSize(1080,2400)

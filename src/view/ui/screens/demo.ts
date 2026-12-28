@@ -4,7 +4,7 @@ import { Application, Assets } from 'pixi.js'
 import type { Command, GameState, Save, Shell } from '../../../shared/seam.ts'
 import { BOSSES, CAPTAINS, GOODS, LEVELS, TUNES, VILLAGE } from '../../../shared/names.ts'
 import { PRICES } from '../../../sim/data.ts'
-import { loadYetis } from '../../yeti/index.ts'
+import { loadYetis, loadClimbers } from '../../yeti/index.ts'
 import { Screens } from './index.ts'
 import { keys } from './common.ts'
 
@@ -114,7 +114,7 @@ function send(c:Command){
 }
 Assets.setPreferences({preferWorkers:false})
 const app=new Application()
-await Promise.all([app.init({resizeTo:host,autoStart:false,resolution:Math.min(devicePixelRatio,2),autoDensity:true}),loadYetis()])
+await Promise.all([app.init({resizeTo:host,autoStart:false,resolution:Math.min(devicePixelRatio,2),autoDensity:true}),loadYetis(),loadClimbers()])
 host.append(app.canvas)
 let view=new Screens(host,app.stage,PRICES,send)
 menu.querySelector('button')!.onclick=()=>{

@@ -17,9 +17,11 @@ const textures: Record<string, Texture> = {}
 const offsets: Record<string, number[]> = atlas.offsets
 let pending: Promise<void> | undefined
 export function loadYetis(): Promise<void> {
-  const sheets = [{url:'art/yeti/parts.webp',rect:atlas.rect as Record<string,number[]>},...climbers.sheets,...bosses.sheets,...captains.sheets,...helpers.sheets]
+  const sheets = [{url:'art/yeti/parts.webp',rect:atlas.rect as Record<string,number[]>},...captains.sheets,...helpers.sheets]
   return pending ??= Promise.all(sheets.map(loadSheet)).then(()=>{}).catch(error => { pending = undefined; throw error })
 }
+/** Everyone who climbs. The title shows none of them. */
+export const loadClimbers = () => Promise.all([...climbers.sheets,...bosses.sheets].map(loadSheet))
 
 async function loadSheet({url,rect}:Sheet) {
   const sheet = await Assets.load<Texture>(url)

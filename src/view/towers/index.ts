@@ -12,7 +12,7 @@ import { towerStates, type Move } from './states.ts'
 const wrap = (build: typeof wheel): typeof wheel => (root,tier,muzzle,t) => towerStates(root,build(root,tier,muzzle,t),muzzle)
 const machines = { siphon: wrap(siphon), mortar: wrap(mortar), bell: wrap(bell), wheel: wrap(wheel), ...second.machines, ...village.machines } as Record<TowerKind, typeof wheel>
 
-export { loadTowers } from './art.ts'
+export { loadLater, loadTowers } from './art.ts'
 export { makeProps } from './props.ts'
 
 export function towerIcon(kind: TowerKind, level: number, final = 0): string {

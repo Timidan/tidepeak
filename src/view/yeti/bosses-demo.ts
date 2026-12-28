@@ -5,11 +5,11 @@ import type { BossKind, Enemy, Pt } from '../../shared/seam.ts'
 import { Line } from '../../sim/line.ts'
 import { ENEMIES } from '../../sim/data.ts'
 import cork from '../../data/levels/cork.json' with { type:'json' }
-import { loadYetis, makeYeti } from './index.ts'
+import { loadYetis, loadClimbers, makeYeti } from './index.ts'
 import { dresses } from './bosses.ts'
 
 const app=new Application()
-const [,ground]=await Promise.all([loadYetis(),Assets.load(cork.painting),app.init({width:1080,height:1680,autoStart:false,antialias:true})])
+const [,,ground]=await Promise.all([loadYetis(),loadClimbers(),Assets.load(cork.painting),app.init({width:1080,height:1680,autoStart:false,antialias:true})])
 document.querySelector('main')!.append(app.canvas)
 const road=new Line(cork.roads[0] as Pt[])
 const field=app.stage.addChild(new Container())

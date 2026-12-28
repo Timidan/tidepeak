@@ -11,8 +11,8 @@ import { weather } from './stage/air.ts'
 import { loadDetails } from './stage/levels.ts'
 import { streams } from './water/index.ts'
 
-import { loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
-import { loadTowers, makeProps, makeTower } from './towers/index.ts'
+import { loadClimbers, loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
+import { loadLater, loadTowers, makeProps, makeTower } from './towers/index.ts'
 import { Ui } from './ui/index.ts'
 import { Screens } from './ui/screens/index.ts'
 
@@ -31,6 +31,8 @@ const pictures = (layout:Layout) => {
   const front = layout.painting.replace(/ground\.webp$/,'front.webp')
   return [Assets.load<Texture>(layout.painting),fronts['/public/'+front] ? Assets.load<Texture>(front) : undefined,loadDetails(layout.id)] as const
 }
+
+let later:Promise<unknown>|undefined
 
 function createView():View {
   let draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
@@ -203,6 +205,7 @@ function createView():View {
       }
     },
     frame(prev,now,events,blend,dt) { draw?.(prev,now,events,blend,dt) },
+    rest: () => later ??= Promise.all([loadClimbers(),loadLater()]).catch(error=>{later=undefined; throw error}),
     warm(layout) { return Promise.all(pictures(layout)).catch(()=>{}) },
     resize() { resize?.() },
     destroy() { dispose?.() }

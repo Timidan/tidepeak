@@ -127,6 +127,7 @@ export interface View {
   start(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void): Promise<void>;
   frame(prev: GameState, now: GameState, events: GameEvent[], blend: number, dt: number): void;
   resize(): void; destroy(): void;
+  /** Everything the title doesn't show. Fights and places wait for it. */ rest(): Promise<unknown>;
   /** Fetches a level's pictures ahead of time, so its start is quick. */ warm(layout: Layout): Promise<unknown>;
 }
 export interface Prices { build: Record<TowerKind, number>; upgrade: Record<TowerKind, [number, number]>; final: Record<TowerKind, [number, number]>; supply: Record<SupplyKind, number>; trap: Record<TrapKind, number>; village: Record<BuildingKind, [number, number, number]> }
