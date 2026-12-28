@@ -1,7 +1,7 @@
 import 'pixi.js/unsafe-eval'; // pages that forbid eval still get a picture
 import { Assets, DOMAdapter } from 'pixi.js';
 import { STEP, type Command, type GameEvent, type GameState, type BossKind, type Layout, type LevelId, type Mode, type Screen, type Shell, type TowerKind } from '../shared/seam.ts';
-import { GOODS, LEVELS } from '../shared/names.ts';
+import { GOODS, LEVELS, SUPPLIES, TOWERS, TRAPS } from '../shared/names.ts';
 import { PRICES } from '../sim/data.ts';
 import { Sim, type Player, type Setup } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
@@ -159,7 +159,10 @@ host.addEventListener('click', e => { const b = (e.target as Element).closest?.(
 host.addEventListener('animationstart', e => audio.told(e.animationName)); host.addEventListener('tidepeak:shard', () => audio.told('shard'));
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, plan('cork'), PRICES, send); ready = true;
-requestAnimationFrame(frame); void lift(); void rest().catch(() => {}); // asked for again when it is needed
+requestAnimationFrame(frame); void lift();
+/** The small pictures of the build menu and the bag, so neither ever opens on bare prices. */
+const small = [...Object.keys(TOWERS).map(k => `towers/${k}1`), ...Object.keys({ ...SUPPLIES, ...TRAPS }).map(k => `ui/${k === 'portableWeir' ? 'gate' : k}`)].map(name => Object.assign(new Image(), { src: `art/${name}.webp` }));
+void Promise.allSettled(small.map(i => i.decode())).then(rest).catch(() => {}); // asked for again when it is needed
 
 // For checking late waves by hand: tide.skip(9) builds a full terrace and plays up to that wave.
 if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fresh(); shell.title = false; shell.screen = 'fight'; const s = (sim as any).s, L = plan(shell.level); s.shards = 1e5;
