@@ -1,4 +1,4 @@
-import { Container, Graphics } from 'pixi.js'
+import { Container } from 'pixi.js'
 import type { Props } from '../parts.ts'
 import type { Side } from '../../shared/seam.ts'
 import { clamp, ease, part } from './art.ts'
@@ -46,20 +46,29 @@ export function makeProps(): Props & { setWeir(side: Side, closed: boolean, volu
   shaft.scale.y = .81
   const rotor = shaft.addChild(new Container())
   part(rotor,'valve',0,0,118,118)
-  rotor.addChild(new Graphics().poly([0,-10,46,-10,46,-24,83,0,46,24,46,10,0,10])
-    .fill(0x50effb).stroke({width:5,color:0x122028,join:'round'}))
+  part(rotor,'tiller',0,0,118,36,.085,.54)
+  const rag = part(valve,'cloth',0,0,51,55,.15,.12)
   const outlet = valve.addChild(effect('fall'))
-  outlet.setSize(37,43)
-  outlet.anchor.set(.5,.06)
-  let target = Math.PI, start = target, elapsed = 1
+  outlet.anchor.set(.5,.04)
+  let target = Math.PI, start = target, elapsed = 1, lag = 0, time = 0
   animate(valve,dt=>{
-    const u = clamp((elapsed+=dt)/.58)
-    const twist = ease(u*1.46) + .055*Math.sin(Math.PI*clamp((u-.57)/.43)) - .036*Math.sin(Math.PI*clamp(u/.27))
-    rotor.rotation = start+(target-start)*twist
-    const dir = Math.cos(rotor.rotation)>0 ? 1 : -1
-    outlet.position.set(70*dir,-18)
-    outlet.rotation = -.35*dir
-    outlet.alpha = Math.abs(Math.cos(rotor.rotation))
+    time += dt
+    const u = clamp((elapsed+=dt)/.69)
+    const pull = .065*Math.sin(Math.PI*clamp(u/.25))
+    const settle = .045*Math.sin(Math.PI*clamp((u-.64)/.36))
+    const swing = ease((u-.21)/.51)-pull+settle
+    const angle = start+(target-start)*swing
+    const x = 82*Math.cos(angle)
+    // The tie follows the handle. Its loose ends keep swinging under gravity.
+    lag = (lag+(x-82*Math.cos(rotor.rotation))*.015)*Math.exp(-dt*7)
+    rotor.rotation = angle
+    rag.position.set(x,-66+66*Math.sin(angle))
+    rag.rotation = .54-.32*Math.cos(angle)+lag+.12*Math.sin(time*4)+.19*Math.sin(u*17)*(1-u)
+    const dir = x>0 ? 1 : -1
+    const flow = ease((Math.abs(x)-12)/66)
+    outlet.position.set(69*dir,-20)
+    outlet.rotation = -.42*dir
+    outlet.setSize(51*flow,flow*(48+4*Math.sin(time*18)))
   })
   let count = 0
   const plug = new Container()
@@ -94,12 +103,14 @@ export function makeProps(): Props & { setWeir(side: Side, closed: boolean, volu
     },
     drop() {
       const root = new Container()
-      const gem = part(root,'drop',0,-26,61,78,.5,.6)
-      let t = count++*.81
+      const id = count++
+      const flask = part(root,'drop',0,-18,61,78,.56,.72)
+      const rest = (id%2 ? 1 : -1)*(1.05+.19*Math.sin(id*7))
+      let time = 0
       animate(root,dt=>{
-        t+=dt
-        gem.y=-26+4*Math.sin(t*2.8)+2*Math.sin(t*4.5)
-        gem.rotation = .09*Math.sin(t*3.1)
+        time += dt
+        const t = time % (2.65+.56*Math.cos(id))
+        flask.rotation = rest + .37*Math.sin(12*t)*Math.exp(-3.8*t)
       })
       return root
     },

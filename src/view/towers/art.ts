@@ -7,7 +7,10 @@ const textures = {} as Record<Part, Texture>
 
 export async function loadTowers(): Promise<void> {
   if (textures.deck) return
-  const [atlas] = await Promise.all([Assets.load<Texture>('art/towers/parts.webp'), loadEffects()])
+  const [atlas, shadows] = await Promise.all([Assets.load<Texture>('art/towers/parts.webp'), Assets.load<Texture>('art/towers/cast.webp'), loadEffects()])
+  for (let i=0;i<20;i++) {
+    casts.push(new Texture({source:shadows.source, frame:new Rectangle(i%5*150, Math.floor(i/5)*60,150,60)}))
+  }
   atlas.source.autoGenerateMipmaps = true
   for (const id of Object.keys(frames) as Part[]) {
     textures[id] = new Texture({source:atlas.source, frame:new Rectangle(...frames[id])})
@@ -28,3 +31,6 @@ export function ease(t: number) {
   const u = clamp(t)
   return u*u*(3-2*u)
 }
+
+// Static cast of each assembled machine, projected down and right from its feet.
+export const casts: Texture[] = []

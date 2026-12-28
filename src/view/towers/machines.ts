@@ -44,11 +44,15 @@ export function siphon(root: Container, tier: number, muzzle: Pt): Move {
     x=81; y=-85
   } else part(head,'elbow',0,0,111,105,.22,1)
   const outlets = (tier===5 ? [-1,0,1] : [0]).map(i=>{
-    const meniscus = head.addChild(effect('bead'))
-    meniscus.position.set(x-8*Math.abs(i),y+44*i)
+    const meniscus = head.addChild(new Graphics())
+    const w = long ? 4 : tier===5 ? 6 : 9
+    meniscus.moveTo(-w,0).quadraticCurveTo(-w,17,w,0)
+      .quadraticCurveTo(0,-3,-w,0).fill(0x159ca7)
+      .moveTo(-w,0).quadraticCurveTo(0,-3,w,0).stroke({color:0xdaf9f8,width:2})
+    meniscus.position.set(x-8*Math.abs(i)-(tier===1 ? 4 : 1),y+44*i+(long ? 2 : 9))
     const jet = head.addChild(effect('jet'))
     jet.anchor.set(.03,.5)
-    jet.position.copyFrom(meniscus.position)
+    jet.position.set(meniscus.x,y+44*i)
     jet.rotation = .27*i
     return {meniscus,jet}
   })
@@ -66,7 +70,8 @@ export function siphon(root: Container, tier: number, muzzle: Pt): Move {
     outlets.forEach(({meniscus,jet},i)=>{
       const a = age-i*.046
       const fill = ready * (a<.098 ? .44+pulse(a,.064,.108)*.56 : .46*ease((a-.14)/.21))
-      meniscus.setSize((long ? 9 : 22)*fill,(long ? 11 : 31)*fill)
+      meniscus.visible = fill>.06
+      meniscus.scale.set(.76+.24*fill,.38+.62*fill)
       jet.setSize(64*pulse(a-.055,.055,.14),long ? 8 : 18)
       jet.alpha = ready
     })

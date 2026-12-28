@@ -15,16 +15,11 @@ map.addChild(ground)
 const props = makeProps()
 const kinds: TowerKind[] = ['siphon','mortar','bell','wheel']
 let dry = false, fog = false, turn = false, clock = 0, side: Side = 0
-function stand(parent: Container,x:number,y:number,w:number) {
-  const base = parent.addChild(new Container({x,y}))
-  base.addChild(new Graphics().ellipse(5,5,w/2,w*.23).fill({color:0x081921,alpha:.44}))
-  return base
-}
 function build(parent: Container,kind: TowerKind,step: number,x:number,y:number,id:number) {
   const tower: Tower = {kind,id,x,y,level:Math.min(3,step) as Tower['level'],final:Math.max(0,step-3) as Tower['final'],
     aim:0,pad:0,power:1,cooldown:0,range:0,yeti:null,blinded:0}
   const rig = makeTower(tower)
-  const base = stand(parent,x,y,142)
+  const base = parent.addChild(new Container({x,y}))
   base.addChild(rig.root)
   const reverse = x>540
   let next = id*.113
@@ -39,8 +34,8 @@ function build(parent: Container,kind: TowerKind,step: number,x:number,y:number,
 }
 const steps = [1,2,3,4,5]
 const rigs = steps.flatMap((step,i)=>kinds.map((k,j)=>{
-  const y = 241+i*261
-  if (j===0 && i%2) bench.addChildAt(new Graphics().rect(0,y-230,1080,261).fill(0xc0e6ec),0)
+  const y = 224+i*261
+  if (j===0 && i%2) bench.addChildAt(new Graphics().rect(0,y-208,1080,261).fill(0xc0e6ec),0)
   return build(bench,k,step,135+j*270,y,i*4+j)
 }))
 const placed = layout.pads.map(({kind,at:[x,y]},i)=>{
@@ -101,6 +96,6 @@ app.ticker.add(({deltaMS})=>{
     const u = (clock*.82+i*.26)%1
     s.position.set(108+i*216+(i===4?20:86)*(u-.5),2010-(i===1?420:142)*u*(1-u))
     s.rotation = i===1 ? 4*u : .25*(u-.5)
-    s.alpha = Math.min(1,u*7,(1-u)*7)
+    s.alpha = i===4 ? Math.max(0,1-Math.abs(u-.48)*8) : Math.min(1,u*7,(1-u)*7)
   })
 })

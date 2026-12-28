@@ -1,4 +1,4 @@
-import { Assets, Sprite, type Container, type Texture } from 'pixi.js'
+import { Assets, Graphics, Sprite, type Container, type Texture } from 'pixi.js'
 import type { Shot } from '../../shared/seam.ts'
 
 // World sizes. Shots point along +X, centred on (shot.x, shot.y - shot.z).
@@ -21,6 +21,27 @@ export function effect(id: Effect) {
   const sprite = new Sprite(textures[id])
   sprite.anchor.set(.5)
   sprite.setSize(...sizes[id] as [number, number])
+  if (id==='beam') {
+    const chips = new Graphics()
+    let age = 0, last = performance.now()
+    sprite.on('added', parent=>parent.addChild(chips))
+    sprite.on('removed', ()=>chips.removeFromParent())
+    sprite.on('destroyed', ()=>chips.destroy())
+    sprite.onRender = () => {
+      const now = performance.now()
+      age = sprite.alpha===0 ? 0 : age+Math.min(.08,(now-last)/1000)
+      last = now
+      chips.clear()
+      for (let i=0;i<5;i++) {
+        const t = age-i*.018
+        if (t<0 || t>.22) continue
+        const along = (.17+i*.155-sprite.anchor.x)*sprite.width
+        const x = sprite.x+along*Math.cos(sprite.rotation)-t*20
+        const y = sprite.y+along*Math.sin(sprite.rotation)+3+760*t*t
+        chips.poly([x-4,y,x+1,y-4,x+4,y,x-2,y+7]).fill({color:0xd9eff6,alpha:sprite.alpha*(1-t/.22)})
+      }
+    }
+  }
   return sprite
 }
 
