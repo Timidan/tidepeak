@@ -1,131 +1,168 @@
-import { Container, Geometry, Mesh, Shader } from 'pixi.js'
+import { Container, Geometry, Mesh, Shader, type Texture } from 'pixi.js'
 import { CELLS, TRUNK_CELLS, type GameState, type Layout, type Pt, type Side } from '../../shared/seam.ts'
 import { mix, path, unit } from '../stage/path.ts'
-import { mark } from '../fx/art.ts'
 import fragment from './stream.frag?raw'
 
 const vertex = `
 in vec2 aPosition;
-in vec2 aUV;
-in vec4 aFlow;
+in vec4 aBed, aBanks, aDepth;
 uniform mat3 uProjectionMatrix, uWorldTransformMatrix, uTransformMatrix;
-out vec2 vUV;
-out vec4 vFlow;
+out vec4 bed, banks, depth;
 void main(){
-    vUV = aUV;
-    vFlow = aFlow;
+    bed = aBed;
+    banks = aBanks;
+    depth = aDepth;
     gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.)).xy,0.,1.);
 }`
 
-export function streams(layout: Layout) {
+export function streams(layout: Layout, flowMap: Texture) {
   const roads = layout.roads.map(path)
   const root = new Container()
-  const shader = Shader.from({ gl: { vertex, fragment }, resources: { river: {
+  flowMap.source.addressMode = 'mirror-repeat'
+  flowMap.source.autoGenerateMipmaps = true
+  const shader = Shader.from({ gl: { vertex, fragment }, resources: { uSpring: flowMap.source, river: {
     uTime: { value: 0, type: 'f32' }, uIce: { value: 0, type: 'f32' }
   } } })
   function strip(line: Pt[], side?: Side) {
     const route = path(line), n = side === undefined ? TRUNK_CELLS : CELLS
-    const positions: number[] = [], uv: number[] = [], indices: number[] = []
-    const flow = new Float32Array((n * 2 + 1) * 8)
-    const levels = new Float32Array(n), cold = new Float32Array(n)
-    const gate = side === undefined ? 0 : route.nearest(...layout.weirs[side]).f
-    // Vertices at cell centres AND boundaries preserve single-cell plugs.
-    for (let i = 0; i <= 2*n; i++) {
-      const f = i / (2*n), [x,y] = route.at(f)
-      const [a,b] = route.at(f-0.5/n), [c,d] = route.at(f+0.5/n)
-      const len = Math.hypot(c-a,d-b)
-      const distance = Math.min(...roads.map(r => r.nearest(x,y).distance))
-      const ford = unit((84-distance)/40)
-      for (const w of [-58,58]) {
-        positions.push(x+w*(d-b)/len, y-w*(c-a)/len)
-        uv.push(w, f*route.length)
+    const gate = side === undefined ? -1 : route.nearest(...layout.weirs[side]).f
+    const pads = layout.pads.filter(p=>p.side===side && p.kind==='water')
+    // Lip positions in ground.webp. Travel time compresses at each slow pool,
+    // stretches down each chute. Rows continue beyond the last simulation cell.
+    const ledges = side===undefined ? [486] : side ? [849,1257,1661] : [840,1247,1658]
+    const rows = n*12, end = rows+(side===undefined?0:42)
+    const positions:number[] = [], bed:number[] = [], banks:number[] = [], indices:number[] = []
+    const data = new Float32Array((end+1)*16), levels = new Float32Array(n)
+    const cold = new Float32Array(n), wet = new Float32Array(n)
+    let travel = side===1 ? 1.7 : 0
+    for (let i=0;i<=end;i++) {
+      const f = Math.min(1,i/rows), extra = Math.max(0,i-rows)*6
+      let [x,y] = route.at(f)
+      const [a,b] = route.at(f-.009), [c,d] = route.at(f+.009)
+      const len = Math.hypot((d-b)/.6,c-a)
+      let nx = (d-b)/(.6*len), ny = -.6*(c-a)/len
+      const ford = side===undefined ? 0 : unit((87-roads[side].nearest(x,y).distance)/54)
+      let fall = 0, roll = 0, split = 0, inner = 0
+      let outer = 31 + ford*13
+      for (const lip of ledges) {
+        fall = Math.max(fall,unit(1-Math.abs(y-lip-8)/26))
+        roll = Math.max(roll,unit(1-Math.abs(y-lip-22)/14))
       }
-      flow[8*i+2] = flow[8*i+6] = ford
-      const j = i*2
-      if (i) indices.push(j-2,j-1,j,j,j-1,j+1)
+      // Each half has its own inner shore. Follow the oval stone face and
+      // converge below its lower bevel, leaving the original cap untouched.
+      for (const p of pads) {
+        const dy = y-p.at[1]-3
+        const align = unit((85-Math.abs(dy))/26)
+        if (!align) continue
+        x = mix(x,p.at[0],align)
+        nx = mix(nx,1,align)
+        ny *= 1-align
+        inner = 63*Math.sqrt(Math.max(0,1-(dy/40)**2))
+        split = unit((63-Math.abs(dy))/23)
+        outer = Math.max(outer,Math.min(75,Math.max(inner+12,75*Math.sqrt(Math.max(0,1-(dy/54)**2)))))
+        roll = Math.max(roll,unit(1-Math.abs(dy+46)/18),.8*unit(1-Math.abs(dy-48)/21))
+      }
+      if (side===undefined) {
+        // The arch opens a little to the right of the line of the spillway.
+        x += 7*Math.sin(f*Math.PI) - 2*(1-f)
+        outer -= 10*unit(1-f*6)
+        ny *= unit(f*6)
+      }
+      if (side!==undefined) roll = Math.max(roll,.67*unit(1-Math.abs(f*route.length-76)/28))
+      if (extra) {
+        x -= 8*unit(extra/85)
+        y += extra
+        ny *= 1-unit(extra/35)
+        fall = 1
+        outer += extra*.09
+      }
+      const above = (gate-f)*n
+      const pool = above>=0 && above<9 ? unit(Math.min(above+.3,9-above)) : 0
+      const rate = (1+fall*1.85+split*.68+.23*ford)*(1-.45*roll)/(1+2*pool)
+      travel += (extra?10:route.length/rows)/rate
+      // The extra margin above the ordinary bed allows for a rising head.
+      for (const sign of [-1,1]) for (const edge of [0,1]) {
+        const w = sign*(edge ? outer+(1-split)*9 : inner)
+        positions.push(x+w*nx,y+w*ny)
+        bed.push(sign*edge*(1+9*(1-split)/(outer-inner)),travel,fall,ford)
+        banks.push(split,roll,(f-gate)*n,extra/252)
+      }
+      const k = i*4
+      if (i) for (const j of [k,k+2]) indices.push(j-4,j-3,j,j,j-3,j+1)
     }
     const geometry = new Geometry({ attributes: {
       aPosition: { buffer: new Float32Array(positions), format:'float32x2' },
-      aUV: { buffer:new Float32Array(uv), format:'float32x2' },
-      aFlow: { buffer:flow, format:'float32x4' }
+      aBed: { buffer:new Float32Array(bed), format:'float32x4' },
+      aBanks: { buffer:new Float32Array(banks), format:'float32x4' },
+      aDepth: { buffer:data, format:'float32x4' }
     }, indexBuffer:new Uint16Array(indices) })
-    root.addChild(new Mesh({geometry, shader}))
-    // The nine upstream pool cells hold triple volume (see Channel.step).
-    const gateCell = Math.floor(gate*n)
-    const spray = new Container()
-    root.addChild(spray)
-    const falls = (side===undefined?[.14]:[.32,.58,.83,.998]).map(f=>{
-      const sprite = spray.addChild(mark('fall',111,95))
-      sprite.position.set(...route.at(f))
-      sprite.anchor.set(.51,f>.99?.08:.49)
-      return {sprite,f}
-    })
-    const flecks = Array.from({length:n},(_,i)=>{
-      const sprite = spray.addChild(mark('glow',9,18))
-      return {sprite,f:(i+.5)/n,offset:Math.sin(i*15)*.79}
-    })
-    let travel = 0
-    function update(prev: GameState, now: GameState, blend: number, dt: number, low:boolean) {
-      const get = (s: GameState) => side === undefined ? s.water.trunk : s.water.side[side]
-      const before = get(prev), after = get(now)
-      let sum = 0
-      for (let i=0; i<n; i++) {
-        levels[i] = mix(before[i], after[i], blend)
-        cold[i] = side === undefined ? 0 : mix(prev.water.cold[side][i], now.water.cold[side][i], blend)
-        sum += levels[i]
+    const mesh = root.addChild(new Mesh({geometry, shader}))
+    const buffer = geometry.getBuffer('aDepth')
+    let previousTime = -1, wasClosed = false
+    function update(prev: GameState, now: GameState, blend: number, dt:number) {
+      const before = side===undefined ? prev.water.trunk : prev.water.side[side]
+      const after = side===undefined ? now.water.trunk : now.water.side[side]
+      const closed = side!==undefined && now.weirs[side]
+      let max = 0, dirty = wasClosed!==closed
+      wasClosed=closed
+      for (let i=0;i<n;i++) {
+        const old=levels[i], temp=cold[i], stain=wet[i]
+        levels[i] = mix(before[i],after[i],blend)
+        cold[i] = side===undefined ? 0 : mix(prev.water.cold[side][i],now.water.cold[side][i],blend)
+        wet[i] = Math.max(unit(levels[i]*1.65),now.t<previousTime?0:wet[i]-dt*.18)
+        max = Math.max(max,wet[i])
+        dirty ||= old!==levels[i] || temp!==cold[i] || stain!==wet[i]
       }
-      const frozen = now.water.frozen>0
-      const closed = side !== undefined && now.weirs[side]
-      const speed = 9*Math.sqrt(Math.max(.15,sum/n))
-      travel += dt*speed*route.length/n
-      for (const {sprite,f} of falls) {
-        const volume = levels[Math.floor(f*n)]
-        sprite.visible = !frozen && volume>.07
-        if (!sprite.visible) continue
-        sprite.alpha = unit(volume*2.4)
-        sprite.setSize(106*Math.sqrt(Math.min(1.6,volume)),(f>.99?144:77)+6*Math.sin(travel*.029+f*37))
+      previousTime = now.t
+      mesh.visible = max>0
+      if (!mesh.visible || !dirty) return
+      for (let i=0;i<=end;i++) {
+        const cell = Math.max(0,Math.min(n-1,i/12-.5))
+        const a = Math.floor(cell), b = Math.min(n-1,a+1), u = cell-a
+        const h = mix(levels[a],levels[b],u)
+        const chill = mix(cold[a],cold[b],u)
+        const damp = mix(wet[a],wet[b],u)
+        const front = mix(levels[Math.max(0,a-1)],levels[a],u)-mix(levels[b],levels[Math.min(n-1,b+1)],u)
+        const fromGate=i/12-gate*n
+        const head=closed ? unit(1-Math.abs(fromGate+1)/7)*unit(.6-fromGate) : 0
+        // Overflow at a fixed obstruction is a standing roller, not a bore.
+        const bore=closed ? front*unit((fromGate-1.7)/2) : front
+        for (let k=i*16;k<i*16+16;k+=4) {
+          data[k] = h
+          data[k+1] = chill
+          data[k+2] = damp
+          data[k+3] = head ? -head : Math.max(0,bore)
+        }
       }
-      for (let i=0;i<flecks.length;i++) {
-        const flake = flecks[i], sprite = flake.sprite
-        const cell = Math.floor(flake.f*n), h = levels[cell]
-        const pooled = side!==undefined && cell<=gateCell && cell>gateCell-9
-        const rate = closed && cell===gateCell ? .9 : 9*Math.sqrt(Math.max(.15,h))
-        flake.f = (flake.f+dt*rate/n/(pooled?3:1))%1
-        sprite.visible = !frozen && h>.09 && (!low || i%3===0)
-        if (!sprite.visible) continue
-        const [x,y] = route.at(flake.f)
-        const [a,b] = route.at(flake.f-.01)
-        const angle = Math.atan2(y-b,x-a)
-        const offset = flake.offset*Math.min(42,34*Math.sqrt(h))
-        sprite.position.set(x-Math.sin(angle)*offset,y+Math.cos(angle)*offset)
-        sprite.rotation = angle-Math.PI/2
-        sprite.alpha = .68+.29*Math.sin(i+travel*.021)
-        sprite.setSize(7+6*cold[cell],15+h*4)
-      }
-      for (let i=0; i<=2*n; i++) {
-        const a = Math.max(0,(i-1)>>1), b = Math.min(n-1,i>>1)
-        const level = (levels[a]+levels[b])*.5
-        const k = i*8
-        flow[k] = flow[k+4] = level
-        flow[k+1] = flow[k+5] = (cold[a]+cold[b])*.5
-        flow[k+3] = flow[k+7] = travel
-      }
-      geometry.getBuffer('aFlow').update()
+      buffer.update()
     }
-    return { route, gate, levels, update, geometry }
+    // The simulation carries flasks along the bed centre. Divert a flask
+    // around a pad, keeping its hit area and pickup splash on the same arm.
+    function floatX(x:number,y:number,id:number) {
+      for (let i=0;i<pads.length;i++) {
+        const at=pads[i].at, dy=Math.abs(y-at[1]-3)
+        if (dy>=72) continue
+        const shoulder=unit((72-dy)/44)
+        const radius=69*Math.sqrt(Math.max(.14,1-(dy/54)**2))
+        return mix(x,at[0]+(id%2?radius:-radius),shoulder*shoulder*(3-2*shoulder))
+      }
+      return x
+    }
+    return {route,gate,levels,update,geometry,floatX}
   }
   const pieces = [strip(layout.channels[0],0),strip(layout.channels[1],1),strip(layout.trunk)]
-  function frame(prev: GameState, now: GameState, blend: number, dt: number, low:boolean) {
+  function frame(prev:GameState,now:GameState,blend:number,dt:number) {
     const u = shader.resources.river.uniforms
-    u.uIce = Number(now.water.frozen > 0)
-    const step = u.uIce ? 0 : dt
+    const frozen = now.water.frozen>0
+    u.uIce = frozen ? unit(u.uIce+dt*2.4) : 0
+    const step = frozen ? 0 : dt
     u.uTime += step
-    for (const p of pieces) p.update(prev,now,blend,step,low)
+    for (let i=0;i<pieces.length;i++) pieces[i].update(prev,now,blend,step)
   }
   function destroy() {
     root.destroy({children:true})
     for (const p of pieces) p.geometry.destroy(true)
     shader.destroy()
   }
-  return { root, pieces, frame, destroy, roads }
+  return {root,pieces,frame,destroy,roads}
 }

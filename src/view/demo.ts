@@ -6,21 +6,25 @@ import { mix, path, unit } from './stage/path.ts'
 import { standins, testGround, testLayout } from './stage/standins.ts'
 
 const params = new URLSearchParams(location.search)
-const mock = params.has('test') || !Object.keys(import.meta.glob('/public/art/levels/cork/ground.webp',{query:'?url'})).length
+const mock = params.has('test')
 const layout = mock ? testLayout() : cork as Layout
-const view = createView(params.has('real') ? undefined : {parts:standins,painting:mock?Texture.from(testGround(layout)):undefined})
+const view = createView(mock ? {parts:standins,painting:Texture.from(testGround(layout))} : undefined)
 const roads = layout.roads.map(path), channels = layout.channels.map(path)
 const gates = channels.map((r,i)=>r.nearest(...layout.weirs[i]).f)
 const costs:Prices['upgrade'] = {siphon:[70,100],mortar:[85,120],bell:[80,110],wheel:[60,100]}
 const prices:Prices = {build:{siphon:85,mortar:125,bell:110,wheel:100},upgrade:costs,final:costs,portableWeir:65}
-const crew:Traits[] = ['White','Orange','Gray'].map((fur,i)=>({id:i+1,fur,eyes:i===2?'Ice Laser':'Normal',head:i===1?'Storm Cloud':'None',mouth:'Smile',clothes:'None',aura:'None',face:'None'}))
+const crew:Traits[] = ['White','Orange','Gray'].map((fur,i)=>({id:i+1,fur,eyes:i===2?'Ice Laser':'Normal',head:i===1?'Storm Cloud':'None',mouth:'Blue Smile',clothes:'None',aura:'None',face:'Blue'}))
 let flip = false, picked = false
 const toggled = [false,false]
-let goal = [540,1040], from = goal, start = 0, time = 0
+const shell: GameState['shell'] = {title:false,paused:false,speed:1,sound:false,best:0}
+let goal = roads[0].at(.51), from = goal, start = 0, time = 0
 const inputs:GameEvent[] = []
 const host = document.querySelector('main')!
 await view.start(host,layout,prices,c=>{
   host.dataset.command = JSON.stringify(c)
+  if (c.c==='pause') shell.paused=!shell.paused
+  if (c.c==='speed') shell.speed=shell.speed===1?2:1
+  if (c.c==='sound') shell.sound=!shell.sound
   if (c.c==='valve') flip=!flip
   if (c.c==='weir') toggled[c.side]=!toggled[c.side]
   if (c.c==='lofi') {from=[state.lofi.x,state.lofi.y];goal=[c.x,c.y];start=time}
@@ -40,13 +44,16 @@ function scene(t:number):GameState {
       const normal = (full?wet:1-wet)*(t>31?1.55:1)
       if (side) return normal
       if (closed) return f<=gates[0]?1+2*unit((t-4)*.6):1-unit((t-4)*.55)
-      if (t>=9 && t<14) return normal+1.75*Math.exp(-(((f-gates[0]-(t-9)*.31)*12)**2))
+      if (t>=9 && t<14) {
+        const front = gates[0]+(t-9)*.31-f
+        return unit(1+front*13)*(normal+1.75*Math.exp(-((front*12)**2)))
+      }
       return normal
     })
   }
   const k = unit((t-start)/1.2), step = k*k*(3-2*k)
   const [dx,dy] = channels[valve].at(.38+.06*Math.sin(.65*t))
-  const s:GameState = {t,phase:'wave',wave:t<31?1:2,waves:2,countdown:0,lives:12,maxLives:12,shards:340,
+  const s:GameState = {t,shell:{...shell},phase:'wave',wave:t<31?1:2,waves:2,countdown:0,lives:12,maxLives:12,shards:340,
     valve,valveReady:0,weirs:[closed,toggled[1]],weirReady:[0,0],crew,coming:[[],[]],cards:[],offer:[],supply:{portableWeir:1},
     cork:unit((t-30.8)*5),surge:0,pressure:t>31?2:1,beat:t*85/60,portable:[],plugs:[],
     water:{trunk:new Float32Array(TRUNK_CELLS).fill(1),side:[volume(0),volume(1)],
@@ -112,7 +119,7 @@ function changes(p:GameState,s:GameState):GameEvent[] {
 time = Math.max(0,Math.min(59.9,Number(params.get('at'))||0))
 let state=scene(time), prev=state, last=performance.now(), carry=0
 function frame(ms:number) {
-  const dt=Math.min(.15,(ms-last)/1000)
+  const dt=shell.paused?0:Math.min(.15,(ms-last)/1000)*shell.speed
   last=ms
   carry+=dt
   const events:GameEvent[]=[]
@@ -120,10 +127,11 @@ function frame(ms:number) {
     carry-=STEP
     time=(time+STEP)%60
     prev=state
-    if (time<STEP) {flip=picked=false;toggled.fill(false);start=0;prev=scene(0)}
+    if (time<STEP) {flip=picked=false;toggled.fill(false);start=0;from=goal=roads[0].at(.51);prev=scene(0)}
     state=scene(time)
     events.push(...changes(prev,state))
   }
+  state.shell={...shell}
   host.dataset.at=time.toFixed(2)
   view.frame(prev,state,events,carry/STEP,dt)
   requestAnimationFrame(frame)

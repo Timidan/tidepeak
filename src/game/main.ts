@@ -26,7 +26,7 @@ function fresh() {
 }
 const snapshot = (): GameState => ({ ...sim.look(), shell: { ...shell } });
 function send(c: Command) {
-  if (c.c === 'play') { shell.title = false; void audio.start(); } else if (c.c === 'again') { fresh(); shell.paused = false; }
+  if (c.c === 'play') { if (shell.title) fresh(); shell.title = false; void audio.start(); } else if (c.c === 'again') { fresh(); shell.paused = false; }
   else if (c.c === 'pause') shell.paused = !shell.paused; else if (c.c === 'speed') shell.speed = shell.speed === 1 ? 2 : 1;
   else if (c.c === 'sound') { shell.sound = !shell.sound; audio.sound(shell.sound); keep.set('sound', shell.sound ? 'on' : 'off'); }
   else if (!shell.title && !shell.paused) waiting.push(c);
@@ -48,3 +48,13 @@ addEventListener('pointerdown', () => void audio.start(), { once: true });
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, cork as unknown as Layout, PRICES, send);
 requestAnimationFrame(frame);
+
+// For checking late waves by hand: tide.skip(9) builds a full terrace and plays up to that wave.
+if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fresh(); shell.title = false; const s = (sim as any).s; s.shards = 1e5;
+  cork.pads.forEach((p, i) => sim.step([{ c: 'build', pad: i, kind: p.kind === 'water' ? 'wheel' : (['siphon', 'mortar', 'bell'] as const)[i % 3] }]));
+  for (const t of sim.look().towers) sim.step([{ c: 'upgrade', tower: t.id }, { c: 'upgrade', tower: t.id }, { c: 'upgrade', tower: t.id, final: t.id % 2 ? 1 : 2 }]);
+  for (let n = 0; n < 60000 && s.wave < wave && s.phase !== 'lost'; n++) { sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 ? [] : [{ c: 'valve' }]); s.lives = 20; } prev = now = snapshot(); return s.wave; },
+  // tide.until('cards') plays quickly to the next time that happens; tide.until('lost', true) does it without defending
+  until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { s.towers.length = 0; s.lives = 2; }
+    for (let n = 0; n < 60000 && s.phase !== phase; n++) sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve' }]); prev = now = snapshot(); return s.phase + ' ' + s.wave; },
+  look: () => now, send } });

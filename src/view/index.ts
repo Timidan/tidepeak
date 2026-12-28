@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Application, Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import { WORLD, type GameState, type Pt, type View } from '../shared/seam.ts'
 import { loadFx } from './fx/art.ts'
 import { effects } from './fx/index.ts'
@@ -6,17 +6,18 @@ import { actors, type Parts } from './stage/actors.ts'
 import { weather } from './stage/air.ts'
 import { streams } from './water/index.ts'
 
+import { loadYetis, makeLofi, makeVolcanic, makeYeti } from './yeti/index.ts'
+import { loadTowers, makeProps, makeTower } from './towers/index.ts'
+import { Ui } from './ui/index.ts'
+
 async function realParts(): Promise<Parts> {
-  // Resolve only installed modules at build time. The isolated demo supplies its own parts.
-  const modules = import.meta.glob(['./yeti/index.ts','./towers/index.ts','./ui/index.ts'])
-  const [y,t,u] = await Promise.all(['yeti','towers','ui'].map(async name=>{
-    const load = modules['./'+name+'/index.ts']
-    if (!load) throw new Error('Missing view part '+name)
-    return load()
-  }))
-  const parts = Object.assign({},y,t,u) as Parts & {loadYetis():Promise<void>;loadTowers():Promise<void>}
-  await Promise.all([parts.loadYetis(),parts.loadTowers()])
-  return parts
+  await Promise.all([loadYetis(),loadTowers()])
+  // Reuse prefiltered levels when a large walker shrinks to crew or tub size.
+  for (const path of ['art/yeti/parts.webp','art/towers/parts.webp']) {
+    const atlas = Assets.get<Texture>(path)
+    if (atlas) atlas.source.autoGenerateMipmaps = true
+  }
+  return {makeLofi,makeVolcanic,makeYeti,makeProps,makeTower,Ui}
 }
 
 export function createView(test?:{parts:Parts; painting?:Texture}):View {
@@ -27,57 +28,68 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
       const app = new Application()
       const fronts = import.meta.glob('/public/art/levels/*/front.webp',{query:'?url'})
       const front = layout.painting.replace(/ground\.webp$/,'front.webp')
-      const [parts,texture,overlay] = await Promise.all([
+      const [parts,texture,overlay,flow] = await Promise.all([
         test?.parts ?? realParts(), test?.painting ?? Assets.load<Texture>(layout.painting),
         fronts['/public/'+front] && !test?.painting ? Assets.load<Texture>(front) : undefined,
-        loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
+        Assets.load<Texture>('art/fx/flow.webp'),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
           autoStart:false,backgroundAlpha:0,antialias:false, eventMode:'none'})
       ])
       const canvas = app.canvas as HTMLCanvasElement
+      texture.source.autoGenerateMipmaps = true
       const backdrop = document.createElement('div')
       const position = host.style.position
       if (getComputedStyle(host).position==='static') host.style.position = 'relative'
       backdrop.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#092033;pointer-events:none'
-      const blur = document.createElement('div')
-      blur.style.cssText = 'position:absolute;inset:-25px;background-size:100% 100%;filter:blur(15px) brightness(.42)'
-      blur.style.backgroundImage = 'url("'+layout.painting+'")'
+      const blur = document.createElement('canvas')
+      blur.width = 24
+      blur.height = 48
+      blur.getContext('2d')!.drawImage(texture.source.resource,0,0,24,48)
+      blur.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.36'
       backdrop.append(blur)
       canvas.style.cssText = 'display:block;position:absolute;inset:0;touch-action:none'
       host.append(backdrop,canvas)
       const world = app.stage.addChild(new Container())
       const ground = world.addChild(new Sprite(texture))
       ground.setSize(WORLD.w,WORLD.h)
-      const river = streams(layout), fx = effects(layout,river)
+      // Only stretch the outer paint on screens taller than the full canvas.
+      // All scenery and touch targets inside the play area keep their scale.
+      const ends = [0,1].map(bottom=>{
+        const h = texture.height*WORLD.playTop/WORLD.h
+        const frame = new Rectangle(0,bottom*(texture.height-h),texture.width,h)
+        const edge = world.addChild(new Sprite(new Texture({source:texture.source,frame})))
+        edge.anchor.y = 1-bottom
+        edge.y = bottom ? WORLD.playTop+WORLD.playH : WORLD.playTop
+        return edge
+      })
+      const river = streams(layout,flow), fx = effects(layout,river,!!test)
       const people = actors(layout,parts,river,fx.splash), air = weather(layout)
       world.addChild(river.root)
-      // Restore the painted platforms on top of the live channel.
-      const plates = world.addChild(new Sprite(texture))
-      plates.setSize(WORLD.w,WORLD.h)
-      const mask = world.addChild(new Graphics())
-      for (const p of layout.pads) if (p.kind==='water') {
-        mask.ellipse(p.at[0],p.at[1]+12,67,44).fill(0xffffff)
-        mask.ellipse(...p.at,66,39).fill(0xffffff)
-      }
-      plates.mask = mask
       world.addChild(fx.floor,people.root)
       if (overlay) world.addChild(new Sprite(overlay)).setSize(WORLD.w,WORLD.h)
-      world.addChild(people.sky,fx.air,air.root)
+      world.addChild(people.sky,fx.air,air.root,people.portrait)
       const ui = new parts.Ui(host,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
-      let state:GameState | undefined, cost = 1/60
+      let state:GameState | undefined, cost = 1/60, paused = false
       resize = ()=>{
         const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight
         const scale = Math.min(w/WORLD.w,h/WORLD.playH)
         app.renderer.resize(w,h,Math.min(devicePixelRatio,2))
         world.scale.set(scale)
         world.position.set((w-WORLD.w*scale)/2,(h-WORLD.h*scale)/2)
-        blur.hidden = world.x<=0 && world.y<=0
+        people.portrait.y = Math.max(295,(122-world.y)/scale)
+        paused = false
+        for (const end of ends) {
+          end.visible = world.y>0
+          if (end.visible) end.setSize(WORLD.w,WORLD.playTop+world.y/scale)
+        }
+        blur.hidden = world.x<=0
+        canvas.style.clipPath = world.x>0 ? 'inset(0 '+world.x+'px)' : 'none'
       }
       resize()
       const observer = new ResizeObserver(resize)
       observer.observe(host)
       function tap(event:PointerEvent) {
-        if (!event.isPrimary || event.button!==0 || !state) return
+        if (!event.isPrimary || event.button!==0 || !state || state.shell.paused || state.shell.title || (state.phase!=='calm' && state.phase!=='wave')) return
         const box = canvas.getBoundingClientRect(), s = world.scale.x
         const x = (event.clientX-box.left-world.x)/s, y = (event.clientY-box.top-world.y)/s
         const pt:Pt = [x,y]
@@ -87,7 +99,10 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
           if (d<=Math.max(r,24/s)) actions.push({d,run})
         }
         ui.close()
-        for (const drop of state.drops) offer([drop.x,drop.y],79,()=>send({c:'pickup',drop:drop.id}),52)
+        for (const drop of state.drops) {
+          const flask=people.drops.get(drop.id)
+          offer([flask?.x??drop.x,flask?.y??drop.y],79,()=>send({c:'pickup',drop:drop.id}),52)
+        }
         offer(layout.valve,92,()=>send({c:'valve'}),78)
         for (const side of [0,1] as const) offer(layout.weirs[side],74,()=>send({c:'weir',side}),37)
         for (const [i,p] of layout.pads.entries()) {
@@ -105,11 +120,15 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
       }
       canvas.addEventListener('pointerdown',tap)
       draw = (prev,now,events,f,dt)=>{
+        const still = paused && now.shell.paused
+        if (state && now.t<state.t) fx.reset()
+        paused = now.shell.paused
         state = now
-        cost += (Math.min(.12,dt)-cost)*.06
+        if (still) { ui.update(now,events); return }
+        if (dt>0) cost += (Math.min(.12,dt/now.shell.speed)-cost)*.06
         const low = motion.matches || cost>.024
         const step = motion.matches ? dt*.25 : dt
-        river.frame(prev,now,f,step,low)
+        river.frame(prev,now,f,step)
         people.frame(prev,now,events,f,dt,motion.matches)
         fx.frame(prev,now,f,dt,low,events)
         air.frame(step,low)
@@ -128,7 +147,7 @@ export function createView(test?:{parts:Parts; painting?:Texture}):View {
         draw = resize = dispose = undefined
       }
     },
-    frame(...args) { draw?.(...args) },
+    frame(prev,now,events,blend,dt) { draw?.(prev,now,events,blend,dt) },
     resize() { resize?.() },
     destroy() { dispose?.() }
   }

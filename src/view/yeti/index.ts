@@ -1,6 +1,9 @@
-import { Assets, Container, Rectangle, Sprite, Texture } from 'pixi.js'
+import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
 import type { EnemyKind, GameState, Traits, YetiPose } from '../../shared/seam.ts'
 import type { LofiSprite, YetiSprite } from '../parts.ts'
+import { auras, hats, crownSocket, shirts, eyeVariants } from './traits.ts'
+import { ease, pulse, springs, swingAt, unit } from './spring.ts'
+import { strideFor } from './stride.ts'
 import atlas from './atlas.json' with { type: 'json' }
 
 const textures: Record<string, Texture> = {}
@@ -14,13 +17,8 @@ export function loadYetis(): Promise<void> {
   }).catch(error => { pending = undefined; throw error })
 }
 
-const {sin, cos, PI, abs, max, min} = Math
+const {sin, cos, PI, max} = Math
 const TAU = PI * 2
-const unit = (n:number) => max(0,min(1,n))
-function ease(n:number) { const t=unit(n); return t*t*(3-2*t) }
-function pulse(t:number,a:number,b:number,c:number,d:number) {
-  return ease((t-a)/(b-a)) * (1-ease((t-c)/(d-c)))
-}
 function sprite(parent:Container,name:string,w:number,h?:number,x=0,y=0) {
   const s = parent.addChild(new Sprite(textures[name]))
   s.anchor.set(.5)
@@ -46,238 +44,412 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const height=boss?340:hero?196:boil?206:fast?133:170
   const root=new Container(), figure=root.addChild(new Container())
   const skin=boss?'rock':''
-  const fur=boil?0xff4923:colors[t.fur] ?? 0xffffff
-  const edge=figure.addChild(new Container())
-  const hot:Sprite[]=[]
-  // Rim silhouettes follow the same joints but sit behind the whole animal.
+  const fur=colors[t.fur] ?? 0xffffff
+  const aura=boss?undefined:auras[t.aura]
+  const lights=figure.addChild(new Container())
+  if(aura==='portal'||aura==='sunlight') {
+    const light=sprite(lights,'glow',245,245,0,-97)
+    light.tint=aura==='portal'?0x19eaff:0xffc533
+    if(aura==='portal') sprite(lights,'halo',153,166,0,-95).tint=0x38efff
+  } else if(aura==='aurora') sprite(lights,aura,184,119,0,-106)
+  else if(aura) {
+    for(const sign of [-1,1]) {
+      const big=aura==='flame'
+      const spark=sprite(lights,aura,big?43:28,undefined,sign*69,-92+sign*20)
+      spark.rotation=sign*.28
+    }
+  }
+  const seed=t.id*.618033989%1
+  const scale=height/170*(hero||boss?1:.946+seed*.108)
+  const gait=strideFor(root,t.id,scale,hero,boss,fast)
+  const spring=hero?springs(root,sprite):null
+  const hot:{art:Sprite;level:number}[]=[]
+  const level:Record<string,number>={head:0,upper:.22,body:.34,lower:.44,hand:.57,fist:.57,leg:.63,foot:.75}
   function joint(name:string,w:number,h:number) {
     const group=figure.addChild(new Container())
-    const rim=sprite(edge,'rim'+skin+name,w,h)
-    rim.setSize(w*rim.texture.width/(rim.texture.width-32),h*rim.texture.height/(rim.texture.height-32))
     if (boss) sprite(group,'cold'+name,w,h)
-    const art=sprite(group,skin+name,w,h)
-    if (boss) hot.push(art)
-    else if (!['hand','fist','foot'].includes(name)) art.tint=fur
-    return (x:number,y:number,r=0,sx=1,sy=1) => {
+    const material=!boss&&textures[t.fur+name]?t.fur:skin
+    const art=sprite(group,material+name,w,h)
+    if (boss) hot.push({art,level:level[name]})
+    else if(!hero) {
+      const hair=!!textures['singe'+name]
+      if(hair) art.tint=fur
+      const flush=sprite(group,hair?name:'blush'+name,w,h)
+      if(hair) flush.tint=boil?0xff4929:0xffb49a
+      hot.push({art:flush,level:level[name]})
+      if(hair) hot.push({art:sprite(group,'singe'+name,w,h),level:level[name]})
+    }
+    function move(x:number,y:number,r=0,sx=1,sy=1) {
       group.position.set(x,y)
       group.rotation=r
       group.scale.set(sx,sy)
-      rim.position.set(x,y)
-      rim.rotation=r
-      rim.scale.set(sx*art.scale.x,sy*art.scale.y)
     }
+    return Object.assign(move,{group})
   }
-  const steam=Array.from({length:boil?7:boss?5:3},()=>sprite(figure,'steam',34))
-  const legs=[-1,1].map(side=>({side,foot:joint('foot',boss?51:43,24),thigh:joint('leg',boss?46:40,48)}))
+  const steam=Array.from({length:hero?0:boil?9:boss?5:4},()=>sprite(figure,'steam',34))
+  const air=hero?null:figure.addChild(new Graphics())
+  const legs=[-1,1].map(side=>({side,foot:joint('foot',boss?62:56,29),thigh:joint('leg',boss?50:44,50)}))
   const arm=(side:number)=>({side,upper:joint('upper',boss?49:39,50),lower:joint('lower',boss?45:35,47)})
   const far=arm(1)
   const torso=joint('body',boss?119:104,90)
+  const shirt=!boss&&shirts[t.clothes]?sprite(figure,shirts[t.clothes],111,82):null
   const near=arm(-1)
+  const towels=hero?['towelL','towelR'].map(k=>{
+    const s=sprite(figure,k,45,83)
+    s.anchor.set(.5,.06)
+    return s
+  }):[]
   const headJoint=joint('head',120,110)
   const head=figure.addChild(new Container())
+  const curls=hero||boss?[]:[-1,1,-1].map(()=>sprite(head,'curl',19))
   const face=boss?'Pink':pad(t.face)
   decal(head,'pad'+face,72,40)
+  const flush=decal(head,'flushed',72,40)
   const eyes=head.addChild(new Container())
-  const laser=t.eyes==='Ice Laser'
+  const look=fast?'wild':boss?'normal':eyeVariants[t.eyes]
   for(const side of [-1,1]) {
-    const x=side===-1?-1:31, y=side===-1?-10:-12
-    if (fast) {
-      sprite(eyes,'wild',side===-1?38:30,34,x,y)
-      sprite(eyes,'pupil',12,16,x+5,y)
-      sprite(eyes,'shine',4,4,x+7,y-4)
-    }
-    if (laser) {
-      const g=sprite(eyes,'glow',68,45,x,y)
-      g.tint=0x00ffff
-      sprite(eyes,'beam',side===-1?36:28,11,x,y).rotation=-.07
-    }
+    const x=side===-1?-1:31, y=side===-1?-10:-12, w=side===-1?36:29
+    if(look==='wild'||look==='cross'||look==='blank') {
+      const tall=look==='wild'
+      sprite(eyes,'wild',w,tall?27:21,x,tall?y-3:y)
+      if(look!=='blank') {
+        const pupil=x+(tall?5:-side*8)
+        sprite(eyes,'pupil',12,15,pupil,tall?y-3:y)
+        sprite(eyes,'shine',4,4,pupil+2,tall?y-7:y-4)
+      }
+    } else if(look==='ice'||look==='green') {
+      const g=sprite(eyes,'glow',65,45,x,y)
+      g.tint=look==='green'?0x38ff50:0x00ffff
+      const beam=sprite(eyes,'beam',w,11,x,y)
+      beam.rotation=-.07
+      if(look==='green') beam.tint=0x75ff58
+    } else if(look==='gold') sprite(eyes,'coin',w-3,w-3,x,y)
   }
   const blink=decal(head,'blink'+face,64,14)
   blink.anchor.y=0
   blink.y=-14
-  const cheeks=[-1,1].map(side=>{
-    const s=sprite(head,'glow',30,18,side===-1?-12:40,0)
-    s.tint=0xff3926
-    return s
-  })
+  const sweat=hero||boss?[]:[-1,1,-1].map(()=>sprite(head,'drop',8))
   const lips=decal(head,'lip'+pad(t.mouth.split(' ')[0]),76,31)
   lips.anchor.y=0
   lips.y=1
   const mouth=sprite(head,'open',59,14,15,15)
-  const tongue=sprite(head,'tongue',29,6,15,19)
-  const cloud=t.head==='Storm Cloud'?sprite(head,'cloud',80,51,-3,-68):null
+  const tongue=sprite(head,'tongue',28,5,15,19)
+  if(look==='patch') sprite(head,'patch',55,31,6,-13)
+  if(look==='goggles') sprite(head,'goggles',91,41,9,-14)
+  const hatName=boss?undefined:hats[t.head]
+  const hat=hatName?sprite(head,hatName,...crownSocket[hatName]):null
+  const cloud=hatName==='cloud'
+  const smile=t.mouth.endsWith('Smile')
+  const yell=t.mouth.endsWith('Yelling')
+  const smirk=t.mouth.endsWith('Smirk')||t.mouth.endsWith('Frown')
   const bubbles=Array.from({length:boil?7:0},(_,i)=>{
     const b=sprite(figure,'bubble',12+i%4*2)
     const glint=sprite(figure,'shine',5)
     return {b,glint}
   })
-  const lever=sprite(figure,'ladle',104,22)
+  const lever=sprite(figure,'lever',100,19)
   lever.anchor.set(.03,.5)
-  const ladle=hero?sprite(figure,'ladle',213,46):null
-  ladle?.anchor.set(.28,.5)
+  const ladle=hero?figure.addChild(new Container()):null
+  const water=ladle?sprite(ladle,'ladle',246,57):null
+  if(ladle&&water) {
+    const bowl=sprite(ladle,'emptied',246,57)
+    bowl.anchor.set(.31,.5)
+    water.anchor.copyFrom(bowl.anchor)
+    ladle.setChildIndex(water,1)
+  }
   const cork=fast?sprite(figure,'cork',72):null
   const cup=sprite(figure,'cup',34)
-  const hands=[far,near].map(a=>({...a,hand:joint(hero||boss?'fist':'hand',boss?44:28,boss?44:26)}))
+  // Bring a wiping forearm in front of the face only during contact.
+  const under=figure.getChildIndex(near.lower.group)
+  const over=figure.getChildIndex(cup)
+  const hands=[far,near].map(a=>({...a,hand:joint(hero||boss?'fist':'hand',boss?44:28,boss?44:26),
+    grip:!hero&&!boss?joint('fist',27,26):null}))
   const drops=Array.from({length:10},()=>sprite(figure,'drop',13,9))
-  const ice=sprite(figure,'ice',183,202,0,-89)
-  const wave=hero?sprite(figure,'splash',239,108):null
-  const spring=hero?sprite(root,'geyser',259,220):null
-  spring?.anchor.set(.5,1)
-
-  let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, stride=0
+  let freezeIndex=t.id%3
+  const ice=sprite(root,'ice'+freezeIndex,215*scale,226*scale,0,9*scale)
+  ice.anchor.set(.5,.96)
+  const shell=sprite(root,'shell'+freezeIndex,214*scale,219*scale)
+  shell.visible=false
+  const plunge=hero?root.addChild(new Graphics().rect(-320,-405,660,408).fill(0xffffff)):null
+  if(plunge) plunge.visible=false
+  let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, crank=0
+  let carry=0, started=false
   let heat=kind&&!hero?1:0, wet=false, frozen=false
   function draw(dt:number,speed:number) {
     ice.visible=frozen
     if (frozen) return
     time+=dt
     if (!hero) at+=dt
+    const clock=time+seed*6
     const walk=motion==='walk', tub=motion==='tub', pant=motion==='pant', cheer=motion==='cheer'
     const cooled=motion==='cooled', operate=motion==='operate'
     const splash=motion==='splash', pop=motion==='pop'
-    const wind=splash?pulse(at,0,.14,.15,.29):0
+    if(hero) {
+      if(!started) carry=walk?1:0
+      else carry=unit(carry+(walk?dt/.25:-dt/(splash?.16:.25)))
+      started=true
+    }
+    const wind=splash?pulse(at,0,.14,.15,.27):0
     const swing=splash?pulse(at,.15,.30,.33,.60):0
-    const dive=pop?pulse(at,.13,.4,.68,.83):0
+    const dive=pop?pulse(at,.13,.34,.70,.82):0
     const launch=pop?unit((at-.69)/.66):0
     const rise=4*launch*(1-launch)
-    const beat=time*TAU*85/60
-    const breath=sin(time*(pant?6.6:3.3))
-    const shake=cooled?sin(at*49)*pulse(at,0,.065,.22,.46):0
-    const sip=tub?pulse((time+t.id*.137)%3.1,.55,1.17,1.72,2.35):0
-    const jump=cheer?max(0,sin(beat-.35)):0
-    const crouch=cheer?max(0,cos(beat*2))*.09:pop?.21*pulse(at,0,.12,.15,.26)+.16*pulse(at,1.26,1.35,1.36,1.5):0
-    if(walk) stride+=dt*TAU*(hero?1.06:boss?.62:fast?1.78:.97)*min(1.5,speed>3?speed/(fast?115:boss?35:boil?48:64):speed)
-    if(operate) stride+=dt*TAU*1.22*unit(speed)
-    const pass=walk?sin(stride):0, lift=abs(pass)
-    const stomp=walk?Math.pow(1-lift,4):0
-    const pull=operate?ease(.5-.58*cos(stride)):0
-    const bounce=tub?sin(beat)*4:jump*21
-    const lean=(walk?(fast?.21:.095):0)+swing*.19-wind*.16+pull*.11
-    const squash=crouch+stomp*(boss?.09:.053)+wind*.11-.05*rise
-    const scale=height/170
-    figure.visible=dive<.99
-    figure.scale.set(faceDir*scale*(1+squash*.56)*(1-.62*dive), scale*(1-squash)*(1-dive))
-    figure.position.set(0,(tub?49:0)-scale*(bounce+rise*103))
-    if (tub) figure.y=scale*(59-bounce)
-    const chest=-68-lift*6-breath*(pant?4:1.8)
-    const x=lean*44+shake*5+(walk?cos(stride)*2:0)
-    const y=chest-47+(walk?3*sin(2*stride-.7):0)+sip*4+shake*2
-    const tilt=lean*.56+shake*.29-sip*.17+(walk?sin(stride-.6)*.06:sin(time*2)*.03)
-    edge.alpha=heat
-    for (const part of hot) part.alpha=heat
-    for (const {side,foot,thigh} of legs) {
-      const up=max(0,side*pass)
-      const kick=walk?side*cos(stride)*18:0
-      const fx=side*(hero?36:25)+kick, fy=-12-up*(fast?28:21)
-      // The toe rolls up before landing. The knee leads, then the foot catches up.
-      const shown=tub?0:1
-      foot(fx+4,fy,up*.43-kick*.013,shown,shown)
-      thigh((fx+side*23)/2+up*6,(fy+chest+15)/2,-(kick+up*8)*.024,shown,shown)
+    const beat=time*TAU*85/60+seed*.65
+    const breath=sin(clock*(pant?5.7+seed:3.3))
+    const shudder=cooled?pulse(at,0,.05,.09,.16):0
+    const shake=cooled?pulse(at,.08,.14,.29,.48):0
+    const twist=shake*sin(49*at)
+    const soak=clock%4.4
+    const sink=tub?pulse(soak,.12,.66,1.11,1.9):0
+    const sip=tub?pulse(soak,1.98,2.63,3.11,3.88):0
+    const jump=cheer?max(0,sin(beat-.35))*(.77+.23*sin(clock*2.3)):0
+    const stride=gait(walk,dt,hero?145*root.scale.x:speed,faceDir)
+    const {style,shift,weight,bob,strike,phase}=stride
+    const wipe=walk&&style===4&&!fast?pulse((time+seed*.8)%3.7,.35,.83,1.27,1.73):0
+    const glance=walk&&style===5&&!hero?pulse(clock%3.1,.4,.97,1.28,1.97):0
+    if(operate) crank+=dt*unit(speed)*(1+seed*.16)
+    const work=crank%2.12
+    const pull=operate?pulse(work,.24,.82,1.03,1.35):0
+    const strain=pull*sin(work*39)*.8
+    const release=operate?pulse(work,1.03,1.29,1.79,2.12):0
+    const lean=stride.lean+swing*.21-wind*.19+pull*.16-.1*release
+    const dip=pop?13*(pulse(at,0,.12,.15,.26)+pulse(at,1.26,1.35,1.36,1.5)):0
+    const sway=shift+twist*7+(cheer?sin(beat*.5+seed*5)*9:0)
+    const crouch=cheer?max(0,sin(beat+1.03))**5:0
+    const chest=-68+bob+dip+7*crouch-breath*(pant?4:1.6)+5*wind+7*shudder+strain+pull*4
+    const follow=walk?sin(phase*2-.82)*3:0
+    const x=sway*.76+lean*59+twist*8-glance*12+wipe*5
+    const y=chest-47+follow+sip*4+twist*2-heat*4+glance*5-4*jump
+    const tilt=lean*.64+twist*.39-sip*.2-glance*.28+(walk?sin(phase-.51)*.065:sin(clock*2)*.025)+
+      (cheer?.21*sin(beat+seed*5):0)+shudder*.21
+    figure.visible=dive<.86
+    if(plunge&&plunge.visible!==(dive>0)) {
+      plunge.visible=dive>0
+      figure.mask=dive>0?plunge:null
     }
-    torso(x*.3,chest,lean*.6,1-.021*breath,tub?.72:1+breath*.028)
+    figure.rotation=faceDir*dive*(at<.6?.65:-.09)
+    figure.scale.set(faceDir*scale*(1-.12*dive),scale*(1-.08*dive))
+    figure.position.set(0,scale*((tub?38+13*sink-2*sin(beat):0)-jump*(19+seed*12)-rise*103+dive*196))
+    for (const {art,level} of hot) {
+      const fade=ease((heat-level)/(1-level))
+      art.alpha=fade*(boil||boss?1:level>=.57?.86:.36)
+    }
+    for(const foot of stride.soles) {
+      const {side,x:fx,y:fy,roll,knee}=foot
+      const leg=legs[side===-1?0:1]
+      const shown=tub?0:1
+      const hip=side*23+sway, dy=fy-chest-13
+      leg.foot(fx,fy,roll,shown,shown)
+      leg.thigh((fx+hip)/2+knee*.46,(fy+chest+11)/2,-Math.atan2(fx-hip,dy),shown,
+        shown*(Math.hypot(fx-hip,dy)+14)/50)
+    }
+    const belly=walk?sin(phase*2-1.2)*2:0
+    torso(sway+lean*11,chest+belly,lean*.64-weight*.04,1+strike*.045,tub?.62:1+breath*.026-strike*.055)
+    lights.y=sin(clock*2.6)*5
+    lights.rotation=.06*sin(clock*2)
+    lights.alpha=tub?0:.89
+    if(shirt) {
+      shirt.visible=!tub
+      shirt.position.set(sway+lean*11+2,chest+4+belly)
+      shirt.rotation=lean*.64-weight*.04
+      shirt.setSize(111+4*strike,82+2*breath-4*strike)
+    }
+    towels.forEach((s,i)=>{
+      s.position.set(sway+(i?24:-26),chest-33+i*5)
+      s.rotation=(i?-.06:.13)+(walk?.24*sin(phase-.8-i*.52):.044*breath)+swing*.32-rise*.4
+    })
     headJoint(x,y,tilt)
     head.position.set(x,y)
     head.rotation=tilt
     const blinkTime=(time+t.id*.243)%3.7
-    const shut=max(pulse(blinkTime,.1,.19,.22,.32),abs(shake),wind)
-    blink.height=14*shut
-    blink.visible=shut>.03
+    const shut=max(pulse(blinkTime,.1,.19,.22,.32),shake,wind,wipe,sink*.83)
+    blink.height=14*(look==='squint'?max(.64,shut):shut)
+    blink.visible=look==='squint'||shut>.03
     eyes.alpha=1-shut
-    for(const cheek of cheeks) cheek.alpha=heat*.96
-    const open=cooled?ease((at-.3)/.13):pant?.38+.35*breath:cheer?jump:pop?rise:swing
+    flush.alpha=heat*.89
+    curls.forEach((s,i)=>{
+      s.alpha=heat*.87
+      s.position.set([-47,37,-52][i],[-24,-32,10][i])
+      s.rotation=[-1.39,.8,-1.89][i]+.28*sin(clock*6+i)+follow*.061
+      s.scale.y=(.11+.12*heat)*(1+.13*sin(clock*7+i*3))
+    })
+    const rest=hero||tub?0:yell?1:smile?.52:0
+    const open=cooled?ease((at-.38)/.16):max(rest,pant?.33+.29*breath:cheer?jump:tub?sink*.6:pop?rise:operate?pull*.54:swing)
+    lips.rotation=smirk&&!cooled?-.105:0
+    lips.y=smirk&&!cooled?2.5:1
     lips.height=31+open*5
     mouth.visible=open>.04
-    mouth.height=2+open*14
-    tongue.visible=open>.56
+    mouth.width=yell&&!cooled?41:59
+    mouth.height=2+open*(yell&&!cooled?21:14)
+    mouth.y=17-open*2+(smirk&&!cooled?2:0)
+    mouth.rotation=lips.rotation
+    tongue.visible=open>.68
     tongue.y=15+open*4
-    if(cloud) cloud.y=-70+4*sin(4*time)
+    if(hat&&hatName) {
+      hat.y=crownSocket[hatName][3]+(cloud||hatName==='halo'?4*sin(4*clock):strike*2)
+      hat.rotation=-.32*tilt+.035*sin(time*4)
+    }
     cup.visible=tub
-    cup.position.set(x+50-26*sip,y+46-24*sip)
-    cup.rotation=-sip*.62
+    cup.position.set(x+49-30*sip,y+45-21*sip)
+    cup.rotation=-sip*.67
     lever.visible=operate
     lever.position.set(45,-4)
-    lever.rotation=-1.12-pull*.78
+    lever.rotation=-1.09-pull*.83+strain*.025-.07*pulse(work,1.31,1.41,1.44,1.59)
     if(cork) {
       cork.visible=walk||pant
-      cork.position.set(-39+pass*4,chest+18)
-      cork.rotation=.31+pass*.16
+      cork.position.set(-38+weight*4,chest+16)
+      cork.rotation=.31+weight*.16
     }
-    const angle=.18+.042*breath+wind*.64-swing*.85-rise*.46
-    const gripX=-13-31*wind+26*swing, gripY=chest+4+13*wind-9*swing
+    // Rotate about the gripping hand when changing shoulders. Let the free
+    // hand catch the shaft after it has passed the face.
+    const grip=splash?swingAt(at):{angle:.16+.042*breath-rise*.46,x:-15,y:chest+3}
+    const shoulder=ease(carry)
+    const transfer=sin(PI*shoulder)
+    grip.angle+=shoulder*(-PI+.54+follow*.014-grip.angle)
+    grip.x+=shoulder*(-38+sway-grip.x)-24*transfer
+    grip.y+=shoulder*(chest+4+belly-grip.y)+13*transfer
     if(ladle) {
-      ladle.position.set(gripX,gripY)
-      ladle.rotation=angle
+      ladle.position.set(grip.x,grip.y)
+      ladle.rotation=grip.angle
+      ladle.scale.set(1-transfer*.26,shoulder>.5?-1:1)
+      if(water) water.alpha=splash?1-pulse(at,.226,.29,.486,.60):1
     }
-    for(const {side,upper,lower,hand} of hands) {
-      const shoulderX=side*37+x*.35, shoulderY=chest-18
-      const sway=walk?side*sin(stride-1.12)*29:0
-      let hx=side*52+sway+shake*16, hy=chest+26-abs(sway)*.5+breath*3
-      if(cheer||cooled) {
-        hx=side*(70+9*cos(beat)) + shake*12
-        hy=chest-26-jump*35+shake*16
+    for(const {side,upper,lower,hand,grip:clasp} of hands) {
+      const shoulderX=side*35+sway, shoulderY=chest-12-heat*8+6*shudder
+      const swingArm=walk?side*sin(phase-1.04)*(fast?24:style===0?10:17):0
+      let hx=side*43+sway+swingArm+twist*12, hy=chest+32-swingArm*.53+breath*2-heat*5
+      let rotation=.05*side, reach=0
+      if(cheer) {
+        const high=side===(t.id%2?1:-1)
+        const wave=sin(beat-.47*side+seed*3)
+        hx=sway+side*(61+wave*11+5*seed)
+        hy=chest-(high?42:-8)-(high?36:13)*jump+16*wave
+        rotation=side*(1.42+wave*.51)
+      } else if(cooled) {
+        const shrug=pulse(at,.14,.32,.4,.68)
+        hx+=side*(shrug*26-12*shudder)+sin(43*at+side)*shake*10
+        hy-=shrug*(31+side*9)+shudder*12
+        rotation=side*shrug+twist*.51
       } else if(tub) {
-        hx=side===1?cup.x+9:-48
-        hy=side===1?cup.y+6:-65
+        hx=side===1?cup.x+10:-48+sway
+        hy=side===1?cup.y+6:-56-sink*11
+        rotation=side===1?-sip*.52:.21
       } else if(operate) {
-        hx=45+cos(lever.rotation)*(side===1?87:63)
-        hy=-4+sin(lever.rotation)*(side===1?87:63)
+        const d=side===1?87:65
+        const rub=sin(work*24)*side
+        hx=(45+cos(lever.rotation)*d)*(1-release)+(16+rub*8)*release
+        hy=(-4+sin(lever.rotation)*d)*(1-release)+(chest+17+side*7+rub*4)*release
+        rotation=lever.rotation*.46+release*side
       } else if(cork?.visible&&side===-1) {
         hx=cork.x+17; hy=cork.y+12
       } else if(hero) {
-        hx=gripX+(side===1?56*cos(angle):0)
-        hy=gripY+(side===1?56*sin(angle):0)
+        const dist=side===1?56:0
+        const catchUp=side===1?1-ease(shoulder/.38):1
+        hx+=(grip.x+dist*cos(grip.angle)-hx)*catchUp
+        hy+=(grip.y+dist*sin(grip.angle)-hy)*catchUp
+        rotation=(grip.angle+PI*shoulder-.85)*catchUp
+      } else if(side===-1&&wipe) {
+        reach=wipe
+        hx+=(x-17+17*sin(clock*8)-hx)*wipe
+        hy+=(y-22-hy)*wipe
+        rotation=wipe*2.25
       }
-      const elbowX=(shoulderX+hx)/2+side*(13+4*sin(time*4)), elbowY=(shoulderY+hy)/2+9
+      const elbowX=(shoulderX+hx)/2+side*(7+reach*24+2*sin(clock*4))
+      const elbowY=(shoulderY+hy)/2+(walk&&!hero?4+reach*7:11)
       const a=-Math.atan2(elbowX-shoulderX,elbowY-shoulderY)
       const b=-Math.atan2(hx-elbowX,hy-elbowY)
+      const length=Math.hypot(hx-elbowX,hy-elbowY)+23
       upper((shoulderX+elbowX)/2,(shoulderY+elbowY)/2,a-.29*side,-side,(Math.hypot(elbowX-shoulderX,elbowY-shoulderY)+23)/50)
-      lower((hx+elbowX)/2,(hy+elbowY)/2,b-.11*side,-side,(Math.hypot(hx-elbowX,hy-elbowY)+23)/47)
-      hand(hx,hy,hero?angle-.85:b*.38,-side)
+      lower((hx+elbowX)/2,(hy+elbowY)/2,b-.11*side,-side,length/47)
+      if(side===-1&&style===4) {
+        const layer=reach>.34?over:under
+        if(figure.getChildIndex(lower.group)!==layer) figure.setChildIndex(lower.group,layer)
+      }
+      const grasp=!!clasp&&((operate&&release<.25)||(tub&&side>0))
+      hand(hx,hy,rotation,grasp?0:-side,grasp?0:1)
+      clasp?.(hx,hy,rotation,grasp?-side:0,grasp?1:0)
     }
     steam.forEach((s,i)=>{
-      const f=(time*.87+i/steam.length)%1
-      s.visible=heat>0
-      s.position.set((i%2?1:-1)*(42+10*sin(f*5+i)),y-18-f*82)
-      s.alpha=heat*sin(PI*f)*.9
-      s.setSize(16+24*f,28+31*f)
-      s.rotation=sin(i+time)*.24
+      const cycle=clock*(.66+i*.071)+i*.437
+      const age=cycle%1, dir=i%2?1:-1
+      const gust=sin(Math.floor(cycle)*23.7+i*5)
+      const f=unit(age/(boil?.97:.78+.14*gust))
+      const ear=i%4<2
+      const strong=boil?1.5:1.15
+      s.visible=heat>.05&&f<1
+      s.position.set(x+dir*((ear?52:58)+f*(17+gust*11)+6*sin(f*5+i)),(ear?y-11:chest-15)-f*(76+i*6+18*gust))
+      s.alpha=unit(heat*(1-f)**.86*ease(f/.1)*strong)
+      s.setSize(15+f*(37+gust*14)+(boil?15:0),26+f*53)
+      s.rotation=sin(i+clock*3)*.24
+      s.skew.x=dir*.3*sin(6*f+clock)
+    })
+    air?.clear()
+    if(air&&heat>.25) for(let i=0;i<2;i++) {
+      const q=x+18*(i?1:-1), h=y-50, drift=sin(clock*12+i*3)*6
+      air.moveTo(q,h).bezierCurveTo(q+drift,h-12,q-drift,h-18,q+drift,h-31-i*7)
+        .stroke({width:1.9,color:0xfff2c7,alpha:heat*(.24+.12*cos(clock*10+i))})
+    }
+    sweat.forEach((s,i)=>{
+      const f=(clock*(.69+i*.09)+i*.34)%1
+      s.visible=heat>.1&&!cooled
+      s.rotation=1.47
+      s.alpha=heat*(1-ease((f-.76)/.24))
+      const run=unit((f-.46)/.54)**2
+      s.position.set(i===1?47:-22-8*i+run*7,-18+run*68-i*2)
+      s.setSize(4+6*ease(f/.5)+4*run,3+4*ease(f/.51))
     })
     bubbles.forEach(({b,glint},i)=>{
       const f=(time*1.53+i*.43)%1
-      b.position.set((i%2?1:-1)*(50+6*sin(i*3)),y+62-13*i-27*f)
+      b.position.set(x+(i%2?1:-1)*(48+4*sin(i*3)),y+62-13*i-6*f)
+      b.setSize((9+i%4*3)*(.65+f),10+6*f+sin(clock*28+i)*2)
       b.alpha=glint.alpha=heat*sin(PI*f)
       glint.position.set(b.x-2,b.y-3)
     })
     drops.forEach((s,i)=>{
-      const toss=cooled||splash
-      const f=toss?(at-(splash?.2:.03)-i*.012)/(splash?.29:.48):(time*1.75+i*.31)%1
+      const toss=cooled
+      const f=toss?(at-.1-i*.021)/.39:(clock*1.75+i*.31)%1
       s.visible=toss?f>=0&&f<=1:wet||!!cloud
       if(!s.visible) return
       const dir=i%2?1:-1
       s.alpha=1-f*f
-      s.x=toss?(splash?1:dir)*(39+(83+i*8)*f):dir*(41+i*2)
-      s.y=toss?y+35-4*f*(1-f)*(33+7*i)+76*f:(cloud?y-55:y+15)+100*f
+      s.x=toss?dir*(39+(80+(i*47)%98)*f):dir*((cloud?53:41)+i*2)
+      s.y=toss?y+35-4*f*(1-f)*(29+(i*31)%64)+90*f*f:(cloud?y-55:y+15)+100*f
       s.rotation=toss?dir*(f*2-1):1.4
     })
-    if(wave && spring) {
-      const f=unit((at-.19)/.39)
-      wave.visible=splash&&f>0&&f<1
-      wave.alpha=pulse(f,0,.18,.6,1)
-      wave.position.set(77+83*f,-12-137*f)
-      wave.rotation=.33-f*1.5
-      wave.setSize(120+154*f,70+58*f)
-      spring.visible=pop
-      spring.height=224*pulse(at,.66,.87,1.01,1.47)+27*pulse(at,.18,.33,.35,.63)
-      spring.alpha=pulse(at,.16,.26,1.14,1.47)
-    }
+    spring?.(dt,at,pop,splash,scale,faceDir)
   }
   draw(0,0)
+  started=false
   return {
     root,height,
     pose(p:YetiPose,face:1|-1) { if(motion!==p) at=0; motion=p; faceDir=face },
     act(a:Act,elapsed:number,face:1|-1) { motion=a; at=elapsed; faceDir=face },
     heat(share:number) { heat=unit(share) },
     wet(on:boolean) { wet=on },
-    frozen(on:boolean) { frozen=on },
+    frozen(on:boolean) {
+      if(frozen===on) return
+      frozen=on
+      if(on) {
+        ice.texture=textures['ice'+freezeIndex]
+        ice.setSize((freezeIndex===1?225:211)*scale,219*scale)
+        ice.scale.x=Math.abs(ice.scale.x)*(freezeIndex===2?-1:1)
+        ice.skew.x=(freezeIndex-1)*.07
+        shell.texture=textures['shell'+freezeIndex]
+        shell.position.copyFrom(ice.position)
+        shell.anchor.copyFrom(ice.anchor)
+        shell.skew.copyFrom(ice.skew)
+        shell.setSize(ice.width,ice.height)
+        shell.scale.x=Math.abs(shell.scale.x)*Math.sign(ice.scale.x)
+        freezeIndex=(freezeIndex+1)%3
+      }
+      shell.visible=on
+      figure.mask=on?shell:null
+      figure.tint=on?0x70acc8:0xffffff
+      if(on) {
+        for(const s of [...steam,...sweat,...drops]) s.visible=false
+        air?.clear()
+      }
+    },
     tick(dt:number,speed=1) { draw(dt,speed) },
     destroy() { root.destroy({children:true}) }
   }
@@ -291,13 +463,13 @@ export function makeVolcanic(t:Traits):YetiSprite { return rig(t,'volcanic') }
 export async function yetiIcon(t:Traits,px:number):Promise<HTMLCanvasElement> {
   await loadYetis()
   const actor=makeYeti(t)
-  actor.pose('pant',1)
+  actor.pose('walk',1)
   actor.tick(0,0)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=px
   const ctx=canvas.getContext('2d')!
   ctx.scale(px/164,px/164)
-  ctx.translate(78,t.head==='Storm Cloud'?211:185)
+  ctx.translate(78,hats[t.head]?217:185)
   function paint(node:Container) {
     if(!node.visible||!node.alpha) return
     ctx.save()

@@ -18,7 +18,7 @@ export function path(points: Pt[]) {
     const u = (d - s.start) / s.size
     return [s.a + s.dx * u, s.b + s.dy * u]
   }
-  function nearest(x: number, y: number) {
+  function nearest(x: number, y: number, result = {distance:0,f:0}) {
     let distance = Infinity, f = 0
     for (const s of segments) {
       const u = unit(((x - s.a) * s.dx + (y - s.b) * s.dy / (GROUND*GROUND)) / (s.size * s.size))
@@ -28,7 +28,9 @@ export function path(points: Pt[]) {
         f = (s.start + u * s.size) / length
       }
     }
-    return { distance: Math.sqrt(distance), f }
+    result.distance = Math.sqrt(distance)
+    result.f = f
+    return result
   }
   return { length, at, nearest }
 }

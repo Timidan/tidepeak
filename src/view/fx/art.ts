@@ -1,14 +1,23 @@
 import { Assets, Rectangle, Sprite, Texture } from 'pixi.js'
 
-const names = ['splash','geyser','breaker','steam','snow','crystals','jet','ice','fall'] as const
-export type Mark = typeof names[number] | 'glow'
-const textures = {} as Record<Mark,Texture>
+const names = ['splash','snow','jet','ice'] as const
+export type Mark = typeof names[number] | 'geyser' | 'glow' | 'plug' | 'slush' | 'waterline' | 'wake' | 'drop'
+export const textures = {} as Record<Mark,Texture>
 
 export async function loadFx() {
   if (textures.glow) return
-  const atlas = await Assets.load<Texture>('art/fx/springs.webp')
+  const [atlas, thaw] = await Promise.all([Assets.load<Texture>('art/fx/springs.webp'), Assets.load<Texture>('art/fx/thaw.webp')])
+  thaw.source.autoGenerateMipmaps = true
+  const cut = (x:number,y:number,w:number,h:number)=>new Texture({source:thaw.source, frame:new Rectangle(x,y,w,h)})
+  textures.plug = cut(20,69,220,165)
+  textures.slush = cut(267,107,218,91)
+  textures.waterline = cut(16,342,222,88)
+  textures.wake = cut(278,330,207,100)
+  textures.drop = cut(380,331,17,23)
+  atlas.source.autoGenerateMipmaps = true
+  textures.geyser = new Texture({source:atlas.source,frame:new Rectangle(0,0,256,256)})
   names.forEach((name,i) => {
-    textures[name] = new Texture({source:atlas.source, frame:new Rectangle(i%3*256, Math.floor(i/3)*256,256,256)})
+    textures[name] = new Texture({source:atlas.source, frame:new Rectangle(256+i%2*128, Math.floor(i/2)*128,128,128)})
   })
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128

@@ -1,8 +1,10 @@
-import { Container, Graphics } from 'pixi.js'
-import { CELLS, GROUND, STEP, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
+import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
+import { CELLS, GROUND, STEP, type Enemy, type GameEvent, type GameState, type Layout, type Tower, type Traits } from '../../shared/seam.ts'
 import type { LofiSprite, MakeYeti, Props, TowerSprite, UiMaker, YetiSprite } from '../parts.ts'
 import type { streams } from '../water/index.ts'
 import { mark } from '../fx/art.ts'
+import atlas from '../yeti/atlas.json' with { type: 'json' }
+import { bath, iceJam } from './springs.ts'
 import { mix, unit } from './path.ts'
 
 export interface Parts {
@@ -10,13 +12,20 @@ export interface Parts {
   makeYeti: MakeYeti
   makeVolcanic(t:Traits): YetiSprite
   makeTower(t:Tower): TowerSprite
-  makeProps(): Props
+  makeProps(): Props & {setWeir(side:0|1,closed:boolean,volume?:number):void}
   Ui: UiMaker
 }
 
-export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof streams>, splash:(pt:Pt)=>void) {
+function byId<T extends {id:number}>(items:T[], id:number) {
+  for (let i=0;i<items.length;i++) if (items[i].id===id) return items[i]
+}
+
+export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof streams>, splash:(x:number,y:number)=>void) {
   const root = new Container({sortableChildren:true}), sky = new Container()
-  const depth = (y:number) => mix(...layout.depth,unit((y-510)/1820))
+  const portrait = new Container()
+  const top = Math.min(...layout.roads.map(r=>r[r.length-1][1]))
+  const bottom = Math.max(...layout.roads.map(r=>r[0][1]))
+  const depth = (y:number) => mix(layout.depth[0],layout.depth[1],unit((y-top)/(bottom-top)))
   function place(node:Container, x:number, y:number) {
     node.position.set(x,y)
     node.zIndex = y
@@ -32,27 +41,39 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     place(node,x,y)
     return node
   }
+  const sides = [0,1] as const
   const props = parts.makeProps()
   const lofi = parts.makeLofi(), hero = stand(lofi.root,0,0,164)
-  const valve = stand(props.valve(0,0),...layout.valve,154)
-  const gates = layout.weirs.map((pt,i)=>stand(props.weir(i?1:0),...pt,130))
+  const spray:Sprite[]=[]
+  function hydraulic(body:Container,pt:[number,number],name:'fall'|'ladle',width:number) {
+    stand(body,...pt,width)
+    const url='art/towers/fx/'+name+'.webp'
+    if (!Assets.cache.has(url)) return
+    const source=Assets.get<Texture>(url).source
+    for (const s of body.children) if (s instanceof Sprite && s.texture.source===source) spray.push(s)
+  }
+  hydraulic(props.valve(0,0),layout.valve,'fall',154)
+  for (const side of sides) hydraulic(props.weir(side),layout.weirs[side],'ladle',130)
   const tubs = layout.tubs.map(pt=>stand(props.tub(),...pt,137))
-  const cork = stand(props.cork(0),...layout.well,160)
+  const baths = tubs.map((node,i)=>bath(node,i,layout.tubs[i][1]>750))
+  const jam = iceJam()
+  const cork = stand(jam.root,...layout.well,186)
   let last: GameState | undefined, clock = 0
-  const dams = new Map<string,Container>()
+  const dams = new Map<number,Container>()
+  const seen = new Uint8Array(4*CELLS)
   function barriers(now:GameState) {
-    const seen = new Set<string>()
-    for (const p of [...now.portable,...now.plugs]) {
-      const lava = now.plugs.includes(p)
-      const key = [p.side,p.cell,lava].join('-')
-      seen.add(key)
+    if (!now.portable.length && !now.plugs.length && !dams.size) return
+    seen.fill(0)
+    for (let i=0;i<now.portable.length+now.plugs.length;i++) {
+      const lava = i>=now.portable.length
+      const p = lava?now.plugs[i-now.portable.length]:now.portable[i]
+      const key = (p.side+(lava?2:0))*CELLS+p.cell
+      seen[key]=1
       let node = dams.get(key)
       if (!node) {
         const at = water.pieces[p.side].route.at((p.cell+.5)/CELLS)
         if (lava) {
           const crust = new Container()
-          const glow = crust.addChild(mark('glow',152,90))
-          glow.tint = 0xff5f13
           const rock = crust.addChild(mark('ice',122,110))
           rock.tint = 0xc24e23
           node = stand(crust,...at,134)
@@ -65,42 +86,45 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       }
       node.alpha = p.left<1?.72+.28*Math.sin(clock*15):1
     }
-    for (const [key,node] of dams) if (!seen.has(key)) {
+    for (let key=0;key<seen.length;key++) if (!seen[key]) {
+      const node=dams.get(key)
+      if (!node) continue
       node.destroy({children:true})
       dams.delete(key)
     }
   }
   const drops = new Map<number,Container>()
-  const towers = new Map<number,{node:Container; tower:TowerSprite; crew?:YetiSprite; id?:number}>()
+  const towers = new Map<number,{node:Container; tower:TowerSprite; display:Tower; crew?:YetiSprite; id?:number}>()
   function machines(prev:GameState,now:GameState,blend:number,dt:number) {
     if (last?.valve!==now.valve) props.turnValve(now.valve)
-    valve.alpha = now.valveReady>0?.83:1
-    for (const side of [0,1] as const) {
-      if (last?.weirs[side]!==now.weirs[side]) props.setWeir(side,now.weirs[side])
-      gates[side].alpha = now.weirReady[side]>0?.84:1
+
+    for (const side of sides) {
+      const channel = water.pieces[side]
+      props.setWeir(side,now.weirs[side],channel.levels[Math.floor(channel.gate*CELLS)])
     }
-    if (last?.cork!==now.cork) {
-      const next = props.cork(now.cork)
-      if (cork.children[1]!==next) {
-        cork.children[1].destroy({children:true})
-        cork.addChild(next)
-      }
-    }
-    for (const [id,node] of drops) if (!now.drops.some(d=>d.id===id)) {
-      node.destroy({children:true})
+    for (const jet of spray) jet.visible=now.water.frozen<=0
+    jam.frame(now,dt)
+    cork.visible=jam.root.visible
+    const wind=42+13*Math.sin(clock*.61)+6*Math.sin(clock*1.19)
+    for (let i=0;i<baths.length;i++) baths[i](clock,wind)
+    if (last) for (const {id} of last.drops) if (!byId(now.drops,id)) {
+      drops.get(id)?.destroy({children:true})
       drops.delete(id)
     }
     for (const d of now.drops) {
-      const p = prev.drops.find(a=>a.id===d.id) ?? d
+      const p = byId(prev.drops,d.id) ?? d
       let node = drops.get(d.id)
       if (!node) {
         node = stand(props.drop(),d.x,d.y,82)
         drops.set(d.id,node)
       }
-      place(node,mix(p.x,d.x,blend),mix(p.y,d.y,blend))
-      node.children[1].y = -9+8*Math.sin(clock*4+d.id)
+      const y=mix(p.y,d.y,blend)
+      place(node,water.pieces[d.side].floatX(mix(p.x,d.x,blend),y,d.id),y)
+      node.children[1].y = now.water.frozen>0?0:-3+4*Math.sin(clock*3.2+d.id)
     }
-    for (const [id,entry] of towers) if (!now.towers.some(t=>t.id===id)) {
+    if (last) for (const {id} of last.towers) if (!byId(now.towers,id)) {
+      const entry=towers.get(id)
+      if (!entry) continue
       entry.tower.destroy()
       entry.crew?.destroy()
       entry.node.destroy({children:true})
@@ -110,13 +134,17 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       let entry = towers.get(t.id)
       if (!entry) {
         const tower = parts.makeTower(t)
-        entry = {tower,node:stand(tower.root,t.x,t.y,198)}
+        entry = {tower,display:{...t},node:stand(tower.root,t.x,t.y,198)}
         towers.set(t.id,entry)
       }
       const {tower,node} = entry
-      const p = prev.towers.find(a=>a.id===t.id) ?? t
+      const p = byId(prev.towers,t.id) ?? t
+      place(node,mix(p.x,t.x,blend),mix(p.y,t.y,blend))
       const turn = t.aim-p.aim
-      tower.update({...t,aim:p.aim+blend*Math.atan2(Math.sin(turn),Math.cos(turn)),power:mix(p.power,t.power,blend)},dt)
+      const display = Object.assign(entry.display,t)
+      display.aim=p.aim+blend*Math.atan2(Math.sin(turn),Math.cos(turn))
+      display.power=mix(p.power,t.power,blend)
+      tower.update(display,dt)
       if (entry.id!==t.yeti?.id) {
         entry.crew?.destroy()
         entry.crew = t.yeti ? parts.makeYeti(t.yeti) : undefined
@@ -134,20 +162,79 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   }
 
+  // Keep both wakes above the toes, below the next walker in depth order.
+  const near = {distance:0,f:0}
+  function wake(node:Container,size=1) {
+    const sheet=node.addChild(new Container())
+    sheet.scale.set(size)
+    for (let i=0;i<2;i++) {
+      const crest=sheet.addChild(mark('wake',51,23))
+      crest.anchor.y=.32
+      crest.x=i?26:-26
+      sheet.addChild(mark('drop',7,11))
+    }
+    sheet.visible=false
+    // The seam exposes the rig root. Locate its two foot joints once by
+    // atlas frame so the wake follows actual foot plants, even on a shove.
+    const feet:Container[]=[]
+    const figure=node.children[1].children[0]
+    if (figure) for (const part of figure.children) {
+      const sole=part.children[0]
+      if (!(sole instanceof Sprite)) continue
+      const frame=sole.texture.frame
+      for (const rect of [atlas.rect.foot,atlas.rect.coldfoot]) {
+        if (frame.x===rect[0] && frame.y===rect[1]) feet.push(part)
+      }
+    }
+    return {sheet,feet,raised:[false,false],impact:[0,0]}
+  }
+  const heroWake = wake(hero)
+  function wade(node:Container,trail:ReturnType<typeof wake>,side:number,dt:number) {
+    const {route,levels} = water.pieces[side]
+    const {distance,f} = route.nearest(node.x,node.y,near)
+    const {sheet}=trail
+    sheet.visible = distance<75+65*sheet.scale.x && !frozen
+    if (!sheet.visible) return
+    for (let i=0;i<2;i++) {
+      const crest=sheet.children[i*2], bead=sheet.children[i*2+1]
+      const sole=trail.feet[i]
+      if (sole?.parent) {
+        const figure=sole.parent
+        crest.x=sole.x*figure.scale.x/sheet.scale.x
+        crest.y=(figure.y+(sole.y+10)*figure.scale.y)/sheet.scale.y
+        const raised=Math.abs(sole.rotation)>.035
+        if (trail.raised[i] && !raised) trail.impact[i]=1
+        trail.raised[i]=raised
+      }
+      trail.impact[i]=Math.max(0,trail.impact[i]-dt*4.5)
+      const scale=node.scale.x*sheet.scale.x
+      const toe=route.nearest(node.x+crest.x*scale,node.y+crest.y*scale,near)
+      const h=levels[Math.min(levels.length-1,Math.floor(toe.f*levels.length))]
+      const immersion=unit((19+41*Math.sqrt(Math.min(h,1.5))-toe.distance)/17)*unit(h*4)
+      const u=1-trail.impact[i], kick=Math.sin(Math.PI*u)
+      const dir=crest.x<0?-1:1
+      crest.alpha=immersion*(trail.raised[i]?.31:1)
+      crest.setSize(46+14*unit(h)+17*kick,21+13*kick+5*unit(h))
+      crest.rotation=dir*.12+.11*Math.sin(clock*5+f*16)
+      bead.position.set(crest.x+dir*(5+28*u),crest.y-26*kick)
+      bead.rotation=dir*(1.9-5*u)
+      bead.alpha=kick*immersion
+    }
+  }
+  let frozen = false
   function walker(e:Enemy) {
     const rig = e.kind==='volcanic' ? parts.makeVolcanic(e.yeti) : parts.makeYeti(e.yeti,e.kind)
     const node = stand(rig.root,e.x,e.y,rig.height*.88)
-    const sheet = node.addChild(mark('splash',108,32))
-    sheet.anchor.y = .78
-    sheet.visible = false
-    return {node,rig,sheet,face:(e.side?-1:1) as -1|1}
+    const sheet = wake(node,rig.height/160)
+    return {node,rig,sheet,soaked:0,face:(e.side?-1:1) as -1|1}
   }
   const walking = new Map<number,ReturnType<typeof walker>>()
   const flights: {rig:YetiSprite; node:Container; e:Enemy; tub:number; age:number; duration:number}[] = []
-  const seated = new Map<number,{id:number; rig:YetiSprite}>()
+  const seated = new Map<number,{id:number; rig:YetiSprite; age:number}>()
   function move(prev:GameState,now:GameState,blend:number,dt:number) {
+    frozen = now.water.frozen>0
     for (const e of now.enemies) {
-      const p = prev.enemies.find(a=>a.id===e.id) ?? e
+      const p = byId(prev.enemies,e.id) ?? e
       let actor = walking.get(e.id)
       if (!actor) {
         actor = walker(e)
@@ -156,38 +243,43 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       const {node,rig,sheet} = actor
       const x = mix(p.x,e.x,blend), y = mix(p.y,e.y,blend)
       place(node,x,y)
-      const dx = e.x-p.x, speed = Math.hypot(dx,e.y-p.y)/STEP
+      const dx = e.x-p.x, speed = Math.hypot(dx,(e.y-p.y)/GROUND)/STEP
       if (Math.abs(dx)>.01) actor.face = dx<0?-1:1
       rig.pose(speed>1?'walk':'pant',actor.face)
       rig.heat(unit(e.heat/e.max))
-      rig.wet(e.wet>0)
+      actor.soaked=Math.max(0,actor.soaked-dt)
+      const wet=unit(actor.soaked*1.45)
+      rig.root.tint=0xffffff-(Math.round(wet*68)<<16)-(Math.round(wet*40)<<8)-Math.round(wet*18)
+      rig.wet(e.wet>0 || wet>0)
       rig.frozen(e.frozen>0)
       rig.tick(dt,speed)
-      const {route,levels} = water.pieces[e.side]
-      const {distance,f} = route.nearest(x,y)
-      const h = levels[Math.min(levels.length-1,Math.floor(f*levels.length))]
-      sheet.visible = distance<48 && h>.035 && now.water.frozen<=0
-      if (sheet.visible) {
-        sheet.alpha = .8*unit((48-distance)/18)*unit(h*4)
-        sheet.height = 29+8*Math.sin(clock*14)+Math.min(14,h*7)
-      }
+      wade(node,sheet,e.side,dt)
     }
-    for (const [id,a] of walking) if (!now.enemies.some(e=>e.id===id)) {
+    if (last) for (const {id} of last.enemies) if (!byId(now.enemies,id)) {
+      const a=walking.get(id)
+      if (!a) continue
       a.rig.destroy()
       a.node.destroy({children:true})
       walking.delete(id)
     }
     const h = now.lofi, b = prev.lofi
-    place(hero,mix(b.x,h.x,blend),mix(b.y,h.y,blend))
-    lofi.act(h.act,h.at,h.face)
+    const x=mix(b.x,h.x,blend), y=mix(b.y,h.y,blend)
+    // The rules' home is in the pool. Project the resting pose onto the
+    // adjacent stones, easing the offset out before he reaches either road.
+    const home=layout.id==='cork'?unit(1-Math.hypot(x-470,y-850)/185):0
+    const ledge=home*home*(3-2*home)
+    place(hero,x-88*ledge,y+13*ledge)
+    lofi.act(h.act,h.act===b.act?mix(b.at,h.at,blend):h.at,h.face)
     lofi.tick(dt)
+    wade(hero,heroWake,hero.x<layout.valve[0]?0:1,dt)
   }
 
   function launch(e:Enemy,tub:number) {
-    const {node,rig,sheet} = walking.get(e.id) ?? walker(e)
+    const {node,rig,sheet:trail} = walking.get(e.id) ?? walker(e)
     walking.delete(e.id)
     sky.addChild(node)
-    sheet.visible = false
+    trail.sheet.visible = false
+    rig.root.tint=0xffffff
     node.children[0].visible = false
     rig.heat(0)
     rig.frozen(false)
@@ -208,29 +300,39 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       node.rotation = Math.sign(x-e.x)*.32*Math.sin(2*Math.PI*u)
       rig.tick(dt,0)
       if (t===1) {
-        splash([x,y-24])
+        splash(x,y-24)
         rig.destroy()
         node.destroy({children:true})
         flights.splice(i,1)
       }
     }
     for (let tub=0;tub<tubs.length;tub++) {
-      const target = now.soaking.find(s=>s.tub===tub)
+      let target
+      for (const soak of now.soaking) if (soak.tub===tub) { target=soak; break }
       let entry = seated.get(tub)
       if (entry && entry.id!==target?.yeti.id) {
         entry.rig.destroy()
         seated.delete(tub)
         entry = undefined
       }
-      if (!target || flights.some(f=>f.tub===tub && f.e.yeti.id===target.yeti.id)) continue
+      if (!target) continue
+      let airborne=false
+      for (const f of flights) if (f.tub===tub && f.e.yeti.id===target.yeti.id) airborne=true
+      if (airborne) continue
       if (!entry) {
         const rig = parts.makeYeti(target.yeti)
         tubs[tub].addChild(rig.root)
         rig.root.scale.set(91/rig.height)
         rig.root.y = -32
         rig.pose('tub',layout.tubs[tub][0]>540?-1:1)
-        entry = {rig,id:target.yeti.id}
+        entry = {rig,id:target.yeti.id,age:last?0:1}
         seated.set(tub,entry)
+      }
+      if (entry.age<.35) {
+        const u = unit((entry.age+=dt)/.35)
+        const dip = Math.sin(u*Math.PI*2)*(1-u)**2
+        entry.rig.root.y = -32+24*dip
+        entry.rig.root.scale.set(91/entry.rig.height*(1+dip*.21),91/entry.rig.height*(1-dip*.27))
       }
       entry.rig.tick(dt,0)
     }
@@ -240,13 +342,11 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   function entrance(enemy:Enemy) {
     inset?.rig.destroy()
     inset?.node.destroy({children:true})
-    const node = sky.addChild(new Container())
+    const node = portrait.addChild(new Container())
     node.addChild(new Graphics().roundRect(0,0,270,222,37).fill(0x241926)
-      .stroke({width:20,color:0x170f15}).stroke({width:12,color:0xce6628})
-      .stroke({width:5,color:0xffcf66}))
-    const glow = node.addChild(mark('glow',270,214))
-    glow.tint = 0xff5424
-    glow.position.set(135,114)
+      .stroke({width:20,color:0x170f15})
+      .roundRect(0,0,270,222,37).stroke({width:13,color:0xce6628})
+      .roundRect(5,5,260,212,32).stroke({width:4,color:0xffcf66}))
     const rig = parts.makeVolcanic(enemy.yeti)
     node.addChild(rig.root)
     rig.root.position.set(135,206)
@@ -256,10 +356,25 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     inset = {node,rig,age:0}
   }
   function frame(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number,reduce:boolean) {
+    if (last && last.t>now.t) {
+      for (const {node,rig} of flights) {rig.destroy(); node.destroy({children:true})}
+      flights.length = 0
+      inset?.rig.destroy()
+      inset?.node.destroy({children:true})
+      inset = undefined
+    }
     clock += dt
     machines(prev,now,blend,dt)
     barriers(now)
     for (const e of events) {
+      if (e.e==='hit') {
+        let nearest=91, hit
+        for (const enemy of now.enemies) {
+          const distance=Math.hypot(enemy.x-e.x,enemy.y-e.y)
+          if (distance<nearest) { nearest=distance; hit=walking.get(enemy.id) }
+        }
+        if (hit) hit.soaked=.98
+      }
       if (e.e==='fire') towers.get(e.tower)?.tower.fire()
       if (e.e==='cooled') launch(e.enemy,e.tub)
       if (e.e==='leak') launch(e.enemy,-1)
@@ -269,7 +384,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     land(now,dt)
     if (inset) {
       const u = unit(Math.min(inset.age+=dt,2-inset.age)/.25)
-      inset.node.position.set(785+(reduce?0:318*(1-u)**3),324)
+      inset.node.x = 785+(reduce?0:318*(1-u)**3)
       inset.node.alpha = reduce?u:1
       inset.rig.tick(dt,90)
       if (inset.age>=2) {
@@ -285,5 +400,5 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     inset?.rig.destroy()
     for (const {tower,crew} of towers.values()) { tower.destroy(); crew?.destroy() }
   }
-  return {root,sky,frame,destroy}
+  return {root,sky,portrait,drops,frame,destroy}
 }
