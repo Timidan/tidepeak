@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../../">
+<link rel="icon" href="data:,">
+<title>Tidepeak · Bathhouse crew</title>
+<style>
+body{background:#0f2132;color:ivory;margin:0;font:16px system-ui}
+main{max-width:540px;margin:auto}header{display:flex;gap:8px;padding:10px}
+select,button{background:#244159;color:inherit;border:1px solid #7698a2;padding:8px;border-radius:6px;font:inherit}select{flex:1;min-width:0}
+canvas{display:block;width:100%;height:auto}input{display:block;width:92%;margin:16px auto;accent-color:#70e8ed}
+aside{display:flex;align-items:center;justify-content:center}img{width:55%}img+img{width:30%}
+</style>
+<main>
+<header><select aria-label="Crew"></select><button>Pause</button><button>Turn</button><button>Armour</button></header>
+<section></section><input type="range" aria-label="Seconds" min="0" max="2.5" step=".01" value="0">
+<aside></aside>
+</main>
+<script type="module" src="../../../src/view/yeti/crew-demo.ts"></script>
+</html>
