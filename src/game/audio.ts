@@ -4,7 +4,7 @@ import type { Command, GameEvent, GameState, LevelId, Screen, TuneKind } from '.
 const BAND = ['drums', 'bass', 'keys', 'harp', 'air'] as const, LATER = ['bells', 'flute', 'shaker', 'crackle'] as const;
 type Meta = { pad: number; loop: number; stream: number; sounds: Record<string, [number, number]> };
 /** Seconds that must pass before the same sound may start again, so a busy fight stays clear. */
-const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25, kettle: .12, organ: .5, noodle: .15, harpoon: .15, prism: .3, brazier: .9, towel: .25, glint: .15, thud: .12, tumble: .2, stampede: 1.5, place: .1, shard: .06, rest: .3, strain: 6, gurgle: 5 };
+const GAP: Record<string, number> = { jet: .11, hit: .14, splash: .16, cooled: .07, slush: .12, steam: .3, mortar: .1, spray: .25, kettle: .12, organ: .5, noodle: .15, harpoon: .15, prism: .3, brazier: .9, towel: .25, glint: .15, thud: .12, tumble: .2, stampede: 1.5, place: .1, shard: .06, nope: .15, rest: .3, strain: 6, gurgle: 5 };
 /** What the shell's own changes sound like. Taps in the fight answer through the rules instead. */
 const DOES: Partial<Record<Command['c'], string>> = { play: 'wood0', learn: 'wood0', again: 'wood0', level: 'wood0', skip: 'page0', watch: 'brass', pause: 'wood1', speed: 'brass', captain: 'slot', crew: 'slot', mix: 'brass', wear: 'cloth', wallet: 'brass', buy: 'brass', cheer: 'brass', friend: 'brass', share: 'page1' };
 const GOES: Record<Screen, string> = { title: 'stair', map: 'stair', fight: 'stair', village: 'door', captains: 'cloth', almanac: 'page0', jukebox: 'brass', stall: 'cloth' };
@@ -56,8 +56,8 @@ export class Audio {
     const flow = (i: number) => { let v = 0; for (const c of s.water.beds[i] ?? []) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
     set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, (r - l) * .5, .5);
   }
-  /** The player did something around the fight. */
-  did(c: Command) { const name = c.c === 'go' ? GOES[c.to] : DOES[c.c]; if (name) { this.spoke = performance.now(); this.play(name, .32); } }
+  /** The player did something. In the fight the rules answer a moment later with a sound of their own, so the button that asked stays quiet. */
+  did(c: Command) { const name = c.c === 'go' ? GOES[c.to] : DOES[c.c]; if (c.c !== 'sound') this.spoke = performance.now(); if (name) this.play(name, .32); }
   /** A button was pressed: those that did nothing you could hear yet give a small knock, those that can't be used a dull one. */
   press(b: HTMLElement) { if (b.getAttribute('aria-disabled') === 'true' || (b as HTMLButtonElement).disabled) this.play('nope', .3); else if (performance.now() - this.spoke > 60) this.play(b.closest('.almanac, .book') ? 'page' + Math.floor(Math.random() * 3) : 'wood' + Math.floor(Math.random() * 3), .22); }
   /** Something on the page landed or left: `tell` is the name the page gives it. */
