@@ -9,6 +9,7 @@ import { Audio } from './audio.ts';
 import { finish, keep, open, raise, reached, store } from './save.ts';
 import { bench, setupFor, today } from './today.ts';
 import * as wallet from './wallet.ts';
+import { canPlay, Friend, type Begin } from './friend.ts';
 
 Assets.setPreferences({ preferWorkers: false });
 const early = (window as unknown as { early?: Record<string, Promise<Response>> }).early ?? {}, plain = DOMAdapter.get(); // index.html has already asked for the biggest pictures
@@ -18,17 +19,19 @@ const layouts = import.meta.glob<Layout>('../data/levels/*.json', { eager: true,
 const save = open(), now0 = today(), best = (id: LevelId) => Number(keep.get('best.' + id) ?? (id === 'cork' ? keep.get('best') : 0)) || 0;
 const shell: Shell = { title: true, screen: 'title', mode: 'climb', level: 'cork', paused: false, speed: 1, sound: keep.get('sound') !== 'off', best: best('cork'), save, bench: bench(now0.day), today: now0, reward: null, wallet: null, paying: 'no', friend: null };
 const audio = new Audio(); audio.sound(shell.sound);
-let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false, drawn: LevelId = 'cork';
+let sim: Sim, prev: GameState, now: GameState, waiting: Command[] = [], events: GameEvent[] = [], spare = 0, last = 0, ready = false, drawn: LevelId = 'cork', friend: Friend | null = null, duo: Begin | undefined;
 
 /** The crew is borrowed for a day, so yesterday's makes room for today's. */
 function crew() { const may = [...shell.bench, ...shell.wallet?.yetis ?? []], stay = save.crew.filter(id => may.includes(id)); save.crew = [...stay, ...[0, 2, 5, 3].map(i => shell.bench[i]).filter(id => id !== undefined && !stay.includes(id))].slice(0, 3); }
-function fresh() { crew(); sim = new Sim(setupFor(shell.mode, shell.level, plan(shell.level), save, shell.today, crypto.getRandomValues(new Uint32Array(1))[0])); waiting = []; spare = 0; shell.reward = null; prev = now = snapshot(); }
-const snapshot = (): GameState => ({ ...sim.look(), shell: { ...shell } });
+function fresh() { crew(); sim = new Sim(setupFor(shell.mode, shell.level, plan(shell.level), save, shell.today, crypto.getRandomValues(new Uint32Array(1))[0], duo)); waiting = []; spare = 0; shell.reward = null; prev = now = snapshot(); }
+/** Each phone sees its own captain as the captain and the friend's as the mate. */
+const snapshot = (): GameState => { const s = sim.look(); return { ...s, ...duo?.who && s.mate ? { captain: s.mate, mate: s.captain } : {}, shell: { ...shell } }; };
 const wait = document.getElementById('wait')!, word = wait.querySelector('span')!;
 /** Puts a level on the screen and starts its fight. */
-async function climb(id: LevelId, mode: Mode = 'climb') {
+async function climb(id: LevelId, mode: Mode = 'climb', begin?: Begin) {
+  if (mode === 'together' && !begin) return friend?.say({ level: id }); duo = begin; // the relay answers both phones with the same start
   const day = today(); if (day.day !== shell.today.day) { shell.today = day; shell.bench = bench(day.day); }
-  if (mode === 'daily') id = day.daily; else if (mode === 'expedition') id = day.expedition[save.expedition?.at ?? 0]; else if (!reached(save, id)) return;
+  if (mode === 'daily') id = day.daily; else if (mode === 'expedition') id = day.expedition[save.expedition?.at ?? 0]; else if (!begin && !reached(save, id)) return;
   const same = drawn === id; shell.level = id; shell.mode = mode; shell.best = best(id); fresh(); shell.title = false; shell.screen = 'fight'; shell.paused = false; if (same) return;
   ready = false; word.textContent = LEVELS[id][0]; wait.hidden = false; await view.start(host, plan(id), PRICES, send); drawn = id; ready = true; wait.hidden = true;
 }
@@ -37,6 +40,10 @@ async function sui(work: () => Promise<unknown>, paid = false) {
   shell.note = undefined; if (paid) shell.paying = 'asking';
   try { await work(); if (paid) shell.paying = 'sent'; } catch (e) { if (paid) shell.paying = 'failed'; shell.note = !wallet.names().length ? 'This browser has no Sui wallet. Open Tidepeak inside your wallet’s own browser.' : paid && !wallet.selling() ? 'The stall isn’t open yet.' : /reject|denied|cancel/i.test(String(e)) ? 'You said no in your wallet. Nothing was spent.' : 'Your wallet didn’t answer. Nothing was spent.'; }
   if (paid && shell.wallet) shell.wallet = await wallet.look(shell.wallet.address).catch(() => shell.wallet);
+}
+function play(code?: string) {
+  friend?.leave(); shell.friend = null; shell.note = undefined; if (!canPlay()) { shell.note = 'Playing with a friend opens with the public release.'; return; }
+  friend = new Friend(save, code, h => { if ('friend' in h) shell.friend = h.friend!; if (h.note) shell.note = h.note; if (h.paused !== undefined) shell.paused = h.paused; if (h.fast !== undefined) shell.speed = h.fast ? 2 : 1; if (h.begin) void climb(h.begin.level, 'together', h.begin); });
 }
 function send(c: Command) {
   if (c.c === 'play') { void audio.start(); if (shell.title && !save.stars.cork) void climb('cork'); else { shell.title = false; shell.screen = 'map'; } }
@@ -51,15 +58,18 @@ function send(c: Command) {
   else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
   else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
   else if (c.c === 'wear') { if (shell.wallet?.goods.includes(c.good)) { save.wearing = save.wearing.includes(c.good) ? save.wearing.filter(g => g !== c.good) : [...save.wearing, c.good]; store(save); } }
+  else if (c.c === 'friend') play(c.code);
+  else if (duo && friend && (c.c === 'pause' || c.c === 'speed')) friend.say({ [c.c]: true });
   else if (c.c === 'pause') shell.paused = !shell.paused; else if (c.c === 'speed') shell.speed = shell.speed === 1 ? 2 : 1;
   else if (c.c === 'sound') { shell.sound = !shell.sound; audio.sound(shell.sound); keep.set('sound', shell.sound ? 'on' : 'off'); }
-  else if (shell.screen === 'fight' && !shell.paused) waiting.push(c);
+  else if (shell.screen === 'fight' && !shell.paused) { if (duo && friend) friend.say({ do: c }); else waiting.push(c); }
 }
 function frame(time: number) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (time - last) / 1000 || 0); last = time; if (!ready) return;
   if (!shell.paused && (shell.title || shell.screen === 'fight')) spare += dt * shell.speed;
-  while (spare >= STEP) {
-    spare -= STEP; sim.step(waiting); waiting = []; events.push(...sim.events); prev = now; now = snapshot();
+  if (duo && friend) { const behind = friend.ahead(sim.steps); if (behind > 9) spare += STEP; else if (behind <= 0) spare = Math.min(spare, STEP * .99); } // wait for the relay, or hurry after it
+  while (spare >= STEP && (!duo || !friend || friend.ahead(sim.steps) > 0)) {
+    spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else { sim.step(waiting); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
     for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
       if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); }
     if (now.phase === 'won' && shell.mode === 'climb' && now.lives > shell.best) { shell.best = now.lives; keep.set('best.' + shell.level, String(now.lives)); }
