@@ -20,7 +20,7 @@ browser.stdio[4].on('data', d => { buf += d; let i; while ((i = buf.indexOf('\0'
   else if (m.method === 'Network.responseReceived' && m.params.response.status >= 400) console.log('missing:', m.params.response.url); } });
 const cdp = (method, params = {}) => new Promise(r => { wait.set(++id, r); browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId: session }) + '\0'); });
 const stop = setTimeout(() => { console.log('gave up after 100 seconds'); end(1); }, 100000);
-const end = async code => { clearTimeout(stop); browser.kill('SIGKILL'); await sleep(200); await server?.close(); for (const d of [profile, `${root}/internal/tmp/vite-${process.pid}`]) rmSync(d, { recursive: true, force: true }); process.exit(code); };
+const end = async code => { clearTimeout(stop); browser.kill('SIGKILL'); await sleep(200); await server?.close(); for (const d of [profile, `${root}/internal/tmp/vite-${process.pid}`]) rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 60 }); process.exit(code); };
 const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' }); session = (await cdp('Target.attachToTarget', { targetId, flatten: true })).sessionId;
 for (const d of ['Runtime', 'Page', 'Network']) await cdp(d + '.enable');
 await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: true }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
