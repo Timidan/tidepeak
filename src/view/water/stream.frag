@@ -52,10 +52,10 @@ void main() {
     float rough=shortwave.g-.64;
     float nose=smoothstep(.10,.52,depth.w)*smoothstep(.015,.14,h)*(1.-smoothstep(.46,2.4,h));
     float steep=fall*(1.-held);
-    float width=min(1.,pow(h,.68)*1.02)+.16*deep+.033*rough-.062*steep+.093*pool;
+    float width=min(1.,pow(h,.68)*1.02)+.47*deep*(1.-split)+.033*rough-.062*steep+.093*pool;
     width+=uSurge*(.13+.06*swell)*(1.-split);
     width+=nose*(rough*.44+.09)+ford*(rough*.35+.06*swell);
-    width=min(width,1.245-.085*ford);
+    width=min(width,1.61-.095*ford);
     // Exposed ledge stones retain separate, tapering threads between drips.
     float drip=(1.-smoothstep(.02,.26,h))*fall*wet*(.5+.5*sin(t*6.+s*.09));
     width+=drip*.125;
@@ -80,7 +80,7 @@ void main() {
     float mirror=smoothstep(.59,.99,fleck)*(1.-steep)*smoothstep(.25,.85,d);
     sea=mix(sea,vec3(.53,.49,.64),mirror*.40);
     sea=mix(sea,vec3(1.,.714,.413),mirror*.47*smoothstep(.72,.98,sky));
-    float crest=clamp(uSurge*.31+roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.27+steep*.4,0.,1.);
+    float crest=clamp(uSurge*.31+roll*.79+pool*(1.13+.57*eddy)+nose*1.06+deep*.58+steep*.4,0.,1.);
     float foam=smoothstep(.31,.79,glint+.08*swell+.46*crest);
     foam=max(foam,crest*smoothstep(.60,.92,shortwave.g+.14*bend));
     foam=max(foam,nose*smoothstep(.46,.86,shortwave.g+rough)*.88);

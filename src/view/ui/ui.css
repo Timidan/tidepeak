@@ -11,8 +11,10 @@
   & img {object-fit:contain;pointer-events:none}
   & button {display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:auto;
     cursor:pointer;touch-action:manipulation;min-width:48px;min-height:48px;
-    color:inherit;font:inherit;background:none;border:0;padding:0;transition:scale .12s}
-  & button:enabled:active {scale:.92  .87}
+    color:inherit;font:inherit;background:none;border:0;padding:0;transition:translate .13s,scale .14s}
+  & button.down {transition:none;translate:0 2px;scale:.97}
+  & button.sign.down,& .restart.down {translate:0 4px;scale:.99 .95}
+  & button:is(.pause,.sound,.speed,.upgrade).down {translate:1px 2px;scale:.94}
   & button:disabled {cursor:default;filter:grayscale(.97) brightness(.68)}
   & button:focus-visible {outline:3px solid #fff;box-shadow:0 0 0 5px var(--ink);outline-offset:-1px}
   & button[aria-disabled=true]>img {filter:grayscale(1) brightness(.68)}
@@ -54,7 +56,7 @@
   & .sign:after {right:calc(11.5% - 5px)}
   & .restart {margin-top:12px;rotate:2deg;background:var(--shelf) center / 100% 100% no-repeat;width:182px;height:61px;padding-bottom:13px;
     font-size:20px;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink);filter:var(--shadow)}
-  & .sign:active {transform:rotate(-2deg)}
+  & .teacher button.sign.down {translate:-50% 4px}
   & .dock {bottom:max(10px,env(safe-area-inset-bottom));width:auto;left:8px;right:72px;translate:none;align-items:end;filter:var(--shadow)}
   & .dock button {position:relative}
   & .call {width:clamp(136px,38cqw,182px);font-size:clamp(17px,4.7cqw,22px);line-height:1;height:78px;
@@ -94,9 +96,9 @@
   &.practice .route {width:150px}
   & .teacher {position:absolute;left:0;width:min(99%,455px);padding-left:clamp(56px,17cqw,80px);transform-origin:left bottom}
   & .teacher>img {position:absolute;width:clamp(76px,22cqw,104px);left:-9px;bottom:4px;rotate:6deg;transform-origin:20% 80%;
-    clip-path:polygon(0 0,100% 0,100% 89%,82% 95%,45% 92%,22% 86%,0 85%);animation:lean .28s backwards}
+    clip-path:polygon(0 0,100% 0,100% 89%,82% 95%,69% 91%,61% 84%,40% 83%,32% 86%,17% 82%,0 80%);animation:lean .28s backwards}
   & .teacher div {position:relative;display:grid;align-items:center;min-height:76px;padding:13px 7% 15px 8%;color:#351710;
-    text-align:left;line-height:1.13;font-size:clamp(15px,4.15cqw,18px);background:url('/art/ui/bath-note.svg') center/100% 100% no-repeat}
+    text-align:left;line-height:1.13;font-size:clamp(15px,4.15cqw,18px);background:var(--paper) center/100% 100% no-repeat}
   & .teacher .sign {position:absolute;top:86%;left:50%;translate:-50% 0;font-size:22px}
   & .dipper {position:absolute;top:0;left:0;pointer-events:none;z-index:1}
   & .dipper img {position:absolute;bottom:0;left:-12px;width:76px;transform-origin:90% 15%;animation:dip 1.6s infinite}
@@ -279,6 +281,7 @@
   .tide-ui .heat {top:calc(var(--top) + 38px);left:50%}
   .tide-ui .controls {top:var(--top);left:auto;right:1%}
   .tide-ui .speed {font-size:20px}
+  .tide-ui.practice .skip {position:absolute;right:calc(100% + 2px);top:42px}
   .tide-ui .dock {left:17%;right:2%}
   .tide-ui .bag {width:56px}
   .tide-ui .call {width:125px}

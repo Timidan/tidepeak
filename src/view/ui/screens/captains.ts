@@ -119,7 +119,7 @@ export function captains(v:Visit):Frame {
     room.x=boards.x=w/2
     boards.y=h*.274
     room.setSize(wide,boards.y+1)
-    boards.setSize(wide,h-boards.y)
+    boards.setSize(wide,h-boards.y+120)
     for(const tick of chairs) tick?.(still.matches?0:dt,w,h,span)
   }
 }

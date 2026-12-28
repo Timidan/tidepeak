@@ -14,11 +14,14 @@ function piece(parent:Container,path:string,x:number,y:number,width:number,heigh
   const s=parent.addChild(new Sprite())
   s.position.set(x,y)
   s.anchor.set(.5,1)
-  Assets.load<Texture>(path).then(texture=>{
+  function paint(texture:Texture){
     if(s.destroyed) return
     s.texture=texture
     s.scale.set(Math.min(width/texture.width,height/texture.height))
-  })
+  }
+  const ready=Assets.get<Texture>(path)
+  if(ready)paint(ready)
+  else void Assets.load<Texture>(path).then(paint)
   return s
 }
 function shadow(group:Container,x:number,y:number,r:number){

@@ -2,7 +2,7 @@ import { WORLD, type CardKind, type Command, type GameEvent, type GameState, typ
 import type { UiPart } from '../parts.ts'
 import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
-import { RARE_PAYS } from '../../sim/data.ts'
+import { RANGE, RARE_PAYS } from '../../sim/data.ts'
 import { available, itemName, placement, supply, type Item } from './placement.ts'
 import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
@@ -111,6 +111,19 @@ export class Ui implements UiPart {
     }
     const r = this.root
     r.className = 'tide-ui'
+    r.addEventListener('pointerdown',e=>{
+      const b=(e.target as Element).closest('button')
+      if (b && e.isPrimary && !b.disabled) b.classList.add('down')
+    })
+    const release=()=>r.querySelector('button.down')?.classList.remove('down')
+    r.addEventListener('pointerup',release,true)
+    r.addEventListener('pointercancel',release,true)
+    r.addEventListener('pointerleave',release)
+    r.addEventListener('pointerout',e=>{
+      const b=(e.target as Element).closest('button.down')
+      if (b && !b.contains(e.relatedTarget as Node)) release()
+    })
+    r.style.setProperty('--paper','url("art/ui/bath-note.svg")')
     r.addEventListener('error',e=>{
       const img=e.target
       if (!(img instanceof HTMLImageElement)) return
@@ -135,6 +148,7 @@ export class Ui implements UiPart {
     this.scroll = this.find('.teacher')
     this.scroll.append(button('sign','Start the climb',()=>this.act({c:'skip'})))
     this.dipper = this.find('.dipper')
+    this.root.addEventListener('transitionend',()=>{this.aimDirty=true})
     this.menu.onscroll=()=>{this.aimDirty=true}
     this.modal = this.find('.modal')
     this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
@@ -333,7 +347,10 @@ export class Ui implements UiPart {
       if (!t || t.iced || t.copy) this.close()
       else if (t.kind!==before.kind || t.cheaper!==before.cheaper || t.level!==before.level || t.final!==before.final || t.yeti?.id!==before.yeti?.id)
         this.openTower(t,this.anchor!)
-      else if (t.kind==='vault') this.fill(t)
+      else {
+        if (t.kind==='vault') this.fill(t)
+        if (this.reach) { this.reach.x=t.x; this.reach.y=t.y; this.reach.r=t.range }
+      }
     } else if (this.anchor && (s.towers.some(t=>t.pad===this.selectedPad) ||
       (s.twist.k==='dam' && s.twist.smashed.includes(this.selectedPad)))) this.close()
     if (this.lastShards !== s.shards && !this.menu.hidden) {
@@ -391,23 +408,23 @@ export class Ui implements UiPart {
     if (!line) {
       if (this.line<0) return
       this.line=-1
+      board.getAnimations().forEach(a=>a.cancel())
       tool.hidden=true
       board.inert=true
       move(board,[{}, {transform:'translate(6px,-2px) rotate(-1deg)',offset:.23},
         {transform:'translate(-110%,15px) rotate(5deg)',easing:'ease-in'}],165,()=>{if(this.line<0) board.hidden=true})
       return
     }
-    const changing=this.line!==line.n
+    const changing=this.line!==line.n, enteringBoard=board.hidden || this.line<0
     if (changing) {
-      const words=board.firstElementChild!.nextElementSibling!, end=board.lastElementChild! as HTMLElement
+      const words=board.children[1], end=board.lastElementChild! as HTMLElement
       text(words,line.say)
       end.hidden=!line.end
       if (line.end) text(end,this.now.shell.save.stars.cork?'Back to the map':'Start the climb')
-      const entering=board.hidden || this.line<0
       this.line=line.n
-      board.getAnimations().forEach(a=>a.cancel())
+      if (enteringBoard) board.getAnimations().forEach(a=>a.cancel())
       board.hidden=board.inert=false
-      if (entering) move(board,[{transform:'translate(-104%,22px) rotate(-7deg)'},
+      if (enteringBoard) move(board,[{transform:'translate(-104%,22px) rotate(-7deg)'},
         {transform:'translate(5px,-2px) rotate(1deg)',offset:.67},{}],250)
       else move(words,[{transform:'translateY(-5px)',opacity:.25},{}],135)
     }
@@ -434,7 +451,14 @@ export class Ui implements UiPart {
       else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
         b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
       }
-      if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
+      if (b && b.offsetWidth && m.contains(b)) {
+        const bx=b.offsetLeft-m.scrollLeft+b.offsetWidth/2, by=b.offsetTop-m.scrollTop
+        if (bx<0 || bx>m.clientWidth || by+b.offsetHeight/2<0 || by+b.offsetHeight/2>m.clientHeight) continue
+        x=m.offsetLeft+bx
+        y=m.offsetTop+by-3
+        if (b.classList.contains('crew')) {x+=b.parentElement!.offsetLeft;y+=b.parentElement!.offsetTop}
+        aim=true
+      } else if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
         const r=b.getBoundingClientRect(), root=this.root.getBoundingClientRect()
         x=r.x-root.x+r.width/2
         y=r.y-root.y-(b===this.pop?gap:2)
@@ -449,9 +473,9 @@ export class Ui implements UiPart {
     }
     // Keep the lesson in its current clear strip. Reserve the whole ladle stroke.
     const first=this.controls.offsetTop+this.controls.offsetHeight+6+(this.find('.heat').hidden?0:48)
-    const last=this.find('.dock').offsetTop-board.offsetHeight-(this.practice?38:100)
+    const last=this.find('.dock').offsetTop-board.offsetHeight-(this.practice?38:100)-(line.end?78:0)
     const clear=(top:number)=>{
-      const bottom=top+board.offsetHeight
+      const bottom=top+board.offsetHeight+(line.end?78:0)
       return top>=first && top<=last && (!aim || bottom<y-72 || top>y+75) &&
         (m.hidden || bottom<m.offsetTop-8 || top>m.offsetTop+m.offsetHeight+8)
     }
@@ -460,7 +484,7 @@ export class Ui implements UiPart {
     let top=clear(first)?first:last
     if (!clear(top)) for (let i=first+12;i<last;i+=12) if(clear(i)){top=i;break}
     board.style.top=top+'px'
-    if (!changing && old!==top) move(board,[{transform:'translateX(-104%)'},{}],185)
+    if (!enteringBoard && old!==top) move(board,[{transform:'translateX(-104%)'},{}],185)
   }
 
   private preview(coming:GameState['coming'],later:GameState['later']) {
@@ -669,19 +693,33 @@ export class Ui implements UiPart {
       reveal()
       this.tipTimer=window.setTimeout(()=>this.find('.tip').hidden=true,4000)
     }
-    let held = false
-    b.onpointerdown = () => {
-      held = false
+    const build=b.classList.contains('build')
+    let held=false, moved=false, start=0, x=0, y=0
+    b.onpointerdown = e => {
+      if (!e.isPrimary) return
+      held=moved=false
+      start=e.timeStamp
+      x=e.clientX
+      y=e.clientY
+      if (build) {
+        const [x,y]=this.layout.pads[this.selectedPad].at
+        this.reach={x,y,r:RANGE[b.dataset.kind as TowerKind]}
+      }
       clearTimeout(this.hold)
       this.hold = window.setTimeout(()=>{
         held = true
         this.menu.querySelectorAll('.form').forEach(el=>el.removeAttribute('aria-pressed'))
         reveal()
-      },350)
+      },build?550:350)
     }
-    b.onpointerup = b.onpointercancel = b.onpointerleave = () => {
+    b.onpointermove=e=>{
+      if (build && e.buttons && Math.hypot(e.clientX-x,e.clientY-y)>6) moved=true
+    }
+    b.onpointerup = b.onpointercancel = b.onpointerleave = e => {
       clearTimeout(this.hold)
       if (held) this.find('.tip').hidden = true
+      if (build) this.reach=null
+      if (build && e.type==='pointerup') held=moved || e.timeStamp-start>=900
     }
     b.onfocus = ()=>{ if (b.matches(':focus-visible')) reveal() }
     b.onblur = ()=>{ this.find('.tip').hidden=true }
@@ -722,6 +760,7 @@ export class Ui implements UiPart {
     if (t.iced) return this.send({c:'tapTower',tower:t.id})
     if (t.copy) return
     this.selectedTower = {...t}
+    this.reach={x:t.x,y:t.y,r:t.range}
     this.selectedPad = t.pad
     const m = this.menu, k = t.kind, tower = t.id, p = this.prices
     const price = (base: number) => Math.round(base*(t.cheaper ?? 1))
@@ -854,6 +893,7 @@ export class Ui implements UiPart {
   }
 
   close() {
+    this.reach=null
     this.aimDirty=true
     this.lookout.open=false
     clearTimeout(this.hold)

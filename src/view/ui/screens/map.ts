@@ -8,7 +8,7 @@ const route=keys(LEVELS)
 const gates=[[118,851],[122,685],[197,568],[96,482],[176,412],[153,319],[191,246],[172,140]]
 const trips={daily:'Daily tide',endless:'Endless glacier',expedition:'Weekly expedition',together:'Play with a friend'}
 const detours=[[257,756],[274,372],[78,94],[260,913]]
-const stops={village:'Village',captains:'Captains',almanac:'Almanac',jukebox:'Music',stall:'Stall'}
+
 
 export function map(v:Visit):Frame {
   const {root,shell:{save,today}}=v
@@ -116,18 +116,6 @@ export function map(v:Visit):Frame {
     const [x,y]=detours[i]
     place(button(land,trips[mode],()=>trip(mode),'trail'),x/3.5,y/10.5)
   })
-  const dock=add(root,'nav','shelf')
-  for(const to of keys(stops)){
-    const b=button(dock,stops[to],()=>{
-      if(to==='jukebox'&&!save.village.porch) {
-        const sheet=v.show('Music porch')
-        add(sheet,'p','','Build the music porch to open the jukebox')
-        button(sheet,'Village',()=>v.go('village'),'action')
-      } else v.go(to)
-    },'','')
-    picture(b,to==='captains'?ui('captain-'+save.captain):art(to))
-    add(b,'span','',stops[to])
-  }
   let size="",t=0
   return (_,dt,w,h)=>{
     if(size!==w+","+h) {

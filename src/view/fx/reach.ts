@@ -40,9 +40,9 @@ export function reach(roads:ReturnType<typeof path>[]) {
   // The wet sheen follows the actual stair treads, including the other side of a switchback.
   const steps=roads.flatMap(road=>Array.from({length:Math.ceil(road.length/37)},(_,i)=>{
     const [x,y]=road.at(i*37/road.length)
-    const s=root.addChild(mark('water',89+9*Math.sin(i*11),44))
+    const s=root.addChild(mark('glow',94+8*Math.sin(i*11),63))
     s.position.set(x,y)
-    s.rotation=.13*Math.sin(i*3)
+    s.tint=0x17e2eb
     return s
   }))
   root.addChild(rim)
@@ -61,7 +61,7 @@ export function reach(roads:ReturnType<typeof path>[]) {
     if(!r)return
     rim.position.set(x,y)
     rim.scale.set(r/379,r/379*GROUND)
-    for(const s of steps) s.alpha=.5*unit((r-Math.hypot(x-s.x,(y-s.y)/GROUND))/30)
+    for(const s of steps) s.alpha=.48*unit((r-Math.hypot(x-s.x,(y-s.y)/GROUND))/30)
   }
   root.visible=false
   return {root,frame,destroy:()=>rim.texture.destroy(true)}

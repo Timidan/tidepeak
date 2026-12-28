@@ -1,4 +1,4 @@
-import { Container } from 'pixi.js'
+import { Container, Rectangle, Sprite, Texture } from 'pixi.js'
 import type { Props } from '../parts.ts'
 type Side = 0 | 1
 import { clamp, ease, part } from './art.ts'
@@ -17,28 +17,60 @@ function animate(node: Container, tick: (dt: number) => void) {
 function sluice(side: Side) {
   const root = new Container()
   const board = part(root,'panel',0,-29,89,69)
-  part(root,'gate',0,14,side ? 141 : 135,121,.5,1)
-  const foam = root.addChild(effect('ladle'))
-  foam.position.set(0,4)
-  let closed = false, shut = 0, head = 0, actual: number | undefined, time = side*4
+  const frame = part(root,'gate',0,14,side ? 141 : 135,121,.5,1)
+  const {source,frame:cut}=frame.texture
+  const rope=root.addChild(new Sprite(new Texture({source,frame:new Rectangle(cut.x+111,cut.y+39,20,26)})))
+  rope.anchor.set(.5,0)
+  rope.y=-88
+  const knot=part(root,'cloth',0,0,32,37,.13,.1)
+  const foam=root.addChild(effect('ladle'))
+  const drips=Array.from({length:3},()=>root.addChild(effect('bead')))
+  let closed=false, head=0, stored=0, time=side*4, ready=0, wet=0, held=false
   animate(root,dt=>{
-    time += dt
-    shut = clamp(shut+(closed ? 1 : -1)*dt*2.6)
-    // If the stage only supplies transitions, approximate the gradual load.
-    head = actual ?? clamp(head+(closed ? dt*.33 : -dt*2.1))
-    const stress = shut*head
-    board.y = -93 + ease(shut)*65 + stress*3
-    board.skew.x = stress*.038*Math.sin(22*time)*Math.sin(5*time)
-    foam.alpha = closed ? .43*stress : head
-    foam.setSize(87+32*head,15+29*head)
+    time+=dt
+    if(!held)ready=Math.max(0,ready-dt)
+    const age=1.2-ready, drop=clamp(age/.19), up=ease(age/(.23-.09*stored))
+    const jump=stored*Math.sin(Math.PI*clamp((age-.09)/.18))
+    const shut=closed?drop*drop:1-up
+    const stress=shut*head
+    board.y=-93+65*shut+5*stress-(closed?0:jump*20)
+    board.rotation=closed?.04*Math.sin(18*age)*ready:.08*jump
+    board.width=89+7*stress
+    board.skew.x=stress*.036*Math.sin(19*time)*Math.sin(5*time)
+    // The free end swings while the pawl is out, then catches on the crosspiece.
+    const loose=clamp(ready*7)
+    const swing=loose*Math.sin(age*12)*(1-.55*age)
+    rope.height=9+loose*19+shut*(34-10*stress)
+    rope.rotation=.67*swing*(1-stress)
+    knot.position.set(-Math.sin(rope.rotation)*rope.height,rope.y+Math.cos(rope.rotation)*rope.height)
+    knot.rotation=.12+.75*swing
+    knot.tint=ready>0?0xa9907a:0xffffff
+    foam.position.set(0,1-41*stress)
+    foam.alpha=wet*shut*(.2+.77*head)
+    foam.setSize(65+34*stress,13+23*stress+3*Math.sin(13*time))
+    for(let i=0;i<drips.length;i++){
+      const d=drips[i], u=(time*(1.8+i*.29)+i*.39)%1
+      d.visible=stress>.18+i*.25
+      if(!d.visible)continue
+      d.position.set((i-1)*28,-31*stress+(33*stress+15)*u*u)
+      d.setSize(6+4*stress,6+23*u*stress)
+      d.alpha=1-u*u
+    }
   })
-  return {root, set(on: boolean, volume?: number) {
-    closed = on
-    actual = volume===undefined ? undefined : clamp((volume-1)*.5)
+  return {root, set(on:boolean,load=0,level=0,left?:number) {
+    if(closed&&!on)stored=head
+    closed=on
+    held=left!==undefined
+    ready=left??1.2
+    head=load
+    wet=clamp(level)
   }}
 }
 
-export function makeProps(): Props & { setWeir(side: Side, closed: boolean, volume?: number): void } {
+export function makeProps(): Props & {
+  setWeir(side:Side,closed:boolean,load:number,level:number,ready:number):void
+  turnValve(side:Side,ready:number):void
+} {
   const gates = [sluice(0),sluice(1)]
   const valve = new Container()
   part(valve,'stone',0,15,152,83,.5,1)
@@ -50,20 +82,21 @@ export function makeProps(): Props & { setWeir(side: Side, closed: boolean, volu
   const rag = part(valve,'cloth',0,0,51,55,.15,.12)
   const outlet = valve.addChild(effect('fall'))
   outlet.anchor.set(.5,.04)
-  let target = Math.PI, start = target, elapsed = 1, lag = 0, time = 0
+  let target=Math.PI, start=target, ready=0, held=false, time=0
   animate(valve,dt=>{
-    time += dt
-    const u = clamp((elapsed+=dt)/.69)
-    const pull = .065*Math.sin(Math.PI*clamp(u/.25))
-    const settle = .045*Math.sin(Math.PI*clamp((u-.64)/.36))
-    const swing = ease((u-.21)/.51)-pull+settle
-    const angle = start+(target-start)*swing
+    time+=dt
+    if(!held)ready=Math.max(0,ready-dt)
+    const age=3-ready, u=clamp(age/.25)
+    const swing=ease((u-.12)/.82)-.042*Math.sin(Math.PI*clamp(u/.16))
+    const angle=start+(target-start)*swing
     const x = 82*Math.cos(angle)
     // The tie follows the handle. Its loose ends keep swinging under gravity.
-    lag = (lag+(x-82*Math.cos(rotor.rotation))*.015)*Math.exp(-dt*7)
-    rotor.rotation = angle
+    rotor.rotation=angle
     rag.position.set(x,-66+66*Math.sin(angle))
-    rag.rotation = .54-.32*Math.cos(angle)+lag+.12*Math.sin(time*4)+.19*Math.sin(u*17)*(1-u)
+    const loose=clamp(ready*6)
+    rag.rotation=.45-.25*Math.cos(angle)+loose*(.85*Math.sin(11*age)*Math.exp(-age*.47)+.28*Math.sin(5*age))
+    rag.height=55-loose*(17+7*Math.cos(11*age))
+    rag.tint=ready>0?0x9a9379:0xffffff
     const dir = x>0 ? 1 : -1
     const flow = ease((Math.abs(x)-12)/66)
     outlet.position.set(69*dir,-20)
@@ -78,18 +111,20 @@ export function makeProps(): Props & { setWeir(side: Side, closed: boolean, volu
   return {
     valve(side,ready) {
       rotor.rotation = start = target = side ? 0 : Math.PI
-      valve.alpha = ready>0 ? .83 : 1
+      rag.tint=ready>0?0x9a9379:0xffffff
       return valve
     },
-    turnValve(side) {
+    turnValve(side: Side,left?:number) {
+      held=left!==undefined
+      ready=left??3
       const next = side ? 0 : Math.PI
       if (next===target) return
       start = rotor.rotation
       target = next
-      elapsed = 0
+
     },
     weir(side) { return gates[side].root },
-    setWeir(side: Side,on: boolean,volume?: number) { gates[side].set(on,volume) },
+    setWeir(side:Side,on:boolean,load?:number,level?:number,ready?:number) { gates[side].set(on,load,level,ready) },
     tub() {
       const root = new Container()
       const id = count++

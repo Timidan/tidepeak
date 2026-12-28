@@ -1,6 +1,6 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
 import { CELLS, GROUND, STEP, type Captain, type Helper, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
-import type { CaptainSprite, MakeCaptain, MakeYeti, Props, UiMaker, YetiSprite } from '../parts.ts'
+import type { CaptainSprite, MakeCaptain, MakeYeti, UiMaker, YetiSprite } from '../parts.ts'
 import { BOSS_IDS } from '../../shared/book.ts'
 import { ENEMIES } from '../../sim/data.ts'
 import { makeHelper } from '../yeti/helpers.ts'
@@ -19,7 +19,7 @@ export interface Parts {
   makeYeti: MakeYeti
   makeVolcanic(t:Traits): YetiSprite
   makeTower(t:Tower): StageTower
-  makeProps(): Props & {setWeir(side:0|1,closed:boolean,volume?:number):void}
+  makeProps:typeof import('../towers/props.ts').makeProps
   Ui: UiMaker
 }
 
@@ -108,9 +108,12 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   const weirs = layout.weirs.map(({at,bed},i)=>{
     const set = i<2 ? props : parts.makeProps(), side = (i%2) as 0|1
     hydraulic(set.weir(side),at,'ladle',130)
-    return (closed:boolean)=>{
-      const {levels,gate} = water.pieces[bed]
-      set.setWeir(side,closed,levels[Math.floor(gate*CELLS)])
+    const {levels,gate}=water.pieces[bed], end=Math.floor(gate*CELLS)
+    const first=Math.max(0,end-8)
+    return (closed:boolean,ready:number)=>{
+      let load=0
+      for(let j=first;j<=end;j++)load+=Math.max(0,levels[j]-1)
+      set.setWeir(side,closed,unit(load/(2*(end-first+1))),levels[end],ready)
     }
   })
   // Cork supplies the base of a moving tub. Later plans mark the surface.
@@ -223,13 +226,13 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   const drops = new Map<number,Container>()
   const towers = new Map<number,{rime:number; node:Container; tower:StageTower; festival?:ReturnType<typeof bunting>; display:Tower; muzzle:Pt; crew?:YetiSprite; id?:number}>()
   function machines(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number,reduce:boolean) {
-    for (let i=0;i<valves.length;i++) if (last?.valves[i].to!==now.valves[i].to) valves[i].turnValve(turn(i,now.valves[i].to))
+    for (let i=0;i<valves.length;i++) valves[i].turnValve(turn(i,now.valves[i].to),reduce?0:now.valves[i].ready)
     for(const e of events) if(e.e==='bolt' && !reduce) spins[e.valve]=1
     for(let i=0;i<rotors.length;i++) if(spins[i] && rotors[i]){
       spins[i]=unit(spins[i]-dt*1.38)
       rotors[i].rotation=-Math.PI*2*spins[i]**2
     }
-    for (let i=0;i<weirs.length;i++) weirs[i](now.weirs[i].closed)
+    for (let i=0;i<weirs.length;i++) weirs[i](now.weirs[i].closed,reduce?0:now.weirs[i].ready)
     for (const jet of spray) jet.visible=now.water.frozen<=0
     if(layout.id==='cork') jam.frame(now,dt)
     cork.visible=layout.id==='cork' && jam.root.visible

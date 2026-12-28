@@ -14,7 +14,7 @@ void main(){
     bed = aBed;
     banks = aBanks;
     depth = aDepth;
-    gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition-vec2(0.,11.*uSurge*clamp(aDepth.x,0.,1.)*(1.-aBed.w)*(1.-aBanks.x)),1.)).xy,0.,1.);
+    gl_Position = vec4((uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition-vec2(0.,(11.*uSurge*clamp(aDepth.x,0.,1.)+18.*smoothstep(1.3,3.,aDepth.x))*(1.-aBed.w)*(1.-aBanks.x)),1.)).xy,0.,1.);
 }`
 
 // Heights where each level's painting drops a step, written with the painting.
@@ -94,9 +94,9 @@ export function streams(layout: Layout, flowMap: Texture) {
       travel += (extra?10:route.length/rows)/rate
       // The extra margin above the ordinary bed allows for a rising head.
       for (const sign of [-1,1]) for (const edge of [0,1]) {
-        const w = sign*(edge ? outer+(1-split)*9 : inner)
+        const w = sign*(edge ? outer+(1-split)*25 : inner)
         positions.push(x+w*nx,y+w*ny)
-        span.push(sign*edge*(1+9*(1-split)/(outer-inner)),travel,fall,ford)
+        span.push(sign*edge*(1+25*(1-split)/(outer-inner)),travel,fall,ford)
         banks.push(split,roll,(f-gate)*n,extra/252)
       }
       const k = start+i*4
@@ -126,7 +126,7 @@ export function streams(layout: Layout, flowMap: Texture) {
         const damp = mix(wet[a],wet[b],u)
         const front = mix(levels[Math.max(0,a-1)],levels[a],u)-mix(levels[b],levels[Math.min(n-1,b+1)],u)
         const fromGate=i/12-gate*n
-        const head=closed ? unit(1-Math.abs(fromGate+1)/7)*unit(.6-fromGate) : 0
+        const head=closed ? unit(1-Math.abs(fromGate+1)/9)*unit(.6-fromGate) : 0
         // Overflow at a fixed obstruction is a standing roller, not a bore.
         const bore=closed ? front*unit((fromGate-1.7)/2) : front
         const offset=start*4+i*16
