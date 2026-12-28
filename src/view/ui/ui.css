@@ -1,0 +1,110 @@
+.tide-ui {
+  position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none;
+  font:900 18px/1.08 "Tide Sans",sans-serif; color:#fff9e4; text-align:center;
+  container-type:size; --ink:#100e1a; --bottom:max(12px,env(safe-area-inset-bottom));
+  --shadow:drop-shadow(0 3px 1px #08102299);
+  -webkit-tap-highlight-color:transparent;
+}
+.tide-ui {
+  & * {box-sizing:border-box}
+  & [hidden] {display:none!important}
+  & img {object-fit:contain;pointer-events:none}
+  & button {display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:auto;
+    cursor:pointer;touch-action:manipulation;min-width:48px;min-height:48px;
+    color:inherit;font:inherit;background:none;border:0;padding:0;transition:scale .12s}
+  & button:enabled:active {scale:.92  .87}
+  & button:disabled {cursor:default;filter:grayscale(.97) brightness(.68)}
+  & button:focus-visible {outline:3px solid #fff}
+  & .stats,.dock {position:absolute;left:50%;translate:-50% 0;display:flex;align-items:center;justify-content:space-between;width:min(94%,440px)}
+  & .stats {top:max(12px,env(safe-area-inset-top));font-size:clamp(24px,7.6cqw,34px);filter:var(--shadow)}
+  & .stats span,.price {display:flex;align-items:center;gap:4px}
+  & .stats span:nth-child(2) {font-size:.74em}
+  & .stats b,.price,.gate b,.card span,.copy {paint-order:stroke fill;-webkit-text-stroke:.21em var(--ink);text-shadow:0 .08em var(--ink);font-weight:900}
+  & .stats img {height:1.35em}
+  & .stats span:first-child img {height:1.48em}
+  & .dock {bottom:var(--bottom);align-items:end;filter:var(--shadow)}
+  & .round {position:relative;width:76px;aspect-ratio:1;background:var(--rim) center/100% 100%;border-radius:50%}
+  & .round>img {width:69%;height:69%;z-index:1}
+  & .gate b,.builds .price {position:absolute;bottom:-4px;z-index:2;font-size:21px}
+  & .price img,.gold img {height:1.05em}
+  & .gate b {right:0}
+  & .gate>img {translate:0 -5%}
+  & .pop {width:clamp(86px,24cqw,110px)}
+  & .pop i {position:absolute;inset:14%;border-radius:50%;overflow:hidden}
+  & .pop i:before {content:"";position:absolute;inset:auto 0 0;height:var(--charge);width:100%;
+    background:#009adc;box-shadow:inset 0 4px #acffff,inset 0 12px #00e6ee;transition:height .35s}
+  & .pop:disabled {filter:none}
+  & .pop:disabled img {filter:saturate(.55) brightness(.86)}
+  & .pop:enabled {filter:drop-shadow(0 0 5px gold)}
+  & .pop:enabled img {animation:scoop .64s both}
+  & .gold,.sell {padding:5px 12px;border-radius:15px;background:#ffbc43;color:#391d10;border:3px solid #221322;
+    box-shadow:inset 0 3px #fff5ad,inset 0 -5px #d76721,0 3px #160d1e}
+  & .call {margin-bottom:8px;gap:7px;font-size:19px}
+  & .call span {display:flex;align-items:center}
+  & .guide {position:absolute;width:44px;height:44px;translate:-50% -50%;border:3px solid #fff7ac;
+    border-radius:50%;box-shadow:0 0 8px 3px #ffad11,inset 0 0 5px #ffa918}
+  & .guide img {width:34px;rotate:180deg;margin-top:-43px;display:inline-block;vertical-align:top;animation:point 1s infinite}
+  & .menu {pointer-events:auto;position:absolute;filter:var(--shadow);animation:open .32s both}
+  & .builds {display:flex;gap:6px;padding:0 0 15px}
+  & .builds button {width:clamp(80px,22cqw,102px)}
+  & .builds button:nth-child(2) {translate:0 -17px}
+  & .builds button>img {translate:0 -6%}
+  & .framed {border:20px solid transparent;border-image:var(--frame) 83 fill stretch;padding:6px}
+  & .deck {width:min(350px,97%);font-size:16px}
+  & .title,.actions {display:flex;align-items:center;justify-content:center;gap:6px}
+  & .title {font-size:21px}
+  & .title img {height:40px}
+  & .actions {margin:6px 0 10px}
+  & .actions button {flex:auto;padding:6px;flex-wrap:wrap;gap:3px;line-height:1}
+  & .actions button:disabled {filter:grayscale(1) brightness(.78)}
+  & .actions .price {color:white}
+  & .sell {background:#9e3c21;color:white;box-shadow:inset 0 2px #ffb061,inset 0 -4px #682a21,0 3px #160d1e}
+  & .sell img {height:24px}
+  & .crew {width:100%;border-top:1px solid #aecfd554;gap:10px;justify-content:start;font-size:17px}
+  & .crew img {width:45px;height:45px}
+  & .crew em {margin-left:auto;color:#ffd37b;font-style:normal}
+  & .crew[aria-pressed=true] {color:#61fafa;background:#083041}
+  & .placement,.modal {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+  & .placement {align-items:end;padding-bottom:var(--bottom);background:linear-gradient(transparent 70%,#082334)}
+  & .modal {background:linear-gradient(#06163260,#05152edd 65%,#08263c);padding-bottom:var(--bottom)}
+  & .result {width:min(88%,410px);animation:open .42s both;filter:var(--shadow)}
+  & .result>img {width:100%;position:relative;margin-bottom:-14px;z-index:1}
+  & .result .framed {margin:auto;width:86%;padding:24px 0 12px}
+  & strong {font-size:clamp(30px,9cqw,42px);font-weight:900;color:#fff1be}
+  & p {margin:7px auto 20px}
+  & .result button {margin:auto;width:80%;font-size:22px}
+  & .draft {width:min(100%,480px);align-self:end;margin-bottom:clamp(55px,11cqh,132px)}
+  & .copy {margin:auto;width:90%;height:clamp(146px,21cqh,195px);font-size:19px}
+  & .copy p {line-height:1.23;max-width:320px}
+  & .fan {display:flex;justify-content:center;gap:1%;filter:var(--shadow)}
+  & .card {position:relative;width:29%;flex-direction:column;rotate:var(--angle);translate:0 var(--lift);
+    transition:rotate .28s,translate .28s,scale .32s cubic-bezier(.2,.8,.4,1.4);animation:deal .48s backwards}
+  & .card img {width:100%}
+  & .card span {font-size:clamp(16px,4.6cqw,21px);min-height:2.2em;display:grid;place-items:center;line-height:1.04}
+  & .card[aria-pressed=true] {z-index:2;rotate:0deg;translate:0 -20px;scale:1.18;filter:drop-shadow(0 0 4px #ffc04a)}
+}
+@container (aspect-ratio > 1/2) {
+  .tide-ui .dock {width:min(65%,310px);align-items:center}
+  .tide-ui .gate {width:56px}
+  .tide-ui .pop {width:68px}
+  .tide-ui .call {font-size:16px;flex-direction:column;padding:4px 10px;margin:0;gap:0}
+}
+@keyframes deal {
+  0% {transform:translateY(65vh) rotate(-25deg) scale(.6,.85)}
+  70% {transform:translateY(-14px) rotate(3deg) scale(1.04,.98)}
+  86% {transform:translateY(4px) scale(.98,1.02)}
+}
+@keyframes open {
+  0% {transform:scale(.6,.35)}
+  68% {transform:scale(1.03,1.06)}
+  88% {transform:scale(1,.98)}
+}
+@keyframes point {50% {translate:0 -8px;scale:.96 1.08}}
+@keyframes scoop {
+  20% {transform:translate(-4%,7%) rotate(-16deg) scale(1.05,.9)}
+  58% {transform:translate(4%,-14%) rotate(15deg) scale(.97,1.12)}
+  82% {transform:translate(0,3%) rotate(-5deg)}
+}
+@media(prefers-reduced-motion:reduce) {
+  .tide-ui *,.tide-ui *:before {transition:none!important;animation:none!important}
+}

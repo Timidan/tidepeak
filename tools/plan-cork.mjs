@@ -10,17 +10,18 @@ const curve = (pts, step = 45) => { // smooth line through the points, evenly sp
   if (Math.hypot(r.at(-1)[0] - out.at(-1)[0], r.at(-1)[1] - out.at(-1)[1]) > 8) r.push(out.at(-1));
   return r.map(p => p.map(Math.round));
 };
-const R = p => [1080 - p[0], p[1]], down = (pts, d) => pts.map(([x, y], i) => [x, y + (i && i < pts.length - 1 ? d : 0)]);
-const roadL = [[420, 2330], [400, 2110], [270, 1890], [115, 1660], [265, 1440], [432, 1215], [270, 1000], [112, 810], [215, 640], [330, 560], [440, 515]];
-const roadR = down(roadL, 35).map(R);
-const chanL = [[540, 745], [430, 765], [320, 830], [275, 930], [265, 1100], [278, 1280], [262, 1450], [272, 1640], [262, 1850], [250, 2060], [225, 2330]];
-const chanR = down(chanL, 30).map(R);
+const Y = y => Math.round(400 + (y - 440) * .93), P = pts => pts.map(([x, y, ...r]) => [x, Y(y), ...r]); // the climb, pulled up a little to leave the bottom for thumbs
+const roadL = P([[440, 2480], [420, 2250], [355, 2060], [225, 1910], [112, 1735], [140, 1580], [285, 1455], [430, 1340], [455, 1225], [370, 1110], [240, 1015], [120, 900], [95, 780], [165, 655], [320, 570], [490, 490]]);
+const roadR = P([[1160, 2075], [1010, 2010], [880, 1935], [790, 1845], [680, 1755], [650, 1645], [720, 1545], [850, 1455], [955, 1340], [985, 1200], [935, 1045], [900, 910], [950, 780], [925, 650], [830, 560], [705, 480]]);
+const chanL = P([[470, 720], [385, 735], [305, 800], [262, 910], [255, 1040], [232, 1200], [275, 1430], [322, 1690], [268, 1920], [180, 2110], [120, 2290]]);
+const chanR = P([[470, 720], [590, 765], [710, 850], [765, 980], [782, 1190], [800, 1330], [792, 1500], [806, 1690], [792, 1860], [735, 2030], [675, 2290]]);
+const spot = ([x, y]) => P([[x, y]])[0];
 const cork = { id: 'cork', painting: 'art/levels/cork/ground.webp',
-  roads: [curve(roadL), curve(roadR)], trunk: curve([[540, 540], [548, 640], [540, 745]], 40), channels: [curve(chanL), curve(chanR)],
-  valve: [540, 745], well: [540, 450], weirs: [[266, 1098], [812, 1132]],
-  pads: [[118, 2040, 'land', 0], [430, 1665, 'land', 0], [105, 1225, 'land', 0], [962, 2075, 'land', 1], [650, 1700, 'land', 1], [975, 1260, 'land', 1],
-    [272, 1660, 'water', 0], [276, 1250, 'water', 0], [808, 1695, 'water', 1], [804, 1285, 'water', 1]].map(([x, y, kind, side]) => ({ at: [x, y], kind, side })),
-  tubs: [[95, 470], [215, 400], [90, 610], [240, 505], [985, 470], [865, 400], [990, 610], [840, 505], [540, 1440], [540, 1950]], depth: [0.82, 1.08] };
+  roads: [curve(roadL), curve(roadR)], trunk: curve(P([[590, 520], [555, 610], [470, 720]]), 40), channels: [curve(chanL), curve(chanR)],
+  valve: spot([470, 720]), well: spot([600, 440]), weirs: [spot([246, 1115]), spot([797, 1580])],
+  pads: [[72, 1990, 'land', 0], [478, 1705, 'land', 0], [80, 1265, 'land', 0], [985, 1655, 'land', 1], [635, 1335, 'land', 1], [785, 685, 'land', 1],
+    [321, 1690, 'water', 0], [233, 1225, 'water', 0], [806, 1700, 'water', 1], [782, 1190, 'water', 1]].map(([x, y, kind, side]) => ({ at: spot([x, y]), kind, side })),
+  tubs: P([[85, 455], [208, 382], [325, 440], [198, 505], [66, 585], [862, 398], [980, 445], [1015, 545], [548, 925], [640, 985], [535, 1062], [655, 1118], [560, 1965]]), depth: [0.82, 1.08] };
 writeFileSync('src/data/levels/cork.json', JSON.stringify(cork).replace(/\],"(?=[a-z]+":)/g, '],\n"') + '\n');
 const line = (p, w, c) => `<polyline points="${p.map(q => q.join()).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
 const oval = ([x, y], r, c, k = .6) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * k}" fill="${c}" stroke="#111" stroke-width="4"/>`;

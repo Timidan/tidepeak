@@ -46,6 +46,8 @@ export interface GameState {
   lofi: { x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop'; at: number; pop: number /* 0..1 ready */ };
   cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: { portableWeir: number }; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
   portable: { side: Side; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
+  plugs: { side: Side; cell: number; left: number }[] /* lava crust Volcanic leaves in a ford: water stops there until it breaks */;
+  coming: [EnemyKind[], EnemyKind[]] /* who climbs each road in the next wave, or still has to in this one */;
   water: Water; beat: number /* counts up at 85 a minute */;
 }
 export type GameEvent =
