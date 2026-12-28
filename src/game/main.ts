@@ -1,5 +1,5 @@
 import 'pixi.js/unsafe-eval'; // pages that forbid eval still get a picture
-import { Assets } from 'pixi.js';
+import { Assets, DOMAdapter } from 'pixi.js';
 import cork from '../data/levels/cork.json';
 import book from '../data/yetis.json';
 import { STEP, type Command, type GameEvent, type GameState, type Layout, type Shell, type Traits } from '../shared/seam.ts';
@@ -9,6 +9,8 @@ import { view } from '../view/index.ts';
 import { Audio } from './audio.ts';
 
 Assets.setPreferences({ preferWorkers: false });
+const early = (window as unknown as { early?: Record<string, Promise<Response>> }).early ?? {}, plain = DOMAdapter.get(); // index.html has already asked for the biggest pictures
+DOMAdapter.set({ ...plain, fetch: (url, options) => { const name = Object.keys(early).find(f => String(url).endsWith(f)); if (!name) return plain.fetch(url, options); const p = early[name]; delete early[name]; return p.catch(() => plain.fetch(url, options)); } });
 const words = book.words as Record<string, string[]>, keys = ['fur', 'eyes', 'mouth', 'head', 'clothes', 'aura', 'face'] as const;
 const traits = (row: number[]) => Object.fromEntries([['id', row[0]], ...keys.map((k, i) => [k, words[k][row[i + 1]]])]) as unknown as Traits;
 const list = book.list as number[][], yeti = (id: number) => traits(list.find(r => r[0] === id)!);
@@ -47,6 +49,7 @@ host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'a
 addEventListener('pointerdown', () => void audio.start(), { once: true });
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
 await view.start(host, cork as unknown as Layout, PRICES, send);
+document.getElementById('wait')?.remove();
 requestAnimationFrame(frame);
 
 // For checking late waves by hand: tide.skip(9) builds a full terrace and plays up to that wave.

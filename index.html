@@ -9,10 +9,19 @@
 <style>
 html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #game { position: fixed; inset: 0; touch-action: none; }
-</style>
+#wait{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;color:#fff3cf;font:900 24px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}#wait img{width:min(92vw,400px);aspect-ratio:840/443}</style>
 </head>
 <body>
 <main id="game"></main>
+<div id="wait"><img src="art/ui/logo.webp" alt="Tidepeak"><span>Filling the well</span></div>
+<script>
+// The three big pictures start loading before the game's code does, and the wait shows how much has really arrived. The game picks them up from `early`.
+{ const files = ['art/levels/cork/ground.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp'], got = files.map(() => 0), of = files.map(() => 0), word = document.querySelector('#wait span');
+  window.early = Object.fromEntries(files.map((f, i) => [f, (async () => {
+    const r = await fetch(f); of[i] = +r.headers.get('content-length') || 700000; const bits = [], from = r.body.getReader();
+    for (let b; !(b = await from.read()).done;) { bits.push(b.value); got[i] += b.value.length; const all = files.map((_, k) => Math.min(1, got[k] / (of[k] || 700000))); word.textContent = 'Filling the well ' + Math.round(all.reduce((a, b) => a + b) / files.length * 100) + '%'; }
+    return new Response(new Blob(bits, { type: 'image/webp' }), { status: r.status }); })()])); for (const p of Object.values(early)) p.catch(() => {}); }
+</script>
 <script type="module" src="/src/game/main.ts"></script>
 </body>
 </html>
