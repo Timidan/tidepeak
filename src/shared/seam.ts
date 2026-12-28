@@ -4,10 +4,15 @@
 /** World size in pixels, upright. The play area is the middle 1080 x 1920; paintings are 1080 x 2400 so tall phones see more, never bars. */
 export const WORLD = { w: 1080, h: 2400, playTop: 240, playH: 1920 } as const;
 export const STEP = 1 / 30; // seconds per rules step; the view blends between steps
+/** The level is seen from above at a slant: a circle on the ground is drawn GROUND times as tall as it is wide. Distances, ranges and rings use this too. */
+export const GROUND = 0.6;
+/** Water: the trunk and each channel are cut into cells of equal length along their line. Cell c covers from c / n to (c + 1) / n of the line, counted from the wellhead (trunk) or the valve (channels). */
+export const CELLS = 48, TRUNK_CELLS = 8;
 export type Side = 0 | 1; // 0 left road and channel, 1 right
 export type Pt = [number, number]; // world pixels
 
-/** Everything placed on a painting. It is traced from the finished painting, so rules and picture always agree. */
+/** Everything placed on a painting. The painting is made over a flat guide of this plan (tools/plan-cork.mjs), so rules and picture agree.
+ *  Where a channel meets a road the water runs across it: a shallow ford that the yetis wade through. */
 export interface Layout {
   id: string; painting: string;
   roads: Pt[][];       // one per side, from the bottom of the picture to the well's rim
@@ -40,6 +45,7 @@ export interface GameState {
   enemies: Enemy[]; towers: Tower[]; shots: Shot[]; patches: Patch[]; drops: Drop[]; soaking: { yeti: Traits; tub: number }[];
   lofi: { x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop'; at: number; pop: number /* 0..1 ready */ };
   cards: CardKind[]; offer: CardKind[]; crew: Traits[]; supply: { portableWeir: number }; surge: number; pressure: number; cork: number /* 0 shut .. 1 burst */;
+  portable: { side: Side; cell: number; left: number }[] /* small gates the player dropped in, seconds left */;
   water: Water; beat: number /* counts up at 85 a minute */;
 }
 export type GameEvent =
@@ -51,9 +57,10 @@ export type GameEvent =
   | { e: 'dry'; side: Side } | { e: 'nope'; why: 'shards' | 'busy' | 'wrongPad' | 'cooling' } | { e: 'won' | 'lost' };
 export type Command =
   | { c: 'build'; pad: number; kind: TowerKind } | { c: 'upgrade'; tower: number; final?: 1 | 2 } | { c: 'sell'; tower: number } | { c: 'slot'; tower: number; yeti: number /* index in crew */ }
-  | { c: 'valve' } | { c: 'weir'; side: Side } | { c: 'lofi'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number } | { c: 'portableWeir'; side: Side; at: number } | { c: 'next' };
+  | { c: 'valve' } | { c: 'weir'; side: Side } | { c: 'lofi'; x: number; y: number } | { c: 'pop' } | { c: 'card'; pick: 0 | 1 | 2 } | { c: 'pickup'; drop: number } | { c: 'portableWeir'; side: Side; at: number /* cell */ } | { c: 'next' };
 
-/** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps. */
+/** What src/view must export. The game calls `frame` once per screen refresh; `blend` is 0..1 between the last two steps.
+ *  `prev` and `now` are separate snapshots, safe to keep until the next call. Things keep their id, so match by id. Each event is handed over exactly once, in the frame after it happened. */
 export interface View {
   start(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void): Promise<void>;
   frame(prev: GameState, now: GameState, events: GameEvent[], blend: number, dt: number): void;
