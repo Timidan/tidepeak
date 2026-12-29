@@ -2,6 +2,7 @@ import type { Container } from 'pixi.js'
 import type { GameEvent,GameState,TrapKind } from '../../shared/seam.ts'
 import type { actors } from '../stage/actors.ts'
 import { mix,unit } from '../stage/path.ts'
+import { WORLD, far } from '../stage/wide.ts'
 import { ease } from '../yeti/spring.ts'
 import { brush } from './art.ts'
 
@@ -20,7 +21,7 @@ export function surfaces(floor:Container,air:Container,river:ReturnType<typeof i
       const a=supplies[use]
       use=(use+1)%supplies.length
       a.kind=e.kind;a.x=e.x;a.y=e.y;a.age=0
-      if(e.kind==='corkPlug') for(const [x,y] of cast.spots) if(Math.hypot(x-e.x,(y-e.y)/.6)<130){a.x=x;a.y=y;break}
+      if(e.kind==='corkPlug') for(const [x,y] of cast.spots) if(far(x-e.x,y-e.y)<130){a.x=x;a.y=y;break}
     }
     for(const a of supplies){
       const {x,y,kind}=a
@@ -68,8 +69,10 @@ export function surfaces(floor:Container,air:Container,river:ReturnType<typeof i
         if(actor && a.kind==='soapstone') actor.slip=low?.25:1
       }
     }
+    // A puddle lies along the road. On its side, it may reach no further along than it works.
+    const spread=WORLD.wide?.7:1
     for(const p of now.patches) {
-      const {x,y,kind,id}=p, r=(kind==='spring'?Math.min(127,p.r):p.r)*unit(.45+.55*p.left), a=unit(p.left*2)
+      const {x,y,kind,id}=p, r=(kind==='spring'?Math.min(127,p.r):p.r)*spread*unit(.45+.55*p.left), a=unit(p.left*2)
       if(kind==='spring'){
         const open=ease((8-p.left)*2+.17)
         if(p.r>150){
@@ -114,7 +117,7 @@ export function surfaces(floor:Container,air:Container,river:ReturnType<typeof i
         paint('cedar',x,y,163,82,.09*lift)
         paint(t.left>3?'rice2':t.left>1?'rice1':'rice0',x,y-6-t.left*1.6,103+7*t.left,50+6*t.left,.09*lift)
       } else if(t.kind==='teaStand'){
-        const dir=x>540?-1:1, counter=x+dir*68
+        const dir=x>WORLD.w/2?-1:1, counter=x+dir*68
         paint('stall',counter,y-39,138,127,-.09*lift)
         for(let j=0;j<t.left;j++) paint('china',counter-46+j*18,y-27+cos(j)*1.7,22,18,.09*sin(j))
         for(let j=0;j<3;j++) {
@@ -144,7 +147,7 @@ export function surfaces(floor:Container,air:Container,river:ReturnType<typeof i
       const {node,face}=actor
       if(a.kind==='teaStand' && age<2.48){
         const f=ease(age/.48), sip=ease((age-.52)/.27)-ease((age-1.43)/.36)
-        const x=mix(a.x+(a.x>540?-68:68),node.x+face*(46-23*sip),f)
+        const x=mix(a.x+(a.x>WORLD.w/2?-68:68),node.x+face*(46-23*sip),f)
         const y=mix(a.y-27,node.y-61-23*sip,f)-34*sin(f*PI)
         front('china',x,y,33,29,-face*sip*.53,unit((2.48-age)*3))
       }

@@ -4,9 +4,9 @@ import { add, art, button, keys, picture, still, walletButtons, type Visit, type
 
 export function stall(v:Visit):Frame{
   const market=add(v.root,'div','listening')
-  market.style.backgroundImage='url('+art('horizon')+')'
+  if(!v.wide)market.style.backgroundImage='url('+art('horizon')+')'
   const booth=add(market,'div','market interior')
-  booth.style.backgroundImage='url('+art('market')+')'
+  booth.style.backgroundImage='url('+art(v.wide?'wide-stall':'market')+')'
   const stock=keys(GOODS)
   let selected:GoodKind=stock[0],order:GoodKind|undefined
   const display=button(booth,'Try on',tryOn,'display','')

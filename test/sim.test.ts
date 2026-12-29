@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { Sim } from '../src/sim/sim.ts';
 import { POWERS } from '../src/sim/powers.ts';
 import { layoutOf, PLANS, play } from '../tools/play.ts';
-import { CLIMBS, dice } from '../src/sim/climbs.ts';
+import { CLIMBS, dice, PRACTICE } from '../src/sim/climbs.ts';
+import { STEP } from '../src/shared/seam.ts';
+import { Practice } from '../src/game/school.ts';
 import { nth } from '../src/shared/book.ts';
 import { fair, pack, unpack } from '../src/game/run.ts';
 
@@ -55,4 +57,15 @@ test('random hands never break a level, and the same hands give the same game', 
     const again = make(), by = new Map<number, any[]>(); for (const [step, c, who] of sim.log) by.set(step, [...(by.get(step) ?? []), [c, who]]);
     while (again.steps < sim.steps) again.step(by.get(again.steps)); assert.equal(again.mark(), sim.mark(), id);
   }
+});
+
+test('the practice ends for someone who only does what it says', () => {
+  const layout = layoutOf('cork'), crowd = [nth(52), nth(194), nth(524)], sim = new Sim({ layout, climb: PRACTICE, crew: crowd, crowd, bosses: {}, seed: 5, machines: PRACTICE.machines, captain: 'lofi' }), practice = new Practice(sim, layout), said: string[] = [];
+  for (let next = 0, line = practice.look([]); !line?.end; line = practice.look(sim.events)) {
+    assert.ok(sim.steps < 400 / STEP, 'stuck at: ' + said.at(-1)); if (line && line.say !== said.at(-1)) said.push(line.say);
+    const at = line?.at ?? [], [a, b] = at, tower = a?.at === 'pad' && sim.towers.find(t => t.pad === a.i), ready = sim.steps > next && (a || sim.s.phase === 'cards'); if (ready) next = sim.steps + 1 / STEP; // a tap a second
+    sim.step(!ready ? [] : [sim.s.phase === 'cards' ? { c: 'card', pick: 0 } : b?.at === 'build' ? { c: 'build', pad: (a as any).i, kind: b.kind } : b?.at === 'upgrade' && tower ? { c: 'upgrade', tower: tower.id } : b?.at === 'crew' && tower ? { c: 'slot', tower: tower.id, yeti: 0 }
+      : a.at === 'valve' ? { c: 'valve', valve: a.i } : a.at === 'weir' ? { c: 'weir', weir: a.i } : a.at === 'road' ? { c: 'move', x: a.x, y: a.y } : a.at === 'move' ? { c: 'pop' } : { c: 'trap', kind: 'stickyRice', x: layout.roads[1][3][0], y: layout.roads[1][3][1] }]);
+  }
+  assert.ok(sim.s.cards.length && sim.towers.length === 4);
 });

@@ -1,10 +1,11 @@
-import { WORLD, type CardKind, type Command, type GameEvent, type GameState, type Layout, type Lesson, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { type CardKind, type Command, type GameEvent, type GameState, type Layout, type Lesson, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
 import type { UiPart } from '../parts.ts'
 import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
 import { ENEMIES, RANGE, RARE_PAYS } from '../../sim/data.ts'
 import { available, itemName, placement, supply, type Item } from './placement.ts'
 import { centerY } from '../stage/path.ts'
+import { WORLD, fit } from '../stage/wide.ts'
 import { yetiIcon } from '../yeti/index.ts'
 import { towerIcon } from '../towers/index.ts'
 import { shareButtons } from './screens/common.ts'
@@ -62,6 +63,24 @@ function restore(el:HTMLElement) {
   el.getAnimations().forEach(a=>{a.oncancel=null;a.cancel()})
   el.hidden=false
 }
+function stamp(b:HTMLButtonElement,key:string) {
+  b.insertAdjacentHTML('afterbegin',`<kbd aria-hidden="true">${key}</kbd>`)
+}
+
+// Make the cold version once, off the moving scene.
+function grey(img:HTMLImageElement) {
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=180
+  const ctx=canvas.getContext('2d')!
+  const scale=180/Math.max(img.naturalWidth,img.naturalHeight)
+  const w=img.naturalWidth*scale,h=img.naturalHeight*scale
+  ctx.drawImage(img,(180-w)/2,(180-h)/2,w,h)
+  const pixels=ctx.getImageData(0,0,180,180),d=pixels.data
+  for(let i=0;i<d.length;i+=4) d[i]=d[i+1]=d[i+2]=(d[i]+2*d[i+1]+d[i+2])/4
+  ctx.putImageData(pixels,0,0)
+  img.after(canvas)
+}
+
 let font: FontFace | undefined
 
 export class Ui implements UiPart {
@@ -69,6 +88,13 @@ export class Ui implements UiPart {
   private find = (s: string) => this.root.querySelector<HTMLElement>(s)!
   private layout: Layout
   private placing?: Item
+  private bench=document.createElement('div')
+  private marks=document.createElement('div')
+  private held?:TowerKind
+  private hovered?:number
+  private repeat=false
+  private stock=''
+  private spaces=-1
   private bagState = ''
   private prices: Prices
   private send: (c: Command) => void
@@ -184,7 +210,7 @@ export class Ui implements UiPart {
     this.dipper = this.find('.dipper')
     this.menu.onscroll=()=>{this.aimDirty=true}
     this.modal = this.find('.modal')
-    this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.close():this.openBag())
+    this.bag = button('bag', icon('bag'), () => this.menu.classList.contains('supplies')&&!this.menu.hidden?this.dismiss():this.openBag())
     this.bag.setAttribute('aria-label','Supplies and traps')
     this.bag.setAttribute('aria-expanded','false')
     this.next = button('call sign', 'Start wave<span>+<b></b>'+icon('shard',' shards')+'</span>', () => this.act({c:'next'}))
@@ -197,13 +223,153 @@ export class Ui implements UiPart {
     this.sound = button('sound',icon('horn'),()=>this.act({c:'sound'}))
     this.controls = this.find('.controls')
     this.controls.append(pause,this.sound,button('skip','Skip',()=>this.act({c:'skip'})),this.speed)
+    if (WORLD.wide) {
+      this.speed.append(document.createElement('span'))
+      stamp(this.speed,'F')
+      stamp(this.sound,'M')
+      stamp(pause,'P')
+      stamp(this.bag,'Q')
+      stamp(this.next,'Space')
+      this.bench.className='machines'
+      this.marks.className='spaces'
+      this.find('.dock').before(this.marks,this.bench)
+      host.addEventListener('pointerdown',this.pointer,true)
+      host.addEventListener('contextmenu',this.cancel)
+      window.addEventListener('keydown',this.key)
+      this.modal.onclick=e=>{
+        if (e.target===this.modal && this.now.shell.paused) this.send({c:'pause'})
+      }
+    }
     host.append(r)
     this.observer = new ResizeObserver(() => this.position(true))
     this.observer.observe(r)
   }
 
+  private pointer=(e:PointerEvent)=>{
+    this.repeat=e.shiftKey
+    if (e.button===2 && (this.held || !this.menu.hidden)) e.stopPropagation()
+    if (this.lookout.open && !(e.target as Element).closest('details,.peek')) this.lookout.open=false
+  }
+  private cancel=(e:MouseEvent)=>{
+    if (this.held || !this.menu.hidden) { e.preventDefault(); this.dismiss() }
+  }
+  private key=(e:KeyboardEvent)=>{
+    if (!WORLD.wide || this.root.hidden || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+      (e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]') || !this.now) return
+    if (!this.modal.hidden) {
+      if (e.key==='Escape' && this.now.shell.paused && !e.repeat) {
+        e.preventDefault()
+        this.send({c:'pause'})
+      }
+      return
+    }
+    if (e.key==='Escape' && (this.held || !this.menu.hidden || this.lookout.open)) {
+      e.preventDefault()
+      this.dismiss()
+      return
+    }
+    if (e.repeat || !this.menu.hidden || this.lookout.open || !['wave','calm'].includes(this.now.phase)) return
+    const key=e.key.toLowerCase()
+    if (key==='p'||key==='escape'||key==='f'||key==='m') {
+      e.preventDefault()
+      this.act({c:key==='f'?'speed':key==='m'?'sound':'pause'})
+      return
+    }
+    if (this.now.shell.watching) return
+    if (e.code==='Space') {
+      e.preventDefault()
+      if (!this.practice && this.now.phase==='calm') this.next.click()
+    } else if (key==='q' && !this.practice) this.bag.click()
+    else if (key==='e') this.pop.click()
+    const digit=/^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+    if (digit) {
+      const b=this.bench.children[Number(digit[1])-1+(e.shiftKey?9:0)] as HTMLButtonElement
+      if (b) {e.preventDefault();b.click()}
+    }
+  }
+
+  private free(i:number) {
+    const {twist,towers}=this.now
+    return !towers.some(t=>t.pad===i) && !(twist.k==='dam' && twist.smashed.includes(i)) &&
+      !(twist.k==='cistern' && twist.locks.some(l=>l.pad===i&&!l.open))
+  }
+
+  private fits(k:TowerKind,i:number) {
+    return (k==='wheel'||k==='vault')===(this.layout.pads[i].kind==='water')
+  }
+
+  private machines(s:GameState) {
+    const stock=s.machines.join(',')
+    let spaces=0
+    for (let i=0;i<this.layout.pads.length;i++) if (this.free(i)) spaces|=1<<i
+    if (stock===this.stock && spaces===this.spaces && this.lastShards===s.shards) return
+    if (stock!==this.stock) {
+      this.stock=stock
+      this.bench.replaceChildren()
+      s.machines.forEach((k,i)=>{
+        const b=button('tool',machine(k)+cost(this.prices.build[k]),()=>{
+          if (b.getAttribute('aria-disabled')==='true') return
+          const same=this.held===k
+          this.dismiss()
+          if (!same) {
+            this.held=k
+            b.setAttribute('aria-pressed','true')
+            this.markPads()
+          }
+        })
+        b.dataset.kind=k
+        b.setAttribute('aria-pressed','false')
+        stamp(b,i<9?String(i+1):'⇧'+(i-8))
+        this.describe(b,named(k),TOWERS[k].does)
+        const img=b.querySelector('img')!
+        img.onload=()=>grey(img)
+        this.bench.append(b)
+      })
+    }
+    s.machines.forEach((k,i)=>{
+      const off=s.shards<this.prices.build[k] || !this.layout.pads.some((_,j)=>(spaces & 1<<j)&&this.fits(k,j))
+      this.bench.children[i].setAttribute('aria-disabled',String(off))
+      if (off && this.held===k) this.dismiss()
+    })
+    if (this.held && spaces!==this.spaces) this.markPads()
+    this.spaces=spaces
+  }
+
+  private markPads() {
+    const k=this.held!
+    this.marks.replaceChildren()
+    this.layout.pads.forEach((pad,i)=>{
+      if (!this.fits(k,i)||!this.free(i)) return
+      const {x,y}=this.project(...pad.at)
+      const b=button('space','',()=>this.openPad(i,pad.kind,{x,y}))
+      b.style.cssText=`left:${x}px;top:${y}px`
+      b.dataset.pad=String(i)
+      b.setAttribute('aria-label',named(k)+' · '+(i+1))
+      b.onkeydown=e=>{this.repeat=e.shiftKey}
+      b.onfocus=()=>this.hover({pad:i})
+      b.onblur=()=>this.hover(null)
+      this.marks.append(b)
+    })
+    this.hover({pad:this.hovered})
+  }
+
+  hover(hit:{pad?:number;tower?:number}|null) {
+    if (!WORLD.wide) return
+    const i=hit?.pad,k=this.held
+    this.hovered=i
+    if (!k) return
+    this.reach=null
+    this.marks.querySelector('img')?.remove()
+    if (i===undefined) return
+    const b=this.marks.querySelector(`[data-pad="${i}"]`)
+    if (!b) return
+    const [x,y]=this.layout.pads[i].at
+    this.reach={x,y,r:RANGE[k]}
+    b.innerHTML=machine(k)
+  }
+
   private act(command: Command) {
-    this.close()
+    this.dismiss()
     this.send(command)
   }
 
@@ -222,7 +388,7 @@ export class Ui implements UiPart {
       this.find('.breach').hidden=true
       this.greeted=0
       this.find('.notice').hidden=true
-      this.close()
+      this.dismiss()
     }
     this.now = s
     this.lastTime = s.t
@@ -255,8 +421,8 @@ export class Ui implements UiPart {
           hit.insertAdjacentHTML('beforeend',icon(kind,visitors[kind][0]))
         hit.insertAdjacentHTML('beforeend','<b>−'+total+icon('well',' lives')+'</b>')
         hit.dataset.lost=String(total)
-        hit.style.left=well.x+'px'
-        hit.style.top=Math.max(well.y,this.controls.offsetTop+this.controls.offsetHeight+28)+'px'
+        hit.style.left=(WORLD.wide?Math.min(this.root.clientWidth-95,well.x):well.x)+'px'
+        hit.style.top=Math.max(well.y-(WORLD.wide?this.root.clientHeight*.115:0),this.controls.offsetTop+this.controls.offsetHeight+28)+'px'
         hit.hidden=false
         clearTimeout(this.lossTimer)
         this.lossTimer=window.setTimeout(()=>hit.hidden=true,1230)
@@ -266,7 +432,7 @@ export class Ui implements UiPart {
     }
     const {title,paused,speed,sound,best} = s.shell
     if (!title && s.shell.screen!=='fight') {
-      if (!this.root.hidden) {this.close();this.root.hidden=true;this.phase=''}
+      if (!this.root.hidden) {this.dismiss();this.root.hidden=true;this.phase=''}
       return
     }
     if (this.root.hidden) {this.root.hidden=false;this.position()}
@@ -281,9 +447,9 @@ export class Ui implements UiPart {
     if (!end || title) this.showResultAt=0
     else if (!this.showResultAt) {
       this.showResultAt=performance.now()+900
-      this.close()
+      this.dismiss()
     }
-    const wait=end && !reduced.matches && performance.now()<this.showResultAt
+    const wait=end && !WORLD.wide && !reduced.matches && performance.now()<this.showResultAt
     const phase = title ? 'title' : paused ? 'paused' : s.phase === 'cards' ? 'cards:'+s.offer.join(',') :
       wait?'wave':s.phase
     const changed=this.phase!==phase
@@ -293,6 +459,7 @@ export class Ui implements UiPart {
       this.phase = phase
       this.modal.hidden = phase === 'wave' || phase === 'calm'
       this.modal.classList.toggle('start',title)
+      if (WORLD.wide) this.bench.hidden=!this.modal.hidden || !!s.shell.watching
       this.controls.hidden = !this.modal.hidden
       this.find('.handles').hidden=!this.modal.hidden
       if (!this.modal.hidden) for (const sel of ['.friend','.arrivals','.notice','.heat']) this.find(sel).hidden=true
@@ -309,7 +476,7 @@ export class Ui implements UiPart {
       if (!this.modal.hidden) {
         this.teach(null)
         this.scroll.hidden=true
-        this.close()
+        this.dismiss()
         if (title || paused) {
           if (title) {
             this.modal.innerHTML = `<div class="intro">${icon('logo','Tidepeak')}</div>`
@@ -357,7 +524,7 @@ export class Ui implements UiPart {
       text(post,label)
     }
     if (!this.modal.hidden) return
-    text(this.speed,speed+'×')
+    text(this.speed.lastElementChild??this.speed,speed+'×')
     const friend=this.find('.friend')
     const gap=s.shell.mode==='daily'?rival?.gap ?? null:null
     const status=s.shell.watching?'watching':gap!==null?(gap<0?'behind ':'ahead ')+Math.abs(gap):s.shell.friend?.state ?? (s.mate?'here':'')
@@ -445,6 +612,7 @@ export class Ui implements UiPart {
       this.describe(pop,captain.name+' · '+captain.move[0],captain.move[1])
       if (this.pop) this.pop.replaceWith(pop)
       else this.find('.dock').append(pop)
+      if (WORLD.wide) stamp(pop,'E')
       this.pop=pop
     }
     const charge = s.captain.act==='pop'?0:Math.floor(s.captain.pop * 100)
@@ -474,21 +642,26 @@ export class Ui implements UiPart {
     if (this.selectedTower) {
       const before = this.selectedTower
       const t=s.towers.find(t=>t.id===before.id)
-      if (!t || t.iced || t.copy) this.close()
+      if (!t || t.iced || t.copy) this.dismiss()
       else if (t.kind!==before.kind || t.cheaper!==before.cheaper || t.level!==before.level || t.final!==before.final || t.yeti?.id!==before.yeti?.id)
         this.openTower(t,this.anchor!)
       else {
+        if (WORLD.wide && t.aim!==before.aim) {
+          this.find('.bearing').style.transform='rotate('+t.aim+'rad)'
+          before.aim=t.aim
+        }
         if (t.kind==='vault') this.fill(t)
         if (this.reach) { this.reach.x=t.x; this.reach.y=t.y; this.reach.r=t.range }
       }
     } else if (this.anchor && (s.towers.some(t=>t.pad===this.selectedPad) ||
-      (s.twist.k==='dam' && s.twist.smashed.includes(this.selectedPad)))) this.close()
+      (s.twist.k==='dam' && s.twist.smashed.includes(this.selectedPad)))) this.dismiss()
     if (this.lastShards !== s.shards && !this.menu.hidden) {
       for (const b of this.menu.querySelectorAll<HTMLButtonElement>('[data-cost]')) {
         const disabled = Number(b.dataset.cost) > s.shards
         if (b.getAttribute('aria-disabled') !== String(disabled)) b.setAttribute('aria-disabled',String(disabled))
       }
     }
+    if (WORLD.wide && !s.shell.watching) this.machines(s)
     this.lastShards = s.shards
     const line=s.shell.lesson
     const used=line?.at.at(-1)?.at==='move' && s.captain.act==='pop'
@@ -524,7 +697,7 @@ export class Ui implements UiPart {
           {opacity:1,transform:'translate(4px,-1px)',offset:.71},{}],235)
       this.noticeUntil=s.t+4.5*speed
     }
-    if(this.aimDirty&&!notice.hidden&&!notice.inert)this.fitMessage(notice)
+    if(!WORLD.wide&&this.aimDirty&&!notice.hidden&&!notice.inert)this.fitMessage(notice)
   }
 
   private leak(road:number) {
@@ -644,7 +817,7 @@ export class Ui implements UiPart {
   // The moving flask reuses this scratch point. Callers copy out its coordinates.
   private projected:Point={x:0,y:0}
   private project(x:number,y:number) {
-    const w=this.root.clientWidth,h=this.root.clientHeight,s=Math.min(w/WORLD.w,h/WORLD.playH)
+    const w=this.root.clientWidth,h=this.root.clientHeight,s=fit(w,h)
     this.projected.x=w/2+(x-WORLD.w/2)*s
     this.projected.y=centerY(w,h)+(y-WORLD.h/2)*s
     return this.projected
@@ -683,7 +856,7 @@ export class Ui implements UiPart {
     this.aimDirty=false
     const w=this.root.clientWidth,h=this.root.clientHeight, m=this.menu, l=this.layout
     let x=0,y=0,stone=-1,aim=false,button=false
-    const scale=Math.min(w/WORLD.w,h/WORLD.playH)
+    const scale=fit(w,h)
     let width=Math.max(58,186*scale),height=width*.72,landing=0
     for (const t of line.at) {
       let b:HTMLElement|null=null, point:Point|undefined, rise=0
@@ -728,7 +901,7 @@ export class Ui implements UiPart {
     }
     if(!m.hidden&&!button&&aim&&x>m.offsetLeft-28&&x<m.offsetLeft+m.offsetWidth+28&&y+height/2>m.offsetTop-6&&y+landing-96<m.offsetTop+m.offsetHeight)aim=false
     const old=board.offsetTop
-    const above=this.fitMessage(board,line.end,aim?y:Infinity,height,landing)
+    const above=WORLD.wide?this.teacherSpot(aim?x:Infinity,y,width,height,!!line.end):this.fitMessage(board,line.end,aim?y:Infinity,height,landing)
     const top=board.offsetTop
     tool.hidden=!aim
     if (aim) {
@@ -746,9 +919,28 @@ export class Ui implements UiPart {
     }
   }
 
+  private teacherSpot(x:number,y:number,width:number,height:number,end:boolean) {
+    const board=this.scroll,h=this.root.clientHeight,w=this.root.clientWidth
+    const span=board.offsetHeight+(end?h*.1:0), low=h*.86-span, high=h*.09
+    const m=this.menu
+    for (const [left,top] of [[0,low],[0,low-span-.04*h],[0,high],[w-board.offsetWidth,low],[w-board.offsetWidth,high]]) {
+      board.style.left=left+'px'
+      board.style.top=top+'px'
+      const right=left+board.offsetWidth,bottom=top+span
+      if (x+width/2>left && x-width/2<right && y+height/2>top && y-height/2-90<bottom) continue
+      if (!m.hidden && m.offsetLeft<right && m.offsetLeft+m.offsetWidth>left && m.offsetTop<bottom && m.offsetTop+m.offsetHeight>top) continue
+      if (Array.from(this.find('.arrivals').children).some(el=>{
+        const b=el as HTMLElement
+        return b.offsetWidth && b.offsetLeft<right && b.offsetLeft+b.offsetWidth>left && b.offsetTop<bottom && b.offsetTop+b.offsetHeight>top
+      })) continue
+      break
+    }
+    return high
+  }
+
   private fitMessage(board:HTMLElement,end=false,y=Infinity,height=0,landing=0) {
     const w=this.root.clientWidth,m=this.menu
-    const scale=Math.min(w/WORLD.w,this.root.clientHeight/WORLD.playH)
+    const scale=fit(w,this.root.clientHeight)
     const heat=this.find('.heat'),tokens=this.find('.tokens')
     const first=Math.max(this.controls.offsetTop+this.controls.offsetHeight,
       Math.max(heat.offsetTop+heat.offsetHeight,tokens.offsetTop+tokens.offsetHeight)+(this.find('.friend').hidden?0:18))+10
@@ -820,15 +1012,31 @@ export class Ui implements UiPart {
 
   private position(resize = false) {
     const {clientWidth:w,clientHeight:h} = this.root
-    const scale = Math.min(w/WORLD.w,h/WORLD.playH)
+    const scale = fit(w,h)
     const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:centerY(w,h)+(y-WORLD.h/2)*scale})
     if (resize && this.now) this.towerHandles(this.now,true)
+    if (resize && this.held) this.markPads()
     if (resize && this.placing) this.place(this.placing)
     if (resize && this.anchor) this.anchor = project(this.layout.pads[this.selectedPad].at)
     this.aimDirty=true
     this.layout.ways.forEach(([first],i)=>{
       const p=project(this.layout.roads[first][0])
       const row=this.find('.arrivals').children[i] as HTMLElement
+      if (WORLD.wide) {
+        // Some roads turn in through the lower or upper edge instead.
+        const bottom=p.y>h*.9,top=p.y<h*.1
+        if (bottom) {
+          const start=p.x<h*.25?p.x+h*.08:0
+          this.root.style.setProperty('--bank',start+'px')
+          this.root.style.setProperty('--road',p.x+h*.08+'px')
+        }
+        const before=bottom && p.x>h*.14
+        row.classList.toggle('vertical',top || (before && p.x<h*.33))
+        row.style.right=before?w-p.x+h*.07+'px':'auto'
+        row.style.left=before?'auto':(bottom||top?p.x+h*.072:Math.max(h*.012,p.x-h*.065))+'px'
+        row.style.top=(bottom?(before && p.x<h*.33?h*.69:h*.79):top?h*.075:p.y-h*.115)+'px'
+        return
+      }
       // The entrances can be closer than two full rows of portraits.
       const other=this.layout.ways[1-i]?.[0]
       const side=other===undefined || this.layout.roads[first][0][0]<this.layout.roads[other][0][0]?0:1
@@ -842,7 +1050,12 @@ export class Ui implements UiPart {
       heat.offsetTop+heat.offsetHeight,this.hand?tokens.offsetTop+44:0)+4
     const bottomEdge = this.find('.dock').offsetTop - 6
     let left = 0, top = 0
-    if(builds){
+    if (WORLD.wide) {
+      const gap=.08*h
+      left=x<w/2?x+gap:x-gap-m.offsetWidth
+      left=Math.max(8,Math.min(w-m.offsetWidth-8,left))
+      top=Math.max(topEdge,Math.min(y-m.offsetHeight/2,bottomEdge-m.offsetHeight))
+    } else if(builds){
       const above=y-topEdge>bottomEdge-y
       m.style.maxHeight=Math.max(110,(above?y-topEdge:bottomEdge-y)-32)+'px'
       left=Math.min(w-m.offsetWidth-5,Math.max(5,x-m.offsetWidth/2))
@@ -884,7 +1097,7 @@ export class Ui implements UiPart {
   }
 
   private openBag() {
-    this.close()
+    this.dismiss()
     const m=this.menu, s=this.now
     this.bagState=this.inventory()
     this.bag.setAttribute('aria-expanded','true')
@@ -914,21 +1127,23 @@ export class Ui implements UiPart {
   }
 
   private place(k:Item) {
-    this.close()
+    this.dismiss()
     this.placing=k
     this.bagState=this.inventory()
     const m=this.menu
     m.hidden=false
     m.className='menu placement'
-    const where=placement(m,k,this.now,this.layout,c=>this.act(c))
-    const cancel=button('sign',icon(k==='portableWeir'?'gate':k)+where+' · Cancel',()=>this.close())
+    const where=placement(m,k,this.now,this.layout,c=>this.act(c),()=>this.dismiss())
+    const cancel=button('sign',icon(k==='portableWeir'?'gate':k)+where+' · Cancel',()=>this.dismiss())
     cancel.addEventListener('click',e=>e.stopPropagation())
     m.append(cancel)
   }
 
   private priced(cls: string, title: string, price: number, cmd: Command) {
     const b = button(cls,title+cost(price),()=>{
-      if (price <= this.now.shards) this.act(cmd)
+      if (price > this.now.shards) return
+      if (WORLD.wide && cmd.c==='upgrade') this.send(cmd)
+      else this.act(cmd)
     })
     b.dataset.cost = String(price)
     b.setAttribute('aria-disabled', String(price > this.now.shards))
@@ -952,6 +1167,7 @@ export class Ui implements UiPart {
     }
     const build=b.classList.contains('build')
     const labelled=build||b.classList.contains('item')
+    if (WORLD.wide && b.matches('.upgrade,.sell,.form')) return
     if(labelled){
       const words=document.createElement('span')
       words.className='description'
@@ -959,6 +1175,19 @@ export class Ui implements UiPart {
       title.textContent=name
       words.append(title,detail)
       b.append(words)
+    }
+    if (WORLD.wide) {
+      b.onpointerenter=b.onfocus=()=>{
+        if (build) {
+          const [x,y]=this.layout.pads[this.selectedPad].at
+          this.reach={x,y,r:RANGE[b.dataset.kind as TowerKind]}
+        } else if (!labelled) reveal()
+      }
+      b.onpointerleave=b.onblur=()=>{
+        if (build) this.reach=null
+        this.find('.tip').hidden=true
+      }
+      return
     }
     let held=false, moved=false, start=0, x=0, y=0
     b.onpointerdown = e => {
@@ -1007,7 +1236,14 @@ export class Ui implements UiPart {
 
   openPad(pad: number, kind: 'land'|'water', at: Point) {
     if (this.root.hidden || !this.modal.hidden) return
-    this.close()
+    if (WORLD.wide && this.held) {
+      const k=this.held
+      if (!this.fits(k,pad) || !this.free(pad) || this.now.shards<this.prices.build[k]) return
+      if (!this.repeat) this.dismiss()
+      this.send({c:'build',kind:k,pad})
+      return
+    }
+    this.dismiss()
     const twist=this.now.twist
     if (twist.k==='cistern' && twist.locks.some(lock=>lock.pad===pad&&!lock.open)) return
     this.selectedPad = pad
@@ -1025,7 +1261,7 @@ export class Ui implements UiPart {
 
   openTower(t: Tower, at: Point) {
     if (this.root.hidden || !this.modal.hidden) return
-    this.close()
+    this.dismiss()
     if (t.iced) return this.send({c:'tapTower',tower:t.id})
     if (t.copy) return
     this.selectedTower = {...t}
@@ -1078,6 +1314,25 @@ export class Ui implements UiPart {
       })
       plank.append(b)
     })
+    if (WORLD.wide) {
+      const header=document.createElement('header')
+      header.innerHTML=`<b>${named(k,t.final)}</b>Level ${t.level}<i class="bearing" aria-label="Aim" style="transform:rotate(${t.aim}rad)">➤</i>`
+      m.prepend(header)
+      const upgrade=actions.querySelector('.upgrade'),sell=actions.querySelector('.sell')
+      upgrade?.querySelector('img')!.after('Upgrade')
+      sell?.querySelector('img')!.after('Sell')
+      if (!t.final) {
+        const pair=document.createElement('div')
+        pair.className='fork'
+        TOWERS[k].finals.forEach(([name,detail],i)=>{
+          const form=actions.querySelector('.form') || document.createElement('div')
+          if (!form.children.length) form.innerHTML=machine(k,3,i+1)
+          form.insertAdjacentHTML('beforeend',`<strong>${name}</strong><span>${detail}</span>`)
+          pair.append(form)
+        })
+        header.after(pair)
+      } else header.insertAdjacentHTML('afterend','<div>'+TOWERS[k].finals[t.final-1][1]+'</div>')
+    }
     this.show(at)
     if (k==='vault') this.fill(t)
   }
@@ -1135,7 +1390,7 @@ export class Ui implements UiPart {
       b.style.setProperty('--spread',offset*100+'%')
       b.style.setProperty('--angle',offset*9+'deg')
       b.style.setProperty('--lift',Math.abs(offset)*15+'px')
-      b.style.animationDelay = i*55+'ms'
+      if (!WORLD.wide) b.style.animationDelay = i*55+'ms'
       this.find('.fan').append(b)
     })
   }
@@ -1161,7 +1416,7 @@ export class Ui implements UiPart {
     move(card,[
       {}, {transform:'translate(-6px,9px) rotate(-4deg)',offset:.18,easing:'ease-in'},
       {transform:`translate(${dx*.32+36}px,${dy*.48}px) rotate(16deg) scale(.57)`,offset:.64},
-      {transform:`translate(${dx}px,${dy}px) scale(${40/a.height})`}],440,()=>draft.remove())
+      {transform:`translate(${dx}px,${dy}px) scale(${(WORLD.wide?b.height:40)/a.height})`}],440,()=>draft.remove())
   }
 
   private go(to:'map'|'village') {
@@ -1215,13 +1470,24 @@ export class Ui implements UiPart {
     shareButtons(routes,this.send,!!shell.tapes?.send&&mode==='daily'&&!shell.watching&&!shell.friend)
   }
 
+  // The canvas closes a menu just before calling openPad. Keep the tool through that tap.
   close() {
+    return this.held ? false : this.dismiss()
+  }
+
+  private dismiss() {
     this.reach=null
     this.aimDirty=true
     this.lookout.open=false
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)
     this.find('.tip').hidden = true
+    if (this.held) {
+      this.held=undefined
+      this.marks.replaceChildren()
+      this.bench.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+      return true
+    }
     if (this.menu.hidden) return false
     this.find('.pin').hidden=true
     this.anchor = undefined
@@ -1250,6 +1516,9 @@ export class Ui implements UiPart {
     clearTimeout(this.lossTimer)
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)
+    window.removeEventListener('keydown',this.key)
+    this.root.parentElement?.removeEventListener('pointerdown',this.pointer,true)
+    this.root.parentElement?.removeEventListener('contextmenu',this.cancel)
     this.observer.disconnect()
     this.root.remove()
   }

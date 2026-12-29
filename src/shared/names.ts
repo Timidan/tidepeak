@@ -30,7 +30,7 @@ export const SUPPLIES: Record<SupplyKind, [string, string]> = {
 export const TRAPS: Record<TrapKind, [string, string]> = { stickyRice: ['Sticky rice mat', 'Holds feet for 3 seconds.'], teaStand: ['Cold tea stand', 'Hot yetis stop for a drink.'], soapstone: ['Soapstone slab', 'Sends yetis sliding downhill.'], iceGrate: ['Ice grate', 'Goes in a channel. Freezes whoever is dragged in.'] };
 export const CAPTAINS: Record<CaptainKind, { name: string; does: string; move: [string, string] }> = {
   lofi: { name: 'Lofi', does: 'Splashes with a giant ladle', move: ['The Pop', 'Bursts up from the ground as a cold geyser'] }, tashi: { name: 'Tashi the bathkeeper', does: 'Lays steam mats that slow and soothe', move: ['Grand soak', 'Turns the road into a calm hot spring'] },
-  bram: { name: 'Bram the walrus tamer', does: 'Charges yetis on a snow walrus', move: ['Tusk stampede', 'Three walruses plough up from the bottom'] }, sora: { name: 'Sora the bell striker', does: 'Strikes in time with the music', move: ['Beat drop', 'The music stops, then one great wave'] },
+  bram: { name: 'Bram the walrus tamer', does: 'Charges yetis on a snow walrus', move: ['Tusk stampede', 'Three walruses plough up the mountain'] }, sora: { name: 'Sora the bell striker', does: 'Strikes in time with the music', move: ['Beat drop', 'The music stops, then one great wave'] },
   kael: { name: 'Kael the water engineer', does: 'Carries a valve and tops up the channels', move: ['Flash flood', 'Every channel runs at double strength'] }, mina: { name: 'Mina the tea master', does: 'Throws teapots that bounce', move: ['Kettle storm', 'Cooling tea rains on the whole terrace'] },
 };
 export const CLIMBERS: Record<ClimberKind, [string, string]> = {
@@ -41,6 +41,15 @@ export const CLIMBERS: Record<ClimberKind, [string, string]> = {
 export const BOSSES: Record<BossKind, [string, string]> = {
   volcanic: ['Volcanic', 'Dries the channels he crosses'], jackfrost: ['Jack Frost', 'Freezes your best machine. Tap it twice'], bubble: ['Bubble', 'Its bubble takes the first 15 hits'], phantom: ['Phantom', 'Turns to steam every 5 seconds'], diamond: ['Diamond', 'Jets glance off'], matrix: ['Matrix', 'Swaps places with whoever leads'],
   slime: ['Slime', 'Leaves hot ooze that slows your captain'], queen: ['Queen', 'Everyone near her runs'], zeues: ['Zeues', 'His lightning turns your valves'], origami: ['Origami', 'Folds flat for every third shot'], legend: ['Sui Legend', 'Sends a wave that throws your helpers back'], dam: ['The walking dam', 'Breaks the machines it passes'],
+};
+/** What stops each of them, said the first time one arrives. Every line is a rule of the fight. */
+export const HELPS: Record<ClimberKind | BossKind, string> = {
+  walker: 'Any machine cools it', boilover: 'Build a slush mortar, or let a gate go', sprinter: 'Block the road, or lay sticky rice', boulder: 'Ring a copper bell and the stone cracks', glider: 'A harpoon or noodles pull it down',
+  wraith: 'A bell or a seal prism shows it', furnace: 'Cool it before it stands beside your machines', sponge: 'Turn the water to the other road', blower: 'Freeze it and the wind stops', cinder: 'Slush hits them all at once',
+  stack: 'Save some slush for the three who land', mini: 'Slush catches the three together', medic: 'Nobody who is wet can be heated', skater: 'Keep its road dry', mirror: 'Slush and tea go straight through',
+  volcanic: 'Water piled up behind his crust breaks it', jackfrost: 'Tap the frozen machine to free it', bubble: 'Quick machines pop it. It comes back once', phantom: 'Hold your big moves until he is solid', diamond: 'Slush, tea and floods still cool him',
+  matrix: 'Cool the others and he has nobody to swap with', slime: 'Keep your captain off the ooze', queen: 'Cool her and the rest slow down', zeues: 'He stops to aim. Turn your valve back after', origami: 'Running water and cold air always reach him',
+  legend: 'Keep your captain and helpers away from him', dam: 'Build away from the road he takes',
 };
 export const LEVELS: Record<LevelId, [string, string]> = {
   cork: ['The Cork Terrace', 'One valve, two roads'], glass: ['The Glass Aqueducts', 'Tap a floor plug to drop a waterfall'], baths: ['The Boiling Baths', 'Send cold water over a vent before it blows'], drydock: ['The Walrus Drydock', 'The tide comes in, and the rudder swings'],

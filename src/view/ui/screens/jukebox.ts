@@ -3,9 +3,9 @@ import { add, art, button, keys, picture, still, type Frame, type Visit } from '
 
 export function jukebox(v:Visit):Frame{
   const wall=add(v.root,'div','listening')
-  wall.style.backgroundImage='url('+art('tea')+')'
+  if(!v.wide)wall.style.backgroundImage='url('+art('tea')+')'
   const player=add(wall,'div','player interior')
-  player.style.backgroundImage='url('+art('music')+')'
+  player.style.backgroundImage='url('+art(v.wide?'wide-jukebox':'music')+')'
   const platter=add(player,'div','platter')
   if(v.shell.save.wearing.includes('goldRecord')) picture(platter,art('goldRecord'))
   const mark=add(platter,'i')
@@ -21,8 +21,8 @@ export function jukebox(v:Visit):Frame{
         add(sheet,'p','','Clear '+LEVELS[id][0]+' to play this part.')
       }
     },'record ink','')
-    b.style.left=(4+i%4*23)+'%'
-    b.style.bottom=(i<4?25:3.2)+'%'
+    b.style.left=(v.wide?49.1+i%4*11.25:4+i%4*23)+'%'
+    b.style.bottom=(v.wide?(i<4?48:21.5):i<4?25:3.2)+'%'
     const hub=add(b,'div','hub')
     const disc=picture(hub,art(tune))
     if(open){

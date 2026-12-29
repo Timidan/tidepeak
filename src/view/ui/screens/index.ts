@@ -7,11 +7,12 @@ import { captains } from './captains.ts'
 import { village } from './village.ts'
 import { Assets, Container, Graphics } from 'pixi.js'
 import type { Command, GameEvent, GameState, Prices, Shell } from '../../../shared/seam.ts'
-import { add, art, button, keys, picture, sound, still, ui, type Frame, type Place, type Visit } from './common.ts'
+import { add, art, beside, button, keys, picture, sound, still, ui, type Frame, type Place, type Visit } from './common.ts'
 import { GOODS, TUNES, VILLAGE } from '../../../shared/names.ts'
 import { face } from './portrait.ts'
 import { map, remember } from './map.ts'
 import './places.css'
+import './wide.css'
 
 const places:Record<Place,(v:Visit)=>Frame>={map,village,captains,almanac,jukebox,stall,spring,board}
 
@@ -31,21 +32,22 @@ async function decode(path:string){
 }
 
 const pool=['shore','spring','spring-water','spring-ice','snowLanterns'].map(art)
-function scenery(to:Place,{save}:Shell){
+function scenery(to:Place,{save}:Shell,wide:boolean){
   const pictures=[...['back','village','almanac','jukebox','stall'].map(art),ui('captain-'+save.captain),ui('shelf'),ui('sign')]
   const sprites:string[]=[]
-  if(to==='spring')sprites.push(...pool,art('spring-jar'),ui('well'))
+  if(to==='spring')sprites.push(...pool, ...(wide?[art('wide-spring')]:[]),art('spring-jar'),ui('well'))
   if(to==='village'){
+    if(wide)sprites.push(art('wide-village'))
     sprites.push(...pool,ui('frost'),ui('shelf'),...['timber','lanterns1','lanterns2','bowl',...save.wearing.filter(k=>k==='koiPond'||k==='jadeTubs')].map(art),
       ...keys(VILLAGE).map(k=>art(k+(save.village[k]??0))))
     pictures.push(ui('mallet'),art('coil'))
   }
-  if(to==='captains') {sprites.push(art('tea'));pictures.push(art('chairs'))}
-  if(to==='map')pictures.push(...['ascent','arch','cloud','horizon'].map(art),'art/ui/brass-star.svg')
-  if(to==='board')pictures.push(art('shore'))
-  if(to==='stall')pictures.push(...['horizon','market',...keys(GOODS)].map(art))
-  if(to==='almanac')pictures.push(art('tea'),art('folio'))
-  if(to==='jukebox')pictures.push(...['tea','music',...save.tunes].map(art))
+  if(to==='captains') {sprites.push(art(wide?'wide-captains':'tea'));pictures.push(art('chairs'))}
+  if(to==='map')pictures.push(...[wide?'wide-ascent':'ascent','arch','cloud','horizon'].map(art),'art/ui/brass-star.svg')
+  if(to==='board')pictures.push(art(wide?'wide-board':'shore'))
+  if(to==='stall')pictures.push(...(wide?['wide-stall',...keys(GOODS)]:['horizon','market',...keys(GOODS)]).map(art))
+  if(to==='almanac')pictures.push(...(wide?['wide-almanac']:['tea','folio']).map(art))
+  if(to==='jukebox')pictures.push(...(wide?['wide-jukebox',...keys(TUNES)]:['tea','music',...save.tunes]).map(art))
   return Promise.allSettled([...pictures.map(decode),...sprites.map(path=>Assets.load(path))])
 }
 
@@ -80,6 +82,11 @@ function shelf(root:HTMLElement,v:Visit){
     },'','')
     picture(b,to==='captains'?ui('captain-'+v.shell.save.captain):art(to))
     add(b,'span','',stops[to])
+    if(v.wide){
+      const digit=String(dock.childElementCount)
+      b.setAttribute('aria-keyshortcuts',digit)
+      add(b,'kbd','',digit).setAttribute('aria-hidden','true')
+    }
   }
   return dock
 }
@@ -137,6 +144,17 @@ export class Screens {
   private left?:number
   private travel?:()=>void
 
+  private shortcut=(e:KeyboardEvent)=>{
+    if(this.root.hidden||!this.dock||e.defaultPrevented||e.repeat||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
+    if(this.root.querySelector('dialog:modal')||(e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]'))return
+    const stop=this.dock.children[Number(e.key)-1] as HTMLButtonElement|undefined
+    if(stop){
+      e.preventDefault()
+      stop.focus({preventScroll:true})
+      stop.click()
+    }
+  }
+
   constructor(host: HTMLElement, scene: Container, prices: Prices, send: (c: Command) => void) {
     this.scene=scene
     const root=this.root=add(host,'section','places')
@@ -155,6 +173,9 @@ export class Screens {
     for(const name of ['back','cloud','arch','sign','shelf']) {
       root.style.setProperty('--'+name,'url("'+(['sign','shelf'].includes(name)?ui:art)(name)+'")')
     }
+    const wide=host.classList.contains('wide')
+    if(wide)window.addEventListener('keydown',this.shortcut)
+    const away=wide?'translateX(3vh)':below
     let opener:HTMLElement|null,active:HTMLDialogElement|undefined
     function close(){
       const sheet=active
@@ -168,7 +189,7 @@ export class Screens {
       sheet.getAnimations().forEach(a=>a.cancel())
       sheet.inert=true
       sheet.open=true
-      const exit=sheet.animate([{transform:from},{transform:below}],{duration:172,easing:'ease-in',fill:'forwards'})
+      const exit=sheet.animate([{transform:from},{transform:away,opacity:wide?0:1}],{duration:wide?122:172,easing:'ease-in',fill:'forwards'})
       exit.onfinish=exit.oncancel=()=>sheet.remove()
     }
     function show(title:string){
@@ -185,13 +206,19 @@ export class Screens {
         const box=sheet.getBoundingClientRect()
         if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom) close()
       }
-      pull(sheet,close)
+      if(!wide)pull(sheet,close)
       sheet.showModal()
       sound(root,'sheet')
-      if(!still.matches)sheet.animate([{transform:below},{transform:'translateY(-4px)',offset:.8},{transform:'none'}],{duration:234,easing:'cubic-bezier(.16,.76,.32,1)'})
+      if(wide){
+        if(opener?.matches('.arch,.landmark,.lot,.trail')){
+          const spot=opener
+          queueMicrotask(()=>{if(sheet.open)beside(sheet,spot)})
+        }
+        if(!still.matches)sheet.animate([{transform:away,opacity:0},{transform:'translateX(-3px)',opacity:1,offset:.78},{transform:'none'}],{duration:174,easing:'ease-out'})
+      }else if(!still.matches)sheet.animate([{transform:below},{transform:'translateY(-4px)',offset:.8},{transform:'none'}],{duration:234,easing:'cubic-bezier(.16,.76,.32,1)'})
       return sheet
     }
-    this.visit={root,scene,prices,send,close,show,go:to=>send({c:'go',to}),shell:null!}
+    this.visit={wide,root,scene,prices,send,close,show,go:to=>send({c:'go',to}),shell:null!}
   }
 
   private cross(old:Room,next:Room,w:number,h:number){
@@ -263,7 +290,7 @@ export class Screens {
       if(this.arriving?.to!==to){
         const pending={to,ready:false}
         this.arriving=pending
-        void scenery(to,v.shell).then(()=>pending.ready=true)
+        void scenery(to,v.shell,v.wide).then(()=>pending.ready=true)
         root.hidden=false
         root.classList.toggle('waiting',!this.room)
         if(this.room)this.room.root.inert=true
@@ -318,5 +345,5 @@ export class Screens {
     this.root.querySelectorAll('dialog').forEach(d=>d.remove())
     this.root.hidden=true
   }
-  destroy(){this.clear();this.root.remove()}
+  destroy(){window.removeEventListener('keydown',this.shortcut);this.clear();this.root.remove()}
 }

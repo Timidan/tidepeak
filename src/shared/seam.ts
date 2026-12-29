@@ -127,6 +127,7 @@ export interface View {
   start(host: HTMLElement, layout: Layout, prices: Prices, send: (c: Command) => void): Promise<void>;
   frame(prev: GameState, now: GameState, events: GameEvent[], blend: number, dt: number): void;
   resize(): void; destroy(): void;
+  /** The window has room for the dam lying down but shows it upright, or the other way round. */ turned(): boolean;
   /** Everything the title doesn't show. Fights and places wait for it. */ rest(): Promise<unknown>;
   /** A picture of the fight that just ended, for sending: PNG, no larger than 1200 by 1500. */ postcard?(now: GameState): Promise<Blob>;
   /** Fetches a level's pictures ahead of time, so its start is quick. */ warm(layout: Layout): Promise<unknown>;

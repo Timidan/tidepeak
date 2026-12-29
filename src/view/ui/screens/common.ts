@@ -3,7 +3,7 @@ import type { Command, GameState, Prices, Shell } from '../../../shared/seam.ts'
 
 export type Place = Exclude<Shell['screen'],'title'|'fight'>
 export type Visit = {
-  root: HTMLElement, scene: Container, prices: Prices, shell: Shell,
+  wide:boolean, root: HTMLElement, scene: Container, prices: Prices, shell: Shell,
   send: (command:Command)=>void, go: (to:Shell['screen'])=>void,
   close: ()=>void, show: (title:string)=>HTMLElement
 }
@@ -104,4 +104,29 @@ export function shareButtons(parent:HTMLElement,send:Visit['send'],link:boolean)
   if(link){
     const copy=button(row,'Send to a friend',()=>send({c:'share',said:word=>copy.textContent=word}),'','Send link')
   }
+}
+
+// A stop on the climb or a building has room for its sign on the side facing inland.
+export function beside(panel:HTMLElement,spot:HTMLElement){
+  const r=spot.getBoundingClientRect(),right=r.left+r.width/2<innerWidth/2
+  const x=right?r.right+10:r.left-panel.offsetWidth-10
+  panel.style.left=Math.max(12,Math.min(x,innerWidth-panel.offsetWidth-12))+'px'
+  panel.style.top=Math.max(12,Math.min(r.top+(r.height-panel.offsetHeight)/2,innerHeight-panel.offsetHeight-12))+'px'
+  panel.style.translate='none'
+}
+
+export function hint(spot:HTMLElement,title:string,line:string,result:()=>string){
+  const note=add(spot.closest<HTMLElement>('.room')!,'div','waynote')
+  note.hidden=true
+  note.setAttribute('aria-hidden','true')
+  add(note,'strong','warm',title)
+  add(note,'div','',line)
+  const best=add(note,'div','warm')
+  spot.onpointerenter=spot.onfocus=()=>{
+    if(!spot.matches(':hover,:focus-visible'))return
+    best.textContent=result()
+    note.hidden=false
+    beside(note,spot)
+  }
+  spot.onpointerleave=spot.onblur=()=>note.hidden=true
 }

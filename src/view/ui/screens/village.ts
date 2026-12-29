@@ -5,7 +5,7 @@ import { bossOf, RARE, yeti } from '../../../shared/book.ts'
 import type { BuildingKind, TowerKind } from '../../../shared/seam.ts'
 import { makeYeti } from '../../yeti/index.ts'
 import { towerIcon } from '../../towers/index.ts'
-import { add, art, button, keys, picture, sound, still, ui, type Frame, type Visit } from './common.ts'
+import { add, art, button, hint, keys, picture, sound, still, ui, type Frame, type Visit } from './common.ts'
 
 const machines:Partial<Record<BuildingKind,TowerKind>>={noodles:'noodle',porch:'organ',falls:'vault',workshop:'prism'}
 const lots=keys(VILLAGE)
@@ -30,12 +30,14 @@ function shadow(group:Container,x:number,y:number,r:number){
 }
 
 export function village(v:Visit):Frame {
-  const {root,scene}=v
+  const {root,scene,wide}=v
+  const width=wide?1600:road,height=wide?900:600
+  const terrace=[[438,654],[228,599],[253,357],[534,367],[1068,357],[1337,353],[1380,612],[1142,661]]
   const scroller=add(root,'div','scroll lane')
   const street=add(scroller,'div','street')
-  scroller.onwheel=e=>{if(!e.deltaX) scroller.scrollLeft+=e.deltaY}
+  if(!wide)scroller.onwheel=e=>{if(!e.deltaX) scroller.scrollLeft+=e.deltaY}
   const world=scene.addChild(new Container())
-  piece(world,art('shore'),900,600,road,600)
+  piece(world,art(wide?'wide-village':'shore'),width/2,height,width,height)
   let site=-1,siteY=0,elapsed=2
   const purse=add(root,'div','purse ink')
   const source=picture(purse,ui('frost'))
@@ -56,7 +58,7 @@ export function village(v:Visit):Frame {
     const machine=machines[k]
     if(machine) picture(preview,towerIcon(machine,1))
     const images=Array.from(preview.querySelectorAll('img'))
-    if(images.some(i=>!i.complete)){
+    if(!wide&&images.some(i=>!i.complete)){
       sheet.style.visibility='hidden'
       const [slide]=sheet.getAnimations()
       slide?.pause()
@@ -77,27 +79,32 @@ export function village(v:Visit):Frame {
     if(k==='teahouse'||(k==='porch'&&stage)) button(sheet,k==='porch'?'Jukebox':'Captains',()=>v.go(k==='porch'?'jukebox':'captains'),'plank')
   }
   const plots=lots.map((k,i)=>{
-    const x=(i+.5+(i>=4?1:0))*lot,y=base[i]
+    const [x,y]=wide?terrace[i]:[(i+.5+(i>=4?1:0))*lot,base[i]]
     const group=world.addChild(new Container())
     group.position.set(x,y)
     const b=button(street,VILLAGE[k][0],()=>inspect(k),'lot ink','')
-    b.style.left=x/18+'%';b.style.top=y/6+'%'
+    b.style.left=x/(width/100)+'%';b.style.top=y/(height/100)+'%'
+    if(wide)hint(b,...VILLAGE[k],()=>{
+      const stage=v.shell.save.village[k]??0
+      return stage===3?'Fully built':'Stage '+(stage+1)+' · '+v.prices.village[k][stage]+' frost'
+    })
     add(b,'span','',VILLAGE[k][0])
     const lumber=piece(world,art('timber'),x+66,y+5,60+i%3*3)
     const state={stage:-1,group,b,lumber,update:(_dt:number)=>{}}
     return state
   })
   const fountain=world.addChild(new Container())
-  fountain.scale.set(.51)
-  fountain.position.set(road/2-102,184)
+  fountain.scale.set(wide?.64:.51)
+  if(wide)fountain.position.set(672,256)
+  else fountain.position.set(road/2-102,184)
   const drawSpring=basin(fountain,false)
   const door=button(street,'Warm Spring',()=>v.go('spring'),'lot ink','')
-  door.style.left='50%';door.style.top='54%'
+  door.style.left='50%';door.style.top=wide?'48%':'54%'
   add(door,'span','','Warm Spring')
   const {wearing,met,bosses}=v.shell.save
-  if(wearing.includes('koiPond')) piece(world,art('koiPond'),763,387,96)
+  if(wearing.includes('koiPond')) piece(world,art('koiPond'),wide?963:763,wide?441:387,96)
   if(wearing.includes('snowLanterns')){
-    for(const [x,y,s] of [[208,315,55],[573,320,57],[1219,314,60],[1588,316,71]]) piece(world,art('snowLanterns'),x,y,s)
+    for(const [x,y,s] of wide?[[354,419,64],[615,393,57],[1235,424,63],[1490,520,71]]:[[208,315,55],[573,320,57],[1219,314,60],[1588,316,71]]) piece(world,art('snowLanterns'),x,y,s)
   }
   const lanterns=world.addChild(new Container())
   const curls=plots.map(({group},i)=>{
@@ -126,10 +133,10 @@ export function village(v:Visit):Frame {
     for(const part of group.removeChildren()) part.destroy({children:true})
     b.querySelectorAll('img').forEach(a=>a.remove())
     b.classList.toggle('empty',!stage)
-    const size=[121,130,169,190][stage]
+    const size=(wide?[168,174,194,218]:[121,130,169,190])[stage]
     shadow(group,0,-8,size*.42)
     if(!stage){
-      piece(group,art(k+stage),-6,-3,size,100)
+      piece(group,art(k+stage),-6,-3,size,wide?139:100)
       plot.lumber.position.set(group.x-53,group.y+2)
       picture(b,ui('mallet'))
       if(k==='tubs'&&wearing.includes('jadeTubs')) piece(group,art('jadeTubs'),-60,-24,98)
@@ -139,7 +146,7 @@ export function village(v:Visit):Frame {
     const jade=k==='tubs'&&wearing.includes('jadeTubs')
     const house=piece(group,art(jade?'jadeTubs':k+stage),0,0,size)
     const seat=({tubs:0,noodles:1,porch:2} as Partial<Record<BuildingKind,number>>)[k]
-    const guest=seat===undefined?null:yeti(guests[seat])
+    const guest=seat===undefined?null:yeti(guests[seat+(wide?5:0)])
     const occupant=guest&&makeYeti(guest)
     let bowl:Sprite|undefined
     if(occupant){
@@ -228,10 +235,34 @@ export function village(v:Visit):Frame {
     }
   }
   // A short stretch of paving per walker. The rig reads actual travel from its parent.
-  const visitors=guests.slice(guests.length>3?3:0, Math.min(19-bosses.length,3+Math.ceil(Math.sqrt(met.length))))
+  const swimmers=wide?guests.slice(0,5):[]
+  const bathers=swimmers.map((id,i)=>{
+    const guest=makeYeti(yeti(id)!)
+    const x=790+[0,-119,122,-199,203][i],y=[536,519,530,542,526][i]
+    const bath=world.addChild(new Container())
+    bath.position.set(x,y)
+    bath.addChild(guest.root)
+    guest.root.scale.set((95+id%19)/guest.height)
+    guest.root.y=12
+    guest.heat(0)
+    guest.pose('tub',x>800?-1:1)
+    guest.tick(i*.29,0)
+    guest.root.mask=bath.addChild(new Graphics().rect(-100,-180,200,172).ellipse(0,-8,61,10).fill(0xffffff))
+    const wake=bath.addChild(new Graphics().arc(0,0,44,.08,3.04).stroke({color:0xdcffff,width:4}))
+    return (dt:number)=>{
+      guest.tick(dt,0)
+      const u=(clock/(1.6+i*.17)+i*.37)%1
+      wake.scale.set(.76+.53*u,.12+.09*u)
+      wake.alpha=.9*Math.sin(Math.PI*u)
+    }
+  })
+  const visitors=guests.slice(wide?5:guests.length>3?3:0, Math.min(19-bosses.length,3+Math.ceil(Math.sqrt(met.length))))
   const walkers=[...bosses.map(b=>({t:bossOf(b),kind:b})),...visitors.map(id=>({t:yeti(id)!,kind:undefined}))]
-  const crowd=walkers.map(({t,kind},i)=>{
-    const seat=kind?undefined:([0,2,6] as number[])[guests.indexOf(t.id)]
+  // Keep the two walking lanes clear of the pool and the steps to the houses.
+  const paving=[[602,643],[696,650],[791,646],[890,640],[984,646],[649,704],[748,715],[846,712],[943,698],
+    [397,447],[515,436],[1080,430],[1196,444],[247,696],[1349,694]]
+  const crowd=(wide?walkers.slice(0,paving.length):walkers).map(({t,kind},i)=>{
+    const seat=kind?undefined:([0,2,6] as number[])[guests.indexOf(t.id)-(wide?5:0)]
     const guest=makeYeti(t,kind)
     const band=world.addChild(new Container())
     const tall=kind?72+i%4*3:49+t.id%14
@@ -239,10 +270,10 @@ export function village(v:Visit):Frame {
     band.addChild(guest.root)
     guest.root.scale.set(tall/guest.height)
     guest.heat(0)
-    const center=113+Math.round(i*15/Math.max(walkers.length-1,1))*105
+    const center=wide?paving[i][0]:113+Math.round(i*15/Math.max(walkers.length-1,1))*105
     const y=kind?439+15*Math.sin(i*3.7):421+16*Math.sin(i*3.7)
-    band.y=y
-    const path=Math.min(80,Math.max(14,720/walkers.length-29))+t.id%8
+    band.y=wide?paving[i][1]:y
+    const path=wide?16+t.id%9:Math.min(80,Math.max(14,720/walkers.length-29))+t.id%8
     let time=i*1.93
     return (dt:number)=>{
       const attention=elapsed-i*.024
@@ -264,7 +295,7 @@ export function village(v:Visit):Frame {
     }
   })
   const arrows=add(root,'div','along')
-  for(const dir of [-1,1]){
+  if(!wide)for(const dir of [-1,1]){
     const b=button(arrows,dir<0?'Previous building':'Next building',()=>{
       scroller.scrollBy({left:dir*lot*world.scale.x,behavior:still.matches?'instant':'smooth'})
     },'back','‹')
@@ -274,18 +305,21 @@ export function village(v:Visit):Frame {
   let oldSize=0
   return ({shell:{save,spring,wallet}},dt,w,h)=>{
     if(still.matches)dt=0
-    const scale=Math.max(w/road,h/600)
+    const scale=Math.max(w/width,h/height)
     if(oldSize!==scale){
       const first=!oldSize
       oldSize=scale
-      street.style.width=scale*road+'px';street.style.height=scale*600+'px'
-      street.style.top=(h-scale*600)/2+'px'
+      street.style.width=scale*width+'px';street.style.height=scale*height+'px'
+      street.style.top=(h-scale*height)/2+'px'
+      if(wide)street.style.left=(w-scale*width)/2+'px'
       world.scale.set(scale)
-      if(first)scroller.scrollLeft=(scale*road-w)/2
+      if(first&&!wide)scroller.scrollLeft=(scale*road-w)/2
     }
-    left.style.visibility=scroller.scrollLeft<1?"hidden":"visible"
-    right.style.visibility=scroller.scrollLeft+w>=road*scale-1?"hidden":"visible"
-    world.position.set(-scroller.scrollLeft,(h-scale*600)/2)
+    if(!wide){
+      left.style.visibility=scroller.scrollLeft<1?"hidden":"visible"
+      right.style.visibility=scroller.scrollLeft+w>=road*scale-1?"hidden":"visible"
+    }
+    world.position.set(wide?(w-scale*width)/2:-scroller.scrollLeft,(h-scale*height)/2)
     if(balance.textContent!==save.frost+' frost') balance.textContent=save.frost+' frost'
     for(let i=0;i<plots.length;i++){
       const plot=plots[i]
@@ -297,8 +331,9 @@ export function village(v:Visit):Frame {
     const warm=!!wallet&&!!spring?.warm
     drawSpring(dt,warm,spring?.yeti??save.crew[0]??null)
     lanterns.visible=warm
+    clock+=dt
+    for(const tick of bathers)tick(dt)
     if(warm){
-      clock+=dt
       for(let i=0;i<curls.length;i++){
         const x=plots[i].group.x*scale+world.x
         if(x>-170&&x<w+170)curls[i](clock+i*.73,1.14)

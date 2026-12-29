@@ -1,6 +1,7 @@
 import { Assets, Container, Sprite, type Texture } from 'pixi.js'
-import { CELLS, GROUND, STEP, type GameEvent, type GameState, type Layout, type Pt, type Shot } from '../../shared/seam.ts'
+import { CELLS, STEP, type GameEvent, type GameState, type Layout, type Pt, type Shot } from '../../shared/seam.ts'
 import { mix, unit } from '../stage/path.ts'
+import { WORLD, far } from '../stage/wide.ts'
 import type { actors } from '../stage/actors.ts'
 import type { streams } from '../water/index.ts'
 import { terraces } from '../stage/levels.ts'
@@ -82,17 +83,18 @@ export function effects(layout: Layout, river: River) {
     a.age=0;a.life=life;a.x=x;a.y=y;a.r=r;a.low=low
   }
   function roll(dt:number) {
+    const {gx,gy}=WORLD
     for(const a of fronts) {
       if(a.age>=a.life) continue
       const u=unit((a.age+=dt)/a.life),r=a.r*u*(1.57-.57*u)
       const n=r>520?42:18, opacity=unit((1-u)*3)*unit(u*9)
       for(let j=0;j<n;j++){
         const theta=j*6.283185/n, c=Math.cos(theta), s=Math.sin(theta)
-        const x=a.x+r*c,y=a.y+r*s*.6
-        if(x<-130||x>1210||y<0||y>2400) continue
+        const x=a.x+r*c*gx,y=a.y+r*s*gy
+        if(x<-130||x>WORLD.w+130||y<0||y>WORLD.h) continue
         const swell=1+.22*Math.sin(j*13.7+u*7)
-        const w=Math.hypot(s,.6*c)*r*7.8/n
-        swells('crest',x,y,(a.low?24:45)*swell,w*1.86,Math.atan2(s,.6*c),opacity*(a.low?.65:.88))
+        const w=Math.hypot(gx*s,gy*c)*r*7.8/n
+        swells('crest',x,y,(a.low?24:45)*swell,w*1.86,Math.atan2(gx*s,gy*c),opacity*(a.low?.65:.88))
       }
     }
     swells.end()
@@ -485,7 +487,7 @@ export function effects(layout: Layout, river: River) {
         if(e.kind==='corkPlug') mist(x,y,97,.47,.24)
         break
       case 'pickup': {
-        if(e.kind==='vinyl')wave(x,y,Math.hypot(Math.max(x,1080-x),Math.max(y,2400-y)/GROUND),1.55,true)
+        if(e.kind==='vinyl')wave(x,y,far(Math.max(x,WORLD.w-x),Math.max(y,WORLD.h-y)),1.55,true)
         let at=x
         for (const drop of prev.drops) if (Math.hypot(drop.x-x,drop.y-y)<26) {
           at=river.pieces[drop.bed].floatX(x,y,drop.id)
@@ -509,8 +511,8 @@ export function effects(layout: Layout, river: River) {
         for (let i=0;i<(quiet?18:32);i++) {
           const angle=i*2.4, radius=e.r*Math.sqrt(Math.random())
           const d=rainDrop(caster,.42+Math.random()*.25)
-          d.dx=x+radius*Math.cos(angle)-d.x
-          d.dy=y+GROUND*radius*Math.sin(angle)-d.y
+          d.dx=x+WORLD.gx*radius*Math.cos(angle)-d.x
+          d.dy=y+WORLD.gy*radius*Math.sin(angle)-d.y
           d.age=-Math.random()*.12
         }
         break
@@ -526,7 +528,7 @@ export function effects(layout: Layout, river: River) {
       }
       case 'dry': { const w=layout.weirs.find(w=>w.bed===e.bed); if (w) mist(...w.at,98,.36); break }
       case 'nope': spray.emit('waterline','wash',lastX,lastY,90,.24).node.tint=0xff9660; break
-      case 'won': for (const pt of layout.tubs) scatter(pt[0],pt[1]-(layout.id==='cork'?26:0),67,false); break
+      case 'won': for (const pt of layout.tubs) scatter(pt[0],pt[1]-(WORLD.wide||layout.id==='cork'?26:0),67,false); break
       case 'lost': mist(x,y,286,.68); break
       case 'cooled': {
         if(!e.enemy.boss || reduced.matches)break
@@ -726,7 +728,7 @@ export function effects(layout: Layout, river: River) {
         }
         if(k==='cube' && from) {
           start.x=from[0]+(q.tx<from[0]?-1:1)*(28+12*unit((u-.32)*8))
-          start.y=from[1]-(layout.id==='cork'?65:40)-unit((u-.32)*8)*25
+          start.y=from[1]-(WORLD.wide||layout.id==='cork'?65:40)-unit((u-.32)*8)*25
           s.visible=u>=.32
           u=unit((u-.45)/.55)
         }

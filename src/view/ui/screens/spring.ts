@@ -90,11 +90,12 @@ function choose(v:Visit){
 }
 
 export function spring(v:Visit):Frame{
-  const {scene,root}=v
-  const ridge=layer(scene,art('shore'),0,0,3,1)
+  const {scene,root,wide}=v
+  const ridge=layer(scene,art(wide?'wide-spring':'shore'),0,0,3,1)
   const stage=scene.addChild(new Container())
   const draw=basin(stage,true)
-  const title=add(root,'div','spring-title ink')
+  const side=wide?add(root,'div','bath-wall'):root
+  const title=add(side,'div','spring-title ink')
   const heading=add(title,'div','warm','Warm Spring')
   const parked=add(title,'strong'),earned=add(title,'div')
   const field=add(root,'div','spring-field ink')
@@ -106,7 +107,7 @@ export function spring(v:Visit):Frame{
     if(id!==null)refresh=tipJar(v,add(v.show('Your yeti · #'+id),'div'),id)
   },'see-jar warm ink','20% · Your jar')
   jar.hidden=true
-  const foot=add(root,'div','spring-foot ink')
+  const foot=add(side,'div','spring-foot ink')
   const status=add(title,'div','warm')
   status.setAttribute('role','status')
   const actions=add(foot,'div')
@@ -171,12 +172,14 @@ export function spring(v:Visit):Frame{
       }
       refresh?.()
     }
-    const size=Math.max(w/3,h)
-    ridge.setSize(size*3,size)
-    ridge.x=(w-size*3)*.39
-    const scale=Math.max(0,Math.min(w/400,(field.clientHeight-19)/323))
+    const aspect=wide?16/9:3
+    const size=Math.max(w/aspect,h)
+    ridge.setSize(size*aspect,size)
+    ridge.x=(w-size*aspect)*(wide?1:.39)
+    if(wide)ridge.y=(h-size)/2
+    const scale=Math.max(0,Math.min((wide?field.clientWidth:w)/400,(field.clientHeight-19)/323))
     stage.scale.set(scale)
-    stage.position.set((w-400*scale)/2,field.offsetTop+field.clientHeight-19-323*scale)
+    stage.position.set((wide?field.offsetLeft:w/2)-200*scale,field.offsetTop+field.clientHeight-19-323*scale)
     draw(dt,!!s?.warm,s?guest():null,pour)
   }
 }

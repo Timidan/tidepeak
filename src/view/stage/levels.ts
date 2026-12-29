@@ -4,6 +4,7 @@ import pieces from '../yeti/atlas.json'
 import { brush } from '../fx/art.ts'
 import type { streams } from '../water/index.ts'
 import { mix, unit } from './path.ts'
+import { WORLD } from './wide.ts'
 
 const {cos,sin,PI}=Math
 // Mouth, first shelf, then the pool below the tall western face.
@@ -37,7 +38,7 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
   const {spots,id}=layout
   const whirl=id==='whirl'?floor.addChild(new Container()):undefined
   const pool=whirl?.addChild(new Sprite({anchor:.5,visible:false}))
-  if(whirl){whirl.position.set(...spots[0]);whirl.scale.y=.6}
+  if(whirl){whirl.position.set(...spots[0]);whirl.scale.y=WORLD.wide?.66:.6}
   const base=brush(floor,whirl?86:20), top=brush(air,id==='glass'?154:id==='cork'?0:64)
   let tiles:Record<string,Texture>|undefined
   loadDetails(id).then(t=>{tiles=t})
@@ -49,7 +50,7 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
     }
     return {bed,cell,age:0}
   })
-  const point:Pt=[0,0], wet=new Float32Array(layout.pads.length)
+  const {gx,gy}=WORLD, point:Pt=[0,0], wet=new Float32Array(layout.pads.length)
   let time=0, radius=380, angle=0, velocity=0, strike=5
   function reset(){
     for(const p of spotsAt)p.age=0
@@ -114,12 +115,17 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
         }
       }
     }else if(w.k==='drydock'&&art?.rudder){
-      const y=2330-640*w.tide+3*sin(time*3)
-      base('inlet',540,(y+2450)/2,1080,2450-y,0,.65)
-      top(art.waterline,540,y+36,1080,160)
+      const wash=70+640*w.tide-3*sin(time*3), y=2400-wash // the tide climbs with the road: from below, or from the left
+      if(WORLD.wide){
+        base('inlet',(wash-50)/2,WORLD.h/2,WORLD.h,wash+50,PI/2,.65)
+        if(art.tide)top(art.tide,wash-36,WORLD.h/2,160,WORLD.h)
+      }else{
+        base('inlet',540,(y+2450)/2,1080,2450-y,0,.65)
+        top(art.waterline,540,y+36,1080,160)
+      }
       for(let j=0;j<layout.pads.length;j++){
         const [a,b]=layout.pads[j].at
-        if(b>y-15){
+        if(WORLD.wide?a<wash+15:b>y-15){
           wet[j]=1
           top('waterline',a,b-4,163,53,0,.9)
         }else if(wet[j]>0){
@@ -131,7 +137,7 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
           }
         }
       }
-      const a=mix(2.52,4,w.rudder)+.027*sin(time*3)*sin(PI*w.rudder)
+      const a=mix(2.52,4,w.rudder)+(WORLD.wide?PI/2:0)+.027*sin(time*3)*sin(PI*w.rudder)
       const [x,b]=spots[0]
       top(art.rudder,x+77*cos(a)-63*sin(a),b+77*sin(a)+63*cos(a),210,182,a)
     }else if(w.k==='cistern'&&art?.lock){
@@ -150,15 +156,16 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
     }else if(w.k==='whirl'&&pool&&art?.swirl){
       const [x,y]=spots[0]
       pool.texture=art.swirl;pool.visible=true
-      pool.setSize(470,470)
+      const across=WORLD.wide?340:470
+      pool.setSize(across,across)
       if(flowing)pool.rotation=reduced?time:w.turn
       radius+=(300+80*w.ring-radius)*unit(dt*(reduced?20:5))
       for(let j=0;j<46;j++){
         const a=j*PI/23+pool.rotation*.27, c=cos(a),s=sin(a)
         const h=(37+11*sin(a*9-time*4)+5*cos(j*7))*w.power
         const r=radius+4*sin(a*8+time*2)+3*sin(a*15-time*3)
-        const xx=x+r*c, yy=y+.6*r*s
-        base('crest',xx,yy-h*.19,h,Math.hypot(s,.6*c)*radius*.237,Math.atan2(s,.6*c),.86)
+        const xx=x+r*c*gx, yy=y+r*s*gy
+        base('crest',xx,yy-h*.19,h,Math.hypot(gx*s,gy*c)*radius*.237,Math.atan2(gx*s,gy*c),.86)
         if(j%3===1&&flowing){
           const u=(time*1.8+j*.75)%1
           base('splash',xx-19*s*u,yy-14,32,41,a, .63*sin(PI*u))

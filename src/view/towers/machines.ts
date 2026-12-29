@@ -1,5 +1,6 @@
 import { Container, Graphics, type Sprite } from 'pixi.js'
-import { WORLD, type Pt, type Tower } from '../../shared/seam.ts'
+import { type Pt, type Tower } from '../../shared/seam.ts'
+import { WORLD } from '../stage/wide.ts'
 import { part, clamp, ease } from './art.ts'
 import { effect } from './fx.ts'
 

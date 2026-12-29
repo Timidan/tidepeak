@@ -1,4 +1,5 @@
 import type { Command, GameEvent, GameState, LevelId, Screen, TuneKind } from '../shared/seam.ts';
+import { WORLD } from '../view/stage/wide.ts';
 
 /** The band everyone hears from the first level, and the parts that join it as levels are won. */
 const BAND = ['drums', 'bass', 'keys', 'harp', 'air'] as const, LATER = ['bells', 'flute', 'shaker', 'crackle'] as const;
@@ -10,6 +11,9 @@ const DOES: Partial<Record<Command['c'], string>> = { play: 'wood0', learn: 'woo
 const GOES: Record<Screen, string> = { title: 'stair', map: 'stair', fight: 'stair', village: 'door', captains: 'cloth', almanac: 'page0', jukebox: 'brass', stall: 'cloth', spring: 'door', board: 'stair' };
 /** What each mountain does by itself, far off and seldom: a sound, how loud, how fast it plays. */
 const FAR: Record<LevelId, [string, number, number][]> = { cork: [['count', .16, .8], ['snow', .1, .7]], glass: [['shard2', .1, .6], ['glint', .07, .6]], baths: [['gurgle', .16, .7], ['hush', .08, .8]], drydock: [['creak', .1, .7], ['tide', .06, .8]], cistern: [['count', .22, .65], ['dip', .12, .6]], whirl: [['tide', .08, .7], ['gurgle', .1, .5]], cascade: [['stone', .07, .7], ['count', .14, .7]], dam: [['strain', .14, .6], ['thud', .06, .6]] };
+
+/** The two streams run left and right on a phone. On a dam lying down they run above and below, so both are heard in the middle. */
+const bed = (i: number, right: number, left: number) => WORLD.wide ? undefined : i % 2 ? right : left;
 
 /** All sound. Nothing is made or loaded until the first touch, which phones insist on anyway. */
 export class Audio {
@@ -39,10 +43,10 @@ export class Audio {
   sound(on: boolean) { this.on = on; if (this.ctx) this.out.gain.setTargetAtTime(on ? .9 : 0, this.ctx.currentTime, .05); }
   hush(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
 
-  play(name: string, volume = 1, x = 540, rate = 1) {
+  play(name: string, volume = 1, x = WORLD.w / 2, rate = 1) {
     const at = this.meta?.sounds[name]; if (!this.bank || !at || !this.on) return; const ctx = this.ctx!, now = ctx.currentTime, family = name.replace(/\d$/, '');
     if (now - (this.last.get(family) ?? -9) < (GAP[family] ?? .05)) return; this.last.set(family, now);
-    const src = new AudioBufferSourceNode(ctx, { buffer: this.bank, playbackRate: rate }); src.connect(new GainNode(ctx, { gain: volume })).connect(new StereoPannerNode(ctx, { pan: (x - 540) / 900 })).connect(this.out); src.start(now, at[0] + this.shift, at[1]);
+    const src = new AudioBufferSourceNode(ctx, { buffer: this.bank, playbackRate: rate }); src.connect(new GainNode(ctx, { gain: volume })).connect(new StereoPannerNode(ctx, { pan: (x - WORLD.w / 2) / WORLD.w * 1.2 })).connect(this.out); src.start(now, at[0] + this.shift, at[1]);
   }
 
   /** The band follows the fight: brushes and bass come in with a wave, the harp for a boss or a close call, and everything sinks under water while the channel is frozen.
@@ -54,7 +58,7 @@ export class Audio {
     for (const [k, v] of Object.entries(parts)) { const g = this.stems.get(k); if (g) set(g.gain, tunes.includes(k as TuneKind) && !mix.includes(k as TuneKind) ? 0 : v, juke ? .12 : .7); }
     set(this.tone.frequency, s.water.frozen > 0 || s.shell.paused ? 620 : 18000, .15);
     const flow = (i: number) => { let v = 0; for (const c of s.water.beds[i] ?? []) v += Math.min(1.5, c); return v / 48; }, l = flow(0), r = flow(1);
-    set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, (r - l) * .5, .5);
+    set(this.stream!.gain.gain, s.water.frozen > 0 ? 0 : Math.min(.4, .12 + .22 * (l + r)), .3); set(this.stream!.pan.pan, WORLD.wide ? 0 : (r - l) * .5, .5);
   }
   /** The player did something. In the fight the rules answer a moment later with a sound of their own, so the button that asked stays quiet. */
   did(c: Command) { const name = c.c === 'go' ? GOES[c.to] : DOES[c.c]; if (c.c !== 'sound') this.spoke = performance.now(); if (name) this.play(name, .32); }
@@ -65,13 +69,13 @@ export class Audio {
   /** The small things water and wood do without being told. */
   private small(s: GameState) {
     const w = this.was, paid = s.shell.paying === 'sent'; if (paid && !w.paid) this.play('coins', .5); w.paid = paid; if (s.phase === 'wave') w.stars = 0; if (s.shell.title || s.shell.screen !== 'fight' || s.shell.paused) return;
-    if (s.phase === 'calm' && s.wave + s.towers.length > 0 && s.shell.mode !== 'lesson') { const left = Math.ceil(s.countdown); if (left !== w.count && left > 0 && left < 4) this.play('count', .3, 540, 1.12 - .06 * left); w.count = left; }
+    if (s.phase === 'calm' && s.wave + s.towers.length > 0 && s.shell.mode !== 'lesson') { const left = Math.ceil(s.countdown); if (left !== w.count && left > 0 && left < 4) this.play('count', .3, undefined, 1.12 - .06 * left); w.count = left; }
     [...s.valves, ...s.weirs].forEach((v, i) => { if (v.ready <= 0 && (w.ready[i] ?? 0) > 0) this.play('rest', .2); w.ready[i] = v.ready; });
     s.weirs.forEach((g, i) => { const brim = g.closed && s.water.beds.some(b => { let n = 0; for (const c of b) if (c > 2.6) n++; return n > 7; }); if (brim && !w.full[i]) this.play('strain', .4); w.full[i] = brim; });
     for (const t of s.towers) { const p = w.power.get(t.id) ?? 0; if (t.kind === 'siphon' && p > .25 && t.power <= .25 && s.phase === 'wave') this.play('gurgle', .3, t.x); w.power.set(t.id, t.power); }
     if (s.captain.pop >= 1 && w.pop < 1) this.play('brim', .4); w.pop = s.captain.pop;
     const n = s.shell.lesson?.n ?? 0; if (n && n !== w.lesson) this.play('dip', .4); w.lesson = n || w.lesson;
-    if (s.t > w.far || w.far > s.t + 30) { const all = FAR[s.shell.level], [name, v, rate] = all[Math.floor(Math.random() * all.length)]; if (w.far <= s.t) this.play(name, v, Math.random() < .5 ? 60 : 1020, rate); w.far = s.t + 9 + Math.random() * 12; }
+    if (s.t > w.far || w.far > s.t + 30) { const all = FAR[s.shell.level], [name, v, rate] = all[Math.floor(Math.random() * all.length)]; if (w.far <= s.t) this.play(name, v, WORLD.w * (Math.random() < .5 ? .06 : .94), rate); w.far = s.t + 9 + Math.random() * 12; }
   }
   private hear(e: GameEvent, s: GameState) {
     const pick = (n: number) => Math.floor(Math.random() * n), near = () => .94 + Math.random() * .12;
@@ -88,8 +92,8 @@ export class Audio {
       case 'cooled': this.play('cooled' + pick(6), .6, e.enemy.x); break;
       case 'evaporate': this.play('steam', .5, e.x, near()); break; case 'snow': this.play('snow', .5, e.x); break;
       case 'build': case 'upgrade': case 'sell': case 'slot': this.play(e.e, .8, e.x); break;
-      case 'valve': this.play('valve', .9, e.bed % 2 ? 760 : 320); break; case 'weir': this.play('weir', .8, e.bed % 2 ? 860 : 220); break;
-      case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), e.bed % 2 ? 860 : 220); break;
+      case 'valve': this.play('valve', .9, bed(e.bed, 760, 320)); break; case 'weir': this.play('weir', .8, bed(e.bed, 860, 220)); break;
+      case 'burst': this.play('burst', Math.min(1, .45 + e.volume / 40), bed(e.bed, 860, 220)); break;
       case 'leak': this.play('leak', .9); break; case 'offer': this.play('card', .5); break; case 'card': this.play('card', .8); break;
       case 'wave': this.play('wave', .6); break; case 'pop': this.play(({ lofi: 'pop', tashi: 'hush', bram: 'stampede', sora: 'bell0', kael: 'valve', mina: 'kettle' } as const)[e.captain], 1, e.x, e.captain === 'mina' ? .7 : 1); if (e.captain !== 'lofi') this.play('splash2', .6, e.x); break; case 'pickup': this.play(e.kind === 'vinyl' ? 'vinyl' : 'pickup', .8, e.x); break;
       case 'nope': this.play('nope', .5); break; case 'freeze': case 'cork': case 'boss': case 'won': case 'lost': this.play(e.e, 1); break;

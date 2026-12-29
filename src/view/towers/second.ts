@@ -1,5 +1,6 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
-import { WORLD, type Pt, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { type Pt, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { WORLD } from '../stage/wide.ts'
 import { clamp, ease, part } from './art.ts'
 import { effect } from './fx.ts'
 import { towerStates, type Move } from './states.ts'

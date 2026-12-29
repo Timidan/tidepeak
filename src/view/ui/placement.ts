@@ -1,7 +1,7 @@
-import { CELLS, WORLD, type Command, type GameState, type Layout, type Pt, type SupplyKind, type TrapKind } from '../../shared/seam.ts'
+import { CELLS, type Command, type GameState, type Layout, type Pt, type SupplyKind, type TrapKind } from '../../shared/seam.ts'
 import { SUPPLIES, TOWERS, TRAPS } from '../../shared/names.ts'
-import { far } from '../../sim/line.ts'
 import { centerY, path } from '../stage/path.ts'
+import { WORLD, far, fit } from '../stage/wide.ts'
 
 export type Item = SupplyKind | TrapKind
 export const supply = (kind:Item):kind is SupplyKind=>kind in SUPPLIES
@@ -20,8 +20,8 @@ export function available(kind:Item,s:GameState,layout:Layout) {
 
 // The ink and the hit map come from the same valid points. A touch picks
 // the closest one, a keyboard user can step along the chalk marks.
-export function placement(m:HTMLElement,kind:Item,s:GameState,layout:Layout,send:(c:Command)=>void) {
-  const w=m.clientWidth,h=m.clientHeight,scale=Math.min(w/WORLD.w,h/WORLD.playH)
+export function placement(m:HTMLElement,kind:Item,s:GameState,layout:Layout,send:(c:Command)=>void,cancel:()=>void) {
+  const w=m.clientWidth,h=m.clientHeight,scale=fit(w,h)
   const channel=kind==='portableWeir'||kind==='iceGrate'
   const single=kind==='corkPlug'||kind==='glacierMirror'
   const where=kind==='corkPlug'?(layout.id==='dam'?'crack':'vent'):kind==='glacierMirror'?'machine':channel?'channel':'road'
@@ -62,7 +62,7 @@ export function placement(m:HTMLElement,kind:Item,s:GameState,layout:Layout,send
       if (kind==='iceGrate' && (at<2||at>=CELLS-1)) continue
       if (!channel && kind!=='bucketBrigade' && (f<.04||f>.93)) continue
       const [x,y]=route.at(f)
-      if (!supply(kind)&&s.traps.some(t=>far(t.x,t.y,x,y)<105)) {last=undefined;continue}
+      if (!supply(kind)&&s.traps.some(t=>far(t.x-x,t.y-y)<105)) {last=undefined;continue}
       const cmd:Command=kind==='portableWeir'?{c:'supply',kind,bed,at}:supply(kind)?{c:'supply',kind,x,y}:{c:'trap',kind,x,y}
       point([x,y],cmd,`${where} ${bed+1}, ${Math.round(f*100)}%`)
     }
@@ -78,6 +78,7 @@ export function placement(m:HTMLElement,kind:Item,s:GameState,layout:Layout,send
       if (d<best) {best=d;selected=p.cmd}
     }
     if (selected) send(selected)
+    else if (WORLD.wide) cancel()
   }
   return 'Tap a '+where
 }

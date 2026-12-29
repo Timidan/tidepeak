@@ -11,10 +11,11 @@ const legends=Object.values(BOSS_IDS)
 const rare=[...legends,...RARE]
 // These never leave their ice, so there is nobody to meet.
 const iced=(id:number)=>yeti(id)?.one==='Frozen Yeti'
-const perPage=12
+
 
 export function almanac(v:Visit):Frame {
-  const {root,shell:{save}}=v
+  const {root,wide,shell:{save}}=v
+  const perPage=wide?24:12
   const met=new Set(save.met)
   for(const k of save.bosses)if(BOSS_IDS[k])met.add(BOSS_IDS[k])
   // The game only appends to met. Keep one bookmark on the phone, no second collection.
@@ -22,14 +23,14 @@ export function almanac(v:Visit):Frame {
   const mine=Array.from(met).reverse()
   keep.set('folio',String(save.met.length))
   const desk=add(root,'div','desk')
-  desk.style.backgroundImage='url('+art('tea')+')'
+  if(!wide)desk.style.backgroundImage='url('+art('tea')+')'
   const folio=add(desk,'div','folio interior')
-  folio.style.backgroundImage='url('+art('folio')+')'
+  folio.style.backgroundImage='url('+art(wide?'wide-almanac':'folio')+')'
   const tabs=add(folio,'div','indexes')
   const pages=add(folio,'div','pages')
   let leaf=add(pages,'div','leaf')
   const foot=add(folio,'div','indexes')
-  const find=add(desk,'form','row lookup')
+  const find=add(wide?folio:desk,'form','row lookup')
   const num=add(find,'input')
   num.type='number';num.inputMode='numeric';num.min='1';num.max=String(COUNT);num.required=true
   num.placeholder='Yeti 1 – 5,555';num.setAttribute('aria-label','Yeti number')
@@ -69,6 +70,7 @@ export function almanac(v:Visit):Frame {
     const t=yeti(id)
     const boss=bosses.find(k=>BOSS_IDS[k]===id)
     const sheet=v.show(id?'Yeti #'+id:BOSSES.dam[0])
+    if(wide)sheet.classList.add('entry')
     const seen=met.has(id)||iced(id)||!!boss&&save.bosses.includes(boss)
     if(!seen)add(sheet,'p','','Not met yet')
     const head=add(sheet,'div','headshot')
@@ -100,7 +102,9 @@ export function almanac(v:Visit):Frame {
     const total=Math.max(1,Math.ceil(count/perPage))
     if(n<0||n>=total)return
     const initial=!leaf.childElementCount
-    if(!initial&&!still.matches){
+    if(wide&&!initial&&!still.matches){
+      leaf.animate([{transform:'translateX('+(n<page?'-':'')+'2vh)',opacity:.5},{transform:'none',opacity:1}],{duration:145,easing:'ease-out'})
+    }else if(!initial&&!still.matches){
       pages.querySelector('[inert]')?.remove()
       const old=leaf,forward=n>=page
       leaf=add(pages,'div','leaf')

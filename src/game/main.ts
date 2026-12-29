@@ -5,6 +5,7 @@ import { GOODS, LEVELS, SUPPLIES, TOWERS, TRAPS } from '../shared/names.ts';
 import { PRICES } from '../sim/data.ts';
 import { Sim, type Player, type Setup } from '../sim/sim.ts';
 import { view } from '../view/index.ts';
+import { WORLD, wideEvent, wideState } from '../view/stage/wide.ts';
 import { loadOnes } from '../view/yeti/index.ts';
 import { Audio } from './audio.ts';
 import { finish, keep, open, raise, reached, store, tour } from './save.ts';
@@ -147,7 +148,7 @@ function frame(time: number) {
   chase();
   while (spare >= STEP && (!duo || !friend || friend.ahead(sim.steps) > 0)) {
     spare -= STEP; if (duo && friend) { friend.check(sim.steps, () => sim.mark()); sim.step(friend.taps(sim.steps)); } else if (film) { const next = film.log.find(l => l[0] >= sim.steps)?.[0] ?? film.steps; if (!now.wave && !now.towers.length) while (sim.steps < next - 30) sim.step(); /* nobody watches someone think */ const at = sim.steps; sim.step(film.log.filter(l => l[0] === at).map(l => [l[1], l[2]] as const)); if (sim.steps > film.steps + 30) send({ c: 'go', to: 'map' }); /* recorded under older rules */ } else { const me = duo?.who ?? 0; sim.step(waiting.map(c => [c, me] as const)); waiting = []; } events.push(...sim.events); prev = now; now = snapshot();
-    if (film) { if (now.phase === 'won' || now.phase === 'lost') shell.reward = film.reward && { ...film.reward, frost: 0, machines: [], tune: null }; } else for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
+    if (film) { if (now.phase === 'won' || now.phase === 'lost') shell.reward = film.reward && { ...film.reward, frost: 0, machines: [], tune: null }; } else for (const e of sim.events) { if (e.e === 'cooled' && e.enemy.yeti.id && !save.met.includes(e.enemy.yeti.id)) save.met.push(e.enemy.yeti.id); if (e.e === 'cooled' && e.enemy.boss && shell.mode !== 'lesson' && !save.bosses.includes(e.enemy.kind as BossKind)) save.bosses.push(e.enemy.kind as BossKind);
       if (e.e === 'won' || e.e === 'lost') shell.reward = finish(save, { mode: shell.mode, level: shell.level, won: e.e === 'won', lives: now.lives, wave: now.wave, score: now.score, cards: now.cards, today: shell.today }); if (e.e === 'won' || e.e === 'lost') tape(); if (e.e === 'won') warm(); }
     if (!duo && sim.events.some(e => e.e === 'lost' || (e.e === 'cooled' && e.enemy.boss))) drag = 1;
     if (rival?.tape.day === shell.today.day && !film && shell.mode === 'daily' && prev.phase === 'wave' && now.phase !== 'wave') shell.rival = { ...shell.rival!, gap: now.score - (rival.marks[now.wave] ?? rival.sim.look().score) };
@@ -155,13 +156,17 @@ function frame(time: number) {
   }
   if (shell.screen === 'fight' && !shell.title && !shell.paused) shell.lesson = film ? null : school.look(now, plan(shell.level), events);
   shell.wallets = wallet.names(); shell.selling = wallet.selling(); now.shell = { ...shell }; const beat = audio.beat(); if (beat !== null) prev.beat = now.beat = beat;
-  view.frame(prev, now, events, spare / STEP, shell.paused ? 0 : dt * shell.speed); audio.frame(now, events); events = [];
+  view.frame(prev, now, events, spare / STEP, shell.paused ? 0 : dt * shell.speed); WORLD.wide ? audio.frame(wideState(now, prev), events.map(wideEvent)) : audio.frame(now, events); events = [];
 }
 const host = document.getElementById('game')!;
 if (new URLSearchParams(location.search).has('tour')) shell.tour = tour(save);
 fresh(); shell.tapes = { last: false, daily: !!dailyTape(), send: window.top === window }; meet(unpack(new URLSearchParams(location.hash.slice(1)).get('run')), true); if (!rival) meet(unpack(keep.get('rival')));
+/** Someone new is being introduced: the fight slows for that long. Never while a friend or a recording keeps the time. */
+host.addEventListener('tidepeak:meet', e => { audio.play('hammer', .6); if (!duo && !film) drag = Math.max(drag, Math.min(3, (e as CustomEvent<number>).detail)); });
 host.addEventListener('tidepeak:replay', e => { e.preventDefault(); send({ c: 'again' }); });
 addEventListener('pointerdown', () => void audio.start(), { once: true });
+/** A window pulled into another shape gets the dam the other way up, once it has settled. The fight waits and goes on where it was. */
+let settling = 0; addEventListener('resize', () => { clearTimeout(settling); settling = window.setTimeout(() => { if (ready && view.turned()) void behind(LEVELS[drawn][0], async () => { if (!view.turned()) return; ready = false; await view.start(host, plan(drawn), PRICES, send); ready = true; }); }, 400); });
 host.addEventListener('click', e => { const b = (e.target as Element).closest?.('button'); if (b) audio.press(b); });
 host.addEventListener('animationstart', e => audio.told(e.animationName)); host.addEventListener('tidepeak:shard', () => audio.told('shard'));
 document.addEventListener('visibilitychange', () => { audio.hush(document.hidden); last = performance.now(); });
@@ -180,4 +185,5 @@ if (import.meta.env.DEV) Object.assign(window, { tide: { skip(wave: number) { fr
   until(phase: string, idle = false) { const s = (sim as any).s; if (idle) { (sim as any).towers.length = 0; s.lives = 2; }
     for (let n = 0; n < 60000 && s.phase !== phase; n++) { if (phase === 'won') s.lives = 20; sim.step(s.phase === 'cards' ? [{ c: 'card', pick: 0 }] : n % 150 || idle ? [] : [{ c: 'valve', valve: 0 }]); } prev = now = snapshot(); return s.phase + ' ' + s.wave; },
   /** leaves the last moment of a level to the game itself, so the win and its rewards are the real ones */ win() { const s = (sim as any).s; this.skip(s.waves || 12); (sim as any).queue.length = 0; (sim as any).enemies.length = 0; s.phase = 'wave'; return s.wave; },
+  /** the practice from one of its later steps, with both sprayers standing */ async lesson(step: number) { await climb('cork', 'lesson'); for (const pad of [0, 3]) sim.step([{ c: 'build', pad, kind: 'siphon' }]); sim.step([{ c: 'valve', valve: 0 }]); (school.practice as any).go(step); },
   /** opens any level as if everything had been earned */ all() { if (!shell.tour) send({ c: 'tour' }); }, open: climb, save, sim: () => sim, look: () => now, send, audio } });

@@ -13,7 +13,7 @@ export function postLabel(state:Shell['posting']){
 
 export function board(v:Visit):Frame{
   const wall=add(v.root,'div','notice ink')
-  wall.style.backgroundImage='url('+art('shore')+')'
+  wall.style.backgroundImage='url('+art(v.wide?'wide-board':'shore')+')'
   add(wall,'h2','','Today’s board')
   const stand=add(wall,'div','stand')
   const ranks=add(stand,'div','ranks')

@@ -1,6 +1,8 @@
 import { Container, Geometry, Mesh, Shader, type Texture } from 'pixi.js'
 import { CELLS, TRUNK_CELLS, type GameState, type Layout, type Pt } from '../../shared/seam.ts'
 import { mix, path, unit } from '../stage/path.ts'
+import { WORLD } from '../stage/wide.ts'
+import traced from '../levels/beds.json'
 import cork from '../levels/cork.json'
 import fragment from './stream.frag?raw'
 
@@ -22,9 +24,14 @@ void main(){
 // Heights where each level's painting drops a step, written with the painting.
 const drops = import.meta.glob<typeof cork>('../levels/*.json',{eager:true,import:'default'})
 
+/** Where each plate in the water was really painted: how far right of its spot, and half its width. */
+export const plates = (id:string)=>(traced as Record<string,number[][][]>)[id].at(-1)!
+
 export function streams(layout: Layout, flowMap: Texture) {
   const roads = layout.roads.map(path)
-  const falls = drops['../levels/'+layout.id+'.json'] ?? {ledges:[],trunk:[]}
+  const falls = !WORLD.wide && drops['../levels/'+layout.id+'.json'] || {ledges:[],trunk:[]}
+  // Lying down, the stream keeps to the painted beds (tools/wide.py) and runs beneath the plates, which are laid over it.
+  const beds = WORLD.wide ? (traced as Record<string,number[][][]>)[layout.id] : undefined
   const root = new Container()
   flowMap.source.addressMode = 'mirror-repeat'
   flowMap.source.autoGenerateMipmaps = true
@@ -41,7 +48,7 @@ export function streams(layout: Layout, flowMap: Texture) {
     const joins = bed===undefined || layout.valves.some(v=>v.from===bed)
     const crossed = bed===undefined ? [] : roads.filter((_,road)=>!layout.over.some(([r,c])=>r===road && c===bed))
     const gate = weir<0 ? -1 : route.nearest(...layout.weirs[weir].at).f
-    const pads = layout.pads.filter(p=>p.bed===bed && p.kind==='water')
+    const plates = layout.pads.filter(p=>p.bed===bed && p.kind==='water'), pads = beds ? [] : plates, trace = beds?.[bed ?? layout.channels.length]
     // Lip positions in ground.webp. Travel time compresses at each slow pool,
     // stretches down each chute. Rows continue beyond the last simulation cell.
     const ledges = bed===undefined ? falls.trunk : falls.ledges[bed] ?? []
@@ -57,7 +64,15 @@ export function streams(layout: Layout, flowMap: Texture) {
       let nx = (d-b)/(.6*len), ny = -.6*(c-a)/len
       const ford = crossed.reduce((w,road)=>Math.max(w,unit((87-road.nearest(x,y).distance)/54)),0)
       let fall = 0, roll = 0, split = 0, inner = 0
-      let outer = 31 + ford*13
+      let outer = 31 + ford*13, bank = 25
+      if (trace) {
+        const at = f*(trace.length-1), k = Math.min(trace.length-2,Math.floor(at)), l = Math.hypot(c-a,d-b)
+        const middle = mix(trace[k][0],trace[k+1][0],at-k)
+        nx = (d-b)/l; ny = (a-c)/l
+        x += nx*middle; y += ny*middle
+        outer = mix(trace[k][1],trace[k+1][1],at-k)-1
+        bank = 9
+      }
       for (const lip of ledges) {
         fall = Math.max(fall,unit(1-Math.abs(y-lip-8)/26))
         roll = Math.max(roll,unit(1-Math.abs(y-lip-22)/14))
@@ -76,14 +91,22 @@ export function streams(layout: Layout, flowMap: Texture) {
         outer = Math.max(outer,Math.min(75,Math.max(inner+12,75*Math.sqrt(Math.max(0,1-(dy/54)**2)))))
         roll = Math.max(roll,unit(1-Math.abs(dy+46)/18),.8*unit(1-Math.abs(dy-48)/21))
       }
-      if (bed===undefined) {
+      if (bed===undefined && !trace) {
         // Cork's arch opens a little to the right of the line of the spillway.
         if (layout.id==='cork') x += 7*Math.sin(f*Math.PI) - 2*(1-f)
         outer -= 10*unit(1-f*6)
         ny *= unit(f*6)
       }
       if (bed!==undefined) roll = Math.max(roll,.67*unit(1-Math.abs(f*route.length-76)/28))
-      if (extra) {
+      if (extra && trace) {
+        // Through the stone mouth, then over the edge.
+        const over = unit(extra/72)*Math.PI/2
+        x -= 47*Math.sin(over)
+        y += 13*Math.sin(over)+Math.max(0,extra-34)
+        nx = Math.sin(over); ny = Math.cos(over)
+        fall = unit(extra/50)
+        outer += extra*.06
+      } else if (extra) {
         x -= 8*unit(extra/85)
         y += extra
         ny *= 1-unit(extra/35)
@@ -96,9 +119,9 @@ export function streams(layout: Layout, flowMap: Texture) {
       travel += (extra?10:route.length/rows)/rate
       // The extra margin above the ordinary bed allows for a rising head.
       for (const sign of [-1,1]) for (const edge of [0,1]) {
-        const w = sign*(edge ? outer+(1-split)*25 : inner)
+        const w = sign*(edge ? outer+(1-split)*bank : inner)
         positions.push(x+w*nx,y+w*ny)
-        span.push(sign*edge*(1+25*(1-split)/(outer-inner)),travel,fall,ford)
+        span.push(sign*edge*(1+bank*(1-split)/(outer-inner)),travel,fall,ford)
         banks.push(split,roll,(f-gate)*n,extra/252)
       }
       const k = start+i*4
@@ -153,7 +176,9 @@ export function streams(layout: Layout, flowMap: Texture) {
       }
       return x
     }
-    return {route,gate,ledges,levels,update,floatX}
+    /** A flask goes under a plate with the stream. */
+    const under = (x:number)=>!!beds && plates.some(p=>Math.abs(x-p.at[0])<66)
+    return {route,gate,ledges,levels,update,floatX,under}
   }
   const pieces = [...layout.channels.map(strip),strip(layout.trunk)]
   const data=new Float32Array(span.length)

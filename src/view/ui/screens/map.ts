@@ -3,17 +3,17 @@ import { makeCaptain } from '../../yeti/index.ts'
 import { BOSSES, LEVELS } from '../../../shared/names.ts'
 import { CLIMBS } from '../../../sim/climbs.ts'
 import type { BossKind, CaptainKind, LevelId, Mode, Save } from '../../../shared/seam.ts'
-import { add, art, button, keys, picture, place, shareButtons, sound, still, ui, type Frame, type Visit } from './common.ts'
+import { add, art, button, hint, keys, picture, place, shareButtons, sound, still, ui, type Frame, type Visit } from './common.ts'
 
 const route=keys(LEVELS)
 // Anchors on the winding stair, in the painting's 350 x 1050 sketch.
-const gates=[[118,851],[122,685],[197,568],[96,482],[176,412],[153,319],[191,246],[172,140]]
+const phoneGates=[[118,851],[122,685],[197,568],[96,482],[176,412],[153,319],[191,246],[172,140]]
 const trips={daily:'Daily run',endless:'Endless glacier',expedition:'Weekly expedition',together:'Play with a friend'}
 const detours=[[257,756],[274,372],[81,78],[260,913]]
 
 
-const landings=[[74,863],[87,665],[232,565],[57,473],[213,406],[111,310],[217,235],[133,132]]
-const bends=[
+const phoneLandings=[[74,863],[87,665],[232,565],[57,473],[213,406],[111,310],[217,235],[133,132]]
+const phoneBends=[
   [[110,844],[138,817],[168,769],[174,721],[141,695]],
   [[88,651],[112,629],[164,606],[214,587]],
   [[218,538],[152,512],[87,497]],
@@ -23,14 +23,28 @@ const bends=[
   [[200,211],[151,196],[182,163]]
 ]
 const falls=[[221,109,12,34],[262,110,12,33],[286,106,8,27],[254,181,6,20],[263,355,10,32],[269,561,6,46],[55,201,10,15],[153,224,19,18],[126,250,16,11]]
+// Coordinates on the 800 × 450 panorama. Feet land on the treads, just outside each arch.
+const ridge=[[153,343],[228,286],[311,264],[362,229],[444,205],[565,180],[527,125],[638,91]]
+const steps=[[125,355],[201,295],[294,277],[341,250],[419,239],[544,205],[518,151],[611,96]]
+const turns=[
+  [[148,351],[174,344],[193,332],[190,320],[170,308],[177,297]],
+  [[221,291],[244,285],[268,282]],
+  [[313,276],[336,270],[350,262]],
+  [[361,242],[381,240],[400,240]],
+  [[439,235],[444,220],[466,212],[491,209],[519,208]],
+  [[563,198],[567,184],[551,174],[532,166]],
+  [[536,141],[562,135],[590,133],[616,133],[640,130],[647,120],[630,110]]
+]
+const sights=[[100,300],[245,308],[264,241],[392,204],[468,176],[617,161],[562,103],[710,83]]
 let previous:Save['stars']|undefined
 export function remember(stars:Save['stars']){previous??={...stars}}
 
 // The stair scrolls with the browser. Trace the captain's actual joints into a small
 // canvas on that scroll layer, then leave the last drawing alone at the landing.
-function climb(land:HTMLElement,kind:CaptainKind,index:number,walk:boolean){
+function climb(land:HTMLElement,kind:CaptainKind,index:number,walk:boolean,wide:boolean){
+  const [landings,bends,gates]=wide?[steps,turns,ridge]:[phoneLandings,phoneBends,phoneGates]
   const [x,y]=landings[index]
-  const tile=place(add(land,'canvas','guide'),x/3.5,y/10.5)
+  const tile=place(add(land,'canvas','guide'),x/(wide?8:3.5),y/(wide?4.5:10.5))
   tile.width=tile.height=164
   const ctx=tile.getContext('2d')!
   const actor=makeCaptain(kind)
@@ -62,7 +76,7 @@ function climb(land:HTMLElement,kind:CaptainKind,index:number,walk:boolean){
     actor.root.position.set(px,py)
     actor.act(u>0&&u<1?'walk':'idle',t,face)
     actor.tick(dt)
-    tile.style.transform='translate('+((px-x)/.74)+'%,'+((py-y)/.74)+'%)'
+    tile.style.transform='translate('+((px-x)/(wide?.5:.74))+'%,'+((py-y)/(wide?.5:.74))+'%)'
     ctx.clearRect(0,0,164,164)
     ctx.save()
     ctx.translate(82,150)
@@ -77,7 +91,8 @@ function climb(land:HTMLElement,kind:CaptainKind,index:number,walk:boolean){
 }
 
 export function map(v:Visit):Frame {
-  const {root,shell:{save,today}}=v
+  const {wide,root,shell:{save,today}}=v
+  const gates=wide?ridge:phoneGates,dx=wide?8:3.5,dy=wide?4.5:10.5
   const current=route.find(id=>!save.stars[id])??'dam'
   const before=previous??save.stars,at=route.indexOf(current)
   const won=v.shell.reward?.stars&&!v.shell.watching&&!still.matches?v.shell.level:null
@@ -86,11 +101,11 @@ export function map(v:Visit):Frame {
   const scroll=add(root,'div','ascent scroll')
   const land=add(scroll,'div','mountain')
   scroll.style.backgroundImage="url("+art("horizon")+")"
-  scroll.style.setProperty('--mountain','url("'+art('ascent')+'")')
+  scroll.style.setProperty('--mountain','url("'+art(wide?'wide-ascent':'ascent')+'")')
   const canvas=add(land,'canvas','spray')
-  canvas.width=350;canvas.height=1050
+  canvas.width=wide?800:350;canvas.height=wide?450:1050
   const ctx=canvas.getContext('2d')!
-  const guide=climb(land,save.captain,at,reveal)
+  const guide=climb(land,save.captain,at,reveal,wide)
   const story:Animation[]=[]
   const tell=(el:HTMLElement,keys:Keyframe[],delay:number,duration:number)=>{
     const motion=el.animate(keys,{delay,duration,fill:'backwards',easing:'ease-out'})
@@ -174,18 +189,23 @@ export function map(v:Visit):Frame {
   route.forEach((id,i)=>{
     const [x,y]=gates[i],locked=i>0&&!save.stars[route[i-1]]
     if(reveal&&id===current){
-      const bank=place(add(land,'i','mist clearing'),x/3.5,y/10.5)
+      const bank=place(add(land,'i','mist clearing'),x/dx,y/dy)
       tell(bank,[{opacity:.98},{opacity:.86,transform:'translate(15%,-8%)',offset:.46},{opacity:0,transform:'translate(74%,-36%)'}],1150,473)
     }
-    if(locked){
+    if(locked&&!wide){
       const cloud=place(add(land,'i','mist'),i%2?74:23,y/10.5-4)
       cloud.style.transform='scale('+(i%2?-1:1)+','+(.68+i*.05)+')'
     }
-    const [a,b]=[[19,782],[71,643],[22,558],[74,457],[21,373],[74,284],[29,199],[72,81]][i]
-    const spot=place(button(land,"Visit "+LEVELS[id][0],()=>level(id,i,locked),"landmark",""),a,b/10.5)
+    const [a,b]=wide?sights[i]:[[19,782],[71,643],[22,558],[74,457],[21,373],[74,284],[29,199],[72,81]][i]
+    const spot=place(button(land,"Visit "+LEVELS[id][0],()=>level(id,i,locked),"landmark",""),wide?a/dx:a,b/dy)
     spot.tabIndex=-1;spot.setAttribute("aria-hidden","true")
     const gate=button(land,LEVELS[id][0],()=>level(id,i,locked),'arch '+(locked?'shut':save.stars[id]?'lit':'hot'),String(i+1))
-    place(gate,x/3.5,y/10.5)
+    place(gate,x/dx,y/dy)
+    if(wide){
+      const result=()=>{const n=save.stars[id]??0;return '★'.repeat(n)+'☆'.repeat(3-n)}
+      for(const target of [gate,spot])hint(target,...LEVELS[id],result)
+      if(locked)add(gate,'i','padlock')
+    }
     if(save.stars[id]) {
       const row=add(gate,'span','chimes')
       for(let j=0;j<3;j++){
@@ -196,7 +216,7 @@ export function map(v:Visit):Frame {
     } else if(!locked) {
       for(let j=0;j<3;j++) add(gate,'i','vapour')
       const name=add(gate,'span','next',LEVELS[id][0])
-      if(x<104)name.style.translate='12% 0'
+      if(!wide&&x<104)name.style.translate='12% 0'
       if(reveal){
         const dark=add(gate,'i','unlit')
         tell(dark,[{opacity:1},{opacity:0}],1590,145)
@@ -205,13 +225,13 @@ export function map(v:Visit):Frame {
     }
   })
   keys(trips).forEach((mode,i)=>{
-    const [x,y]=detours[i]
-    place(button(land,trips[mode],()=>trip(mode),'trail'),x/3.5,y/10.5)
+    const [x,y]=wide?[[123,166],[379,110],[682,277],[576,336]][i]:detours[i]
+    place(button(land,trips[mode],()=>trip(mode),'trail'),x/dx,y/dy)
   })
-  place(button(land,'Practice',()=>v.send({c:'learn'}),'trail practice'),21,88)
+  place(button(land,'Practice',()=>v.send({c:'learn'}),'trail practice'),wide?14:21,wide?48:88)
   let width=0,height=0,t=0
   return (_,dt,w,h)=>{
-    if(width!==w||height!==h) {
+    if(!wide&&(width!==w||height!==h)) {
       width=w;height=h
       scroll.scrollTop=land.offsetTop-scroll.offsetTop+land.offsetHeight*gates[route.indexOf(current)][1]/1050-h*.49
     }
@@ -219,9 +239,9 @@ export function map(v:Visit):Frame {
     t+=dt
     guide(skip?2:t,dt)
     if(still.matches) return
-    ctx.clearRect(0,0,350,1050)
+    ctx.clearRect(0,0,canvas.width,canvas.height)
     ctx.fillStyle='#edffff'
-    for(const [x,y,width,drop] of falls){
+    for(const [x,y,width,drop] of wide?[[684,90,7,23],[714,92,8,30],[742,92,7,22],[608,200,7,37],[406,258,6,37],[246,345,5,29]]:falls){
       for(let j=0;j<12;j++){
         const u=(t*(1.3+j*.055)+j*.382+x)%1
         ctx.globalAlpha=.75*Math.sin(Math.PI*u)

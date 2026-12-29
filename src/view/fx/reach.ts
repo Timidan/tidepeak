@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import { GROUND } from '../../shared/seam.ts'
+import { WORLD, far } from '../stage/wide.ts'
 import { mark } from './art.ts'
 import type { UiPart } from '../parts.ts'
 import { mix, unit, type path } from '../stage/path.ts'
@@ -60,8 +60,8 @@ export function reach(roads:ReturnType<typeof path>[]) {
     root.visible=r>0
     if(!r)return
     rim.position.set(x,y)
-    rim.scale.set(r/379,r/379*GROUND)
-    for(const s of steps) s.alpha=.48*unit((r-Math.hypot(x-s.x,(y-s.y)/GROUND))/30)
+    rim.scale.set(r/379*WORLD.gx,r/379*WORLD.gy)
+    for(const s of steps) s.alpha=.48*unit((r-far(x-s.x,y-s.y))/30)
   }
   root.visible=false
   return {root,frame,texture:rim.texture,destroy:()=>rim.texture.destroy(true)}

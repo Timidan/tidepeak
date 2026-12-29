@@ -7,12 +7,14 @@ import { add, art, button, keys, picture, place, still, tipJar, ui, type Frame, 
 import { portrait } from './portrait.ts'
 
 export function captains(v:Visit):Frame {
-  const {scene,root}=v
+  const {scene,root,wide:pc}=v
   const room=scene.addChild(new Sprite())
   const boards=scene.addChild(new Sprite())
   room.anchor.x=boards.anchor.x=.5
-  Assets.load<Texture>(art('tea')).then(({source,width,height})=>{
+  Assets.load<Texture>(art(pc?'wide-captains':'tea')).then(texture=>{
+    const {source,width,height}=texture
     if(room.destroyed)return
+    if(pc){room.texture=texture;return}
     const cut=Math.round(height*.43)
     room.texture=new Texture({source,frame:new Rectangle(0,0,width,cut)})
     boards.texture=new Texture({source,frame:new Rectangle(0,cut,width,height-cut)})
@@ -23,6 +25,7 @@ export function captains(v:Visit):Frame {
     const here=v.shell.save.captains.includes(kind)
     const spot=button(floor,captain.name,()=>{
       const sheet=v.show(captain.name)
+      if(pc)picture(sheet,ui('captain-'+kind),'single')
       add(sheet,'p','',captain.does)
       const move=add(sheet,'div','row warm')
       picture(move,ui('move-'+kind))
@@ -34,7 +37,8 @@ export function captains(v:Visit):Frame {
       } else if(kind===v.shell.save.captain) add(sheet,'p','warm','Your captain')
       else button(sheet,'Choose',()=>{v.send({c:'captain',kind});v.close()},'action')
     },'chair ink','')
-    const x=[17,51,82,17,51,82][i],y=[32,30,33,52,50,53][i]
+    const x=pc?[15,32,50,12,30,50][i]:[17,51,82,17,51,82][i]
+    const y=pc?[50,47,50,79,76,79][i]:[32,30,33,52,50,53][i]
     place(spot,x,y)
     if(!here){
       const seat=add(spot,'i')
@@ -58,7 +62,7 @@ export function captains(v:Visit):Frame {
         const goal=Number(chosen)
         depth=still.matches?goal:depth+Math.sign(goal-depth)*Math.min(Math.abs(goal-depth),dt/(chosen?.235:.17))
         const step=depth*depth*(3-2*depth)
-        const s=Math.min(span*.25,h*.158)/[195,226,230,231,216,215][i]*(.94+.12*step)
+        const s=(pc?h*.211:Math.min(span*.25,h*.158))/[195,226,230,231,216,215][i]*(.94+.12*step)
         const face=i%3===2?-1:1
         actor.act(depth===goal?'idle':'walk',depth*.22,face)
         actor.root.position.set(w/2+(x/100-.5)*span+face*(step-1)*6,h*(y/100-.016*(1-step)))
@@ -138,13 +142,19 @@ export function captains(v:Visit):Frame {
       crew=shell.save.crew
       roster.querySelectorAll<HTMLElement>('.face').forEach(b=>b.classList.toggle('chosen',crew.includes(Number(b.dataset.id))))
     }
-    const span=Math.min(w,540,h*.67)
+    const span=pc?w:Math.min(w,540,h*.67)
     if(floor.style.width!==span+'px')floor.style.width=span+'px'
-    const wide=Math.max(w,h*.84)
-    room.x=boards.x=w/2
-    boards.y=h*.274
-    room.setSize(wide,boards.y+1)
-    boards.setSize(wide,h-boards.y+120)
+    if(pc){
+      const width=Math.max(w,h*16/9)
+      room.position.set(w/2,(h-width*9/16)/2)
+      room.setSize(width,width*9/16)
+    }else{
+      const wide=Math.max(w,h*.84)
+      room.x=boards.x=w/2
+      boards.y=h*.274
+      room.setSize(wide,boards.y+1)
+      boards.setSize(wide,h-boards.y+120)
+    }
     for(const tick of chairs) tick?.(still.matches?0:dt,w,h,span)
   }
 }

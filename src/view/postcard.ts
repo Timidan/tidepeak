@@ -1,6 +1,7 @@
 import { Rectangle, type Application, type Container } from 'pixi.js'
 import { LEVELS } from '../shared/names.ts'
 import type { GameState } from '../shared/seam.ts'
+import { WORLD } from './stage/wide.ts'
 
 const paper='#ffebbc', ink='#193348', seal='#a93320'
 async function image(name:string){
@@ -25,25 +26,26 @@ async function png(canvas:HTMLCanvasElement):Promise<Blob>{
 }
 
 export async function paint(app:Application,world:Container,s:GameState){
-  // Print the whole terrace at a fixed scale, independent of the phone crop and HUD.
-  const scene=app.renderer.extract.canvas({target:world,frame:new Rectangle(0,0,1080,2160),resolution:.5})
+  // Print the whole terrace at a fixed scale, independent of the window's crop and HUD.
+  const [w,h,strip,k]=WORLD.wide?[1200,675,515,1]:[720,1440,1260,.7]
+  const scene=app.renderer.extract.canvas({target:world,frame:new Rectangle(0,0,WORLD.wide?2400:1080,WORLD.wide?1350:2160),resolution:.5})
   const canvas=document.createElement('canvas')
-  canvas.width=504
-  canvas.height=1008
+  canvas.width=w*k
+  canvas.height=h*k
   const ctx=canvas.getContext('2d',{alpha:false})!
-  ctx.scale(.7,.7)
-  ctx.drawImage(scene as HTMLCanvasElement,0,0,720,1440)
+  ctx.scale(k,k)
+  ctx.drawImage(scene as HTMLCanvasElement,0,0,w,h)
   scene.width=0
   const [logo,hero]=await Promise.all([image('logo'),image('captain-'+s.captain.kind)])
-  ctx.drawImage(logo,181,7,358,189)
+  ctx.drawImage(logo,WORLD.wide?20:181,7,358,189)
   ctx.save()
-  ctx.translate(0,1260)
+  ctx.translate(0,strip)
   ctx.rotate(-.046)
   ctx.fillStyle=paper
-  ctx.fillRect(-10,0,760,240)
+  ctx.fillRect(-10,0,w+40,240)
   ctx.fillStyle=ink
-  ctx.fillRect(-10,0,760,5)
-  for(let x=-15;x<740;x+=54){
+  ctx.fillRect(-10,0,w+40,5)
+  for(let x=-15;x<w+20;x+=54){
     ctx.fillStyle=x%108===39?seal:ink
     ctx.beginPath()
     ctx.moveTo(x,10);ctx.lineTo(x+25,10);ctx.lineTo(x+16,20);ctx.lineTo(x-9,20)
@@ -61,7 +63,7 @@ export async function paint(app:Application,world:Container,s:GameState){
   ctx.fillText('tidepeak.timidan.xyz',30,164)
   ctx.restore()
   // A tilted, inked postmark behind the captain.
-  ctx.translate(600,1319);ctx.rotate(.16)
+  ctx.translate(w-120,strip+59-(w-720)*.046);ctx.rotate(.16)
   ctx.strokeStyle=seal
   for(const r of [102,111]){
     ctx.lineWidth=r===102?3:6
