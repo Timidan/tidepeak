@@ -94,3 +94,13 @@ export function tipJar(v:Visit,host:HTMLElement,yeti:number){
   tick()
   return tick
 }
+
+export function shareButtons(parent:HTMLElement,send:Visit['send'],link:boolean){
+  const row=add(parent,'div','share')
+  const post=button(row,'Post on X',()=>send({c:'share',how:'x',said:()=>{}}),'','Post on ')
+  post.insertAdjacentHTML('beforeend','<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932 6.064-6.932Zm-1.29 19.491h2.039L6.486 3.24H4.298z"/></svg>')
+  const picture=button(row,'Share or save postcard',()=>send({c:'share',how:'picture',said:word=>picture.textContent=word==='Not saved'&&parent.matches('dialog')?'Watch best first':word}),'','Postcard')
+  if(link){
+    const copy=button(row,'Send to a friend',()=>send({c:'share',said:word=>copy.textContent=word}),'','Send link')
+  }
+}

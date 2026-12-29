@@ -86,7 +86,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   const scale=height/170*(hero||boss?1:.946+seed*.108)
   const gait=strideFor(root,t.id,scale,hero,boss,fast||dress?.gait==='fast',dress?.gait==='fast'?5:dress?.gait?gaits.indexOf(dress.gait):-1,dress?.slide)
   const spring=hero?springs(root,sprite):null
-  const hot:{art:Sprite;level:number}[]=[]
+  const hot:{art:Sprite;level:number;coat?:boolean}[]=[]
   const level:Record<string,number>={head:0,upper:.22,body:.34,lower:.44,hand:.57,fist:.57,leg:.63,foot:.75}
   function joint(name:string,w:number,h:number) {
     const group=figure.addChild(new Container())
@@ -102,8 +102,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       const hair=!!textures['singe'+name]
       if(hair) art.tint=fur
       const flush=sprite(group,hair?name:'blush'+name,w,h)
-      if(hair) flush.tint=boil?0xff4929:0xffb49a
-      hot.push({art:flush,level:level[name]})
+      hot.push({art:flush,level:level[name],coat:hair})
       if(hair) hot.push({art:sprite(group,'singe'+name,w,h),level:level[name]})
     }
     function move(x:number,y:number,r=0,sx=1,sy=1) {
@@ -268,11 +267,15 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     const pull=operate?pulse(work,.24,.82,1.03,1.35):0
     const strain=pull*sin(work*39)*.8
     const release=operate?pulse(work,1.03,1.29,1.79,2.12):0
-    const lean=(dress?.lean??0)+(dress?.slide?0:stride.lean)+swing*.21-wind*.19+pull*.16-.1*release
+    // The shoulders slump and the arms settle as the last heat leaves.
+    // Keep the feet on their original distance-driven stride.
+    const climbing=!boss&&told.enemy&&(walk||pant)
+    const tired=climbing?ease(1-heat):0
+    const lean=(climbing&&walk&&!flying?.12*heat-.09*tired:0)+(dress?.lean??0)+(dress?.slide?0:stride.lean)+swing*.21-wind*.19+pull*.16-.1*release
     const dip=pop?13*(pulse(at,0,.12,.15,.26)+pulse(at,1.26,1.35,1.36,1.5)):0
     const sway=shift+twist*7+(cheer?sin(beat*.5+seed*5)*9:0)
     const crouch=cheer?max(0,sin(beat+1.03))**5:0
-    const chest=(dress?.crouch??0)-68+bob+dip+7*crouch-breath*(pant?4:1.6)+5*wind+7*shudder+strain+pull*4
+    const chest=(dress?.crouch??0)-68+bob*(1-.48*tired)+12*tired+dip+7*crouch-breath*(pant?4:1.6)+5*wind+7*shudder+strain+pull*4
     const follow=walk?sin(phase*2-.82)*3:0
     const x=sway*.76+lean*59+twist*8-glance*12+wipe*5
     const y=chest-47+(dress?.tuck??0)+follow+sip*4+twist*2-heat*4+glance*5-4*jump
@@ -286,9 +289,14 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     figure.rotation=faceDir*dive*(at<.6?.65:-.09)
     figure.scale.set(faceDir*scale*(1-.12*dive),scale*(1-.08*dive))
     figure.position.set(0,scale*((tub?38+13*sink-2*sin(beat):0)-jump*(19+seed*12)-rise*103+dive*196))
-    for (const {art,level} of hot) {
-      const fade=ease((heat-level)/(1-level))
-      art.alpha=fade*(boil||boss?1:level>=.57?.86:.36)
+    for (const {art,level,coat} of hot) {
+      // Water climbs from the ankles to the crown. Reuse the fur layer for wet tips.
+      const fade=boss?ease((heat-level)/(1-level)):ease((heat-.3-level*.52)/.38)
+      if(coat){
+        const drenched=climbing?ease((.3+level*.52-heat)/.3):0
+        art.tint=drenched?0x86ebff:boil?0xff4829:0xff7941
+        art.alpha=drenched?.83*drenched:fade*(boil?1:.84)
+      }else art.alpha=fade
     }
     for(const foot of stride.soles) {
       if(flying) {
@@ -379,8 +387,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     for(const arm of hands) {
       const {side,grip:clasp}=arm
       const shoulderX=side*35+sway, shoulderY=chest-12-heat*8+6*shudder
-      const swingArm=walk?side*sin(phase-1.04)*(fast?24:style===0?10:17):0
-      let hx=side*43+sway+swingArm+twist*12, hy=chest+32-swingArm*.53+breath*2-heat*5
+      const swingArm=walk?side*sin(phase-1.04)*(1-.62*tired)*(fast?24:style===0?10:17):0
+      let hx=side*43+sway+swingArm+twist*12, hy=chest+32+6*tired-swingArm*.53+breath*2-heat*5
       let rotation=.05*side, reach=0
       if(cheer) {
         const high=side===(t.id%2?1:-1)
@@ -426,11 +434,11 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       const gust=sin(Math.floor(cycle)*23.7+i*5)
       const f=unit(age/(boil?.97:.78+.14*gust))
       const ear=i%4<2
-      const strong=boil?1.5:1.15
+      const strong=boil?1.6:climbing?1.5:1.15
       s.visible=heat>.05&&f<1
-      s.position.set(x+dir*((ear?52:58)+f*(17+gust*11)+6*sin(f*5+i)),(ear?y-11:chest-15)-f*(76+i*6+18*gust))
-      s.alpha=unit(heat*(1-f)**.86*ease(f/.1)*strong)
-      s.setSize(15+f*(37+gust*14)+(boil?15:0),26+f*53)
+      s.position.set(x+dir*((ear?52:58)+f*(17+gust*11)+6*sin(f*5+i)),(ear?y-11:chest-15)-(climbing?heat*39:0)-f*(76+i*6+18*gust))
+      s.alpha=unit((climbing?heat*heat:heat)*(1-f)**.86*ease(f/.1)*strong)
+      s.setSize(15+f*(37+gust*14)+(boil?15:0)+(climbing?23*heat:0),26+f*53+(climbing?27*heat:0))
       s.rotation=sin(i+clock*3)*.24
       s.skew.x=dir*.3*sin(6*f+clock)
     })
@@ -550,6 +558,8 @@ export async function yetiIcon(t:Traits,px:number):Promise<HTMLCanvasElement> {
     ctx.rotate(node.rotation)
     ctx.scale(node.scale.x,node.scale.y)
     if(node instanceof Sprite) {
+      // Ambient light extends outside a portrait. Keep the painted portal ring.
+      if(node.texture===textures.glow){ctx.restore();return}
       const {source,frame:{x,y,width:w,height:h}}=node.texture
       const dx=-w*node.anchor.x, dy=-h*node.anchor.y
       const image=source.resource as CanvasImageSource

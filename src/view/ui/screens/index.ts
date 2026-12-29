@@ -8,35 +8,56 @@ import { village } from './village.ts'
 import { Assets, Container, Graphics } from 'pixi.js'
 import type { Command, GameEvent, GameState, Prices, Shell } from '../../../shared/seam.ts'
 import { add, art, button, keys, picture, sound, still, ui, type Frame, type Place, type Visit } from './common.ts'
-import { GOODS, TUNES } from '../../../shared/names.ts'
+import { GOODS, TUNES, VILLAGE } from '../../../shared/names.ts'
 import { face } from './portrait.ts'
 import { map, remember } from './map.ts'
 import './places.css'
 
 const places:Record<Place,(v:Visit)=>Frame>={map,village,captains,almanac,jukebox,stall,spring,board}
 
-const stops={village:'Village',captains:'Captains',almanac:'Almanac',jukebox:'Music',stall:'Stall'}
+const stops={village:'Village',captains:'Captains',almanac:'Guestbook',jukebox:'Music',stall:'Shop'}
 
 const decoded=new Map<string,HTMLImageElement>()
 const rest=()=>new Promise<void>(resolve=>{
   if(typeof requestIdleCallback==='function')requestIdleCallback(()=>resolve(),{timeout:120})
   else setTimeout(resolve,30)
 })
+async function decode(path:string){
+  if(decoded.has(path))return
+  const img=new Image()
+  img.src=path
+  await img.decode()
+  decoded.set(path,img)
+}
+
+const pool=['shore','spring','spring-water','spring-ice','snowLanterns'].map(art)
+function scenery(to:Place,{save}:Shell){
+  const pictures=[...['back','village','almanac','jukebox','stall'].map(art),ui('captain-'+save.captain),ui('shelf'),ui('sign')]
+  const sprites:string[]=[]
+  if(to==='spring')sprites.push(...pool,art('spring-jar'),ui('well'))
+  if(to==='village'){
+    sprites.push(...pool,ui('frost'),ui('shelf'),...['timber','lanterns1','lanterns2','bowl',...save.wearing.filter(k=>k==='koiPond'||k==='jadeTubs')].map(art),
+      ...keys(VILLAGE).map(k=>art(k+(save.village[k]??0))))
+    pictures.push(ui('mallet'),art('coil'))
+  }
+  if(to==='captains') {sprites.push(art('tea'));pictures.push(art('chairs'))}
+  if(to==='map')pictures.push(...['ascent','arch','cloud','horizon'].map(art),'art/ui/brass-star.svg')
+  if(to==='board')pictures.push(art('shore'))
+  if(to==='stall')pictures.push(...['horizon','market',...keys(GOODS)].map(art))
+  if(to==='almanac')pictures.push(art('tea'),art('folio'))
+  if(to==='jukebox')pictures.push(...['tea','music',...save.tunes].map(art))
+  return Promise.allSettled([...pictures.map(decode),...sprites.map(path=>Assets.load(path))])
+}
+
 async function prepare({save,bench}:Shell){
   const paths=[...['ascent','arch','cloud','back','village','almanac','jukebox','stall'].map(art),
-    ui('captain-'+save.captain),ui('shelf'),ui('sign'),'art/ui/brass-star.svg',ui('mallet'),art('peg'),
+    ui('captain-'+save.captain),ui('shelf'),ui('sign'),'art/ui/brass-star.svg',ui('mallet'),art('chairs'),
     ...['tea','folio','music','market',...keys(TUNES),...keys(GOODS)].map(art),...keys(GOODS).map(k=>ui('try-'+k))]
   void document.fonts.load('900 18px Peak')
-  const sprites=[art('shore'),art('tea'),art('timber'),ui('shard'),...Object.entries(save.village).map(([k,n])=>art(k+n))]
+  const sprites=[...pool,art('spring-jar'),art('tea'),art('timber'),ui('frost'),...keys(VILLAGE).map(k=>art(k+(save.village[k]??0)))]
   for(let i=0;i<paths.length;i+=3){
     await rest()
-    const loads:Promise<unknown>[]=paths.slice(i,i+3).map(async path=>{
-      if(decoded.has(path))return
-      const img=new Image()
-      img.src=path
-      await img.decode()
-      decoded.set(path,img)
-    })
+    const loads:Promise<unknown>[]=paths.slice(i,i+3).map(decode)
     if(i<sprites.length)loads.push(Assets.load(sprites.slice(i,i+3)))
     await Promise.allSettled(loads)
   }
@@ -105,6 +126,8 @@ export class Screens {
   private tag:HTMLElement
   private visit:Visit
   private scene:Container
+  private tour=false
+  private arriving?:{to:Place,ready:boolean}
   private room?:Room
   private leaving?:Room
   private dock?:HTMLElement
@@ -217,15 +240,37 @@ export class Screens {
     const {root,visit:v}=this
     if(!v.shell)void prepare(now.shell)
     v.shell=now.shell
+    if(this.tour!==!!v.shell.tour){
+      this.tour=!!v.shell.tour
+      this.arriving=undefined
+      this.left=undefined
+      if(this.room)this.clear()
+    }
     remember(v.shell.save.stars)
     const to=now.shell.title?'title':now.shell.screen
     const showTest=now.shell.test&&(to==='spring'||to==='stall'||(to==='almanac'&&!!root.querySelector('dialog:modal .tip-jar')))
     if(this.tag.hidden===!!showTest)this.tag.hidden=!showTest
     if(to==='title'||to==='fight'){
+      if(this.arriving){
+        this.arriving=undefined
+        root.classList.remove('waiting')
+        root.hidden=true
+      }
       if(this.room)this.clear()
       return
     }
     if(this.room?.place!==to){
+      if(this.arriving?.to!==to){
+        const pending={to,ready:false}
+        this.arriving=pending
+        void scenery(to,v.shell).then(()=>pending.ready=true)
+        root.hidden=false
+        root.classList.toggle('waiting',!this.room)
+        if(this.room)this.room.root.inert=true
+      }
+      if(!this.arriving.ready)return
+      this.arriving=undefined
+      root.classList.remove('waiting')
       v.close()
       discard(this.leaving);this.leaving=undefined;this.travel=undefined
       const old=this.room
@@ -248,6 +293,7 @@ export class Screens {
         else this.cross(old,this.room,width,height)
       }
     }
+    if(this.arriving){this.arriving=undefined;this.room.root.inert=false}
     if(this.captain!==v.shell.save.captain){
       this.captain=v.shell.save.captain
       this.portrait!.src=ui('captain-'+this.captain)

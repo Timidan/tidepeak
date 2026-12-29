@@ -7,6 +7,7 @@ import { available, itemName, placement, supply, type Item } from './placement.t
 import { centerY } from '../stage/path.ts'
 import { yetiIcon } from '../yeti/index.ts'
 import { towerIcon } from '../towers/index.ts'
+import { shareButtons } from './screens/common.ts'
 import { postLabel } from './screens/board.ts'
 import './ui.css'
 
@@ -80,6 +81,7 @@ export class Ui implements UiPart {
   private forecast = ''
   private seen=seenKinds()
   private noticeUntil=0
+  private lossTimer?: number
   private greeted=0
   private selectedPad = 0
   private selectedTower?: Tower
@@ -153,6 +155,7 @@ export class Ui implements UiPart {
       <img class="fissure" src="art/ui/fissure.svg" alt=""><div class="handles"></div><div class="friend" hidden></div><div class="controls"></div><div class="dock"></div>
       <div class="arrivals">${layout.ways.map(()=>'<div></div>').join('')}</div>
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+      <div class="breach" role="status" hidden></div>
       <div class="notice" role="status" hidden></div>
       <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"><span></span></div></div>
       <div class="dipper" hidden aria-hidden="true"><div><i></i><img src="art/ui/dipper.svg" alt="">
@@ -216,6 +219,7 @@ export class Ui implements UiPart {
       this.lastShards=-1
       this.pending=0
       this.leaked=undefined
+      this.find('.breach').hidden=true
       this.greeted=0
       this.find('.notice').hidden=true
       this.close()
@@ -235,9 +239,29 @@ export class Ui implements UiPart {
           {opacity:1,transform:'rotate(-8deg)',offset:.73},
           {opacity:0,transform:'translate(8px,-9px) rotate(4deg)'}],250)
       }
-      if (event.e === 'leak') {
-        this.leaked=event.enemy.kind
-        if (!reduced.matches && s.lives<Number(this.counters[0].textContent)) this.leak(event.enemy.road)
+    }
+    const lost=Number(this.counters[0].textContent)-s.lives
+    if(lost>0){
+      const leaks=events.filter(e=>e.e==='leak')
+      const last=leaks.at(-1)
+      if(last){
+        this.leaked=last.enemy.kind
+        const hit=this.find('.breach'),well=this.project(...this.layout.well)
+        const kinds=new Set(leaks.map(e=>e.enemy.kind))
+        const total=lost+(hit.hidden?0:Number(hit.dataset.lost))
+        if(hit.hidden)hit.replaceChildren()
+        hit.querySelector('b')?.remove()
+        for(const kind of kinds)if(!hit.querySelector('[alt="'+visitors[kind][0]+'"]'))
+          hit.insertAdjacentHTML('beforeend',icon(kind,visitors[kind][0]))
+        hit.insertAdjacentHTML('beforeend','<b>−'+total+icon('well',' lives')+'</b>')
+        hit.dataset.lost=String(total)
+        hit.style.left=well.x+'px'
+        hit.style.top=Math.max(well.y,this.controls.offsetTop+this.controls.offsetHeight+28)+'px'
+        hit.hidden=false
+        clearTimeout(this.lossTimer)
+        this.lossTimer=window.setTimeout(()=>hit.hidden=true,1230)
+        move(hit,[{transform:'translateY(17px) scale(.7)'},{transform:'translateY(-5px) rotate(-5deg)',offset:.55},{}],280)
+        if(!reduced.matches)this.leak(last.enemy.road)
       }
     }
     const {title,paused,speed,sound,best} = s.shell
@@ -679,7 +703,6 @@ export class Ui implements UiPart {
       else if (t.at==='move') b=this.pop
       else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
         b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
-        if(b?.hidden)b=m.querySelector('.turn')
       }
       if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
         // Layout offsets stay put while the rack and its buttons settle.
@@ -703,6 +726,7 @@ export class Ui implements UiPart {
         aim=true
       }
     }
+    if(!m.hidden&&!button&&aim&&x>m.offsetLeft-28&&x<m.offsetLeft+m.offsetWidth+28&&y+height/2>m.offsetTop-6&&y+landing-96<m.offsetTop+m.offsetHeight)aim=false
     const old=board.offsetTop
     const above=this.fitMessage(board,line.end,aim?y:Infinity,height,landing)
     const top=board.offsetTop
@@ -813,74 +837,39 @@ export class Ui implements UiPart {
     if (!this.anchor) return
     const m = this.menu, {x,y} = this.anchor
     const builds = m.classList.contains('builds')
-    const choices = m.querySelectorAll<HTMLButtonElement>('.build')
-    const count = choices.length
-    // On a tight switchback, trade one leaf of choices for a shorter reach.
-    const shapes = !builds ? [[0,0]] : count<3 ? [[count,1],[1,count]] :
-      count===3 ? [[3,1],[1,3],[2,2],[2,1],[1,2]] : [[3,2],[2,3],[2,2],[4,1],[1,4],[3,1],[1,3],[2,1],[1,2]]
-    const own = this.layout.pads[this.selectedPad].road
-    const valves = this.layout.valves.map(v=>project(v.at))
-    const gates = this.layout.weirs.map(w=>project(w.at))
-    const roads = this.layout.roads.map(road=>road.map(project))
-    const enemies = this.now.enemies.map(e=>project([e.x,e.y]))
     const heat=this.find('.heat'), tokens=this.find('.tokens')
     const topEdge = Math.max(this.controls.offsetTop+this.controls.offsetHeight,
       heat.offsetTop+heat.offsetHeight,this.hand?tokens.offsetTop+44:0)+4
     const bottomEdge = this.find('.dock').offsetTop - 6
-    // Try both orientations before moving away from the pad. Test along
-    // the bend with clearance for the width of a climber.
-    let best = Infinity, left = 0, top = 0, cols = 0
-    let rows = 0
-    const item=m.querySelector<HTMLElement>('.build:not([hidden])')
-    const row = builds?parseFloat(getComputedStyle(m).gridAutoRows):0
-    for (const [n,lines] of shapes) {
-      const scroll=n*lines===2 && count>2
-      const width = item ? n*item.offsetWidth+(scroll && n===2?12:0) : m.offsetWidth
-      const height = item ? lines*row+8+(scroll && lines===2?12:0) : m.offsetHeight
+    let left = 0, top = 0
+    if(builds){
+      const above=y-topEdge>bottomEdge-y
+      m.style.maxHeight=Math.max(110,(above?y-topEdge:bottomEdge-y)-32)+'px'
+      left=Math.min(w-m.offsetWidth-5,Math.max(5,x-m.offsetWidth/2))
+      top=above?y-32-m.offsetHeight:y+32
+    }else{
+      // Keep the upgrade rack off the bend and clear of climbers.
+      let best=Infinity
+      const own = this.layout.pads[this.selectedPad].road
+      const valves = this.layout.valves.map(v=>project(v.at))
+      const gates = this.layout.weirs.map(w=>project(w.at))
+      const roads = this.layout.roads.map(road=>road.map(project))
+      const enemies = this.now.enemies.map(e=>project([e.x,e.y]))
+      const width=m.offsetWidth,height=m.offsetHeight
       for (let l=6;l<=w-width-5;l+=6) for (let t=topEdge;t<=bottomEdge-height;t+=6) {
         const right=l+width, bottom=t+height
-        if (l<x+19 && right>x-19 && t<y+12 && bottom>y-(builds?16:49)) continue
+        if (l<x+19 && right>x-19 && t<y+12 && bottom>y-49) continue
         const distance = Math.hypot(l+width/2-x,t+height/2-y+16)
-        const capacity=n*lines
         let score = distance + 4*Math.max(0,distance-110) + 16*Math.max(0,distance-154)
-        if (capacity<count) score += (6-capacity)*35
-        if (capacity===2 && count>2) score += 260
-        if (capacity>count) score += 20
         if (score>=best) continue
         const covers = (p:Point,dx:number,dy:number)=>p.x>l-dx && p.x<right+dx && p.y>t-dx && p.y<bottom+dy
         for (let i=0;i<roads.length;i++) for (const p of roads[i]) {
-          if (covers(p,14,15)) score += i===own ? 10000 : builds ? 3500 : 32
+          if (covers(p,14,15)) score += i===own ? 10000 : 32
         }
         for (const e of enemies) if (covers(e,20,46)) score += 420
         for (const v of valves) if (covers(v,21,35)) score += 90
         for (const g of gates) if (covers(g,17,25)) score += 75
-        if (score<best) {best=score;left=l;top=t;cols=n;rows=lines}
-      }
-    }
-    if (builds) {
-      m.style.setProperty('--cols',String(cols))
-      m.style.setProperty('--end',String(rows))
-      m.querySelector('.turn')?.remove()
-      m.classList.remove('narrow','across')
-      const slots=cols*rows
-      choices.forEach(b=>b.hidden=false)
-      if (slots===2 && count>slots) {
-        // Two thumb widths between roads. Scroll the rack rather than
-        // spending half that space on a button for every single machine.
-        m.classList.add(cols===1?'narrow':'across')
-      } else if (slots<count) {
-        const size=slots-1
-        let page=0
-        const turn=button('turn','',()=>{page=page+size>=count?0:page+size;draw()})
-        const draw=()=>{
-          this.aimDirty=true
-          choices.forEach((b,i)=>b.hidden=i<page||i>=page+size)
-          const more=page+size<count
-          turn.innerHTML=more?'›<small>More</small>':'‹<small>First</small>'
-          turn.setAttribute('aria-label',more?'More machines':'First machines')
-        }
-        m.append(turn)
-        draw()
+        if (score<best) {best=score;left=l;top=t}
       }
     }
     m.style.left = left+'px'
@@ -962,6 +951,15 @@ export class Ui implements UiPart {
       this.tipTimer=window.setTimeout(()=>this.find('.tip').hidden=true,4000)
     }
     const build=b.classList.contains('build')
+    const labelled=build||b.classList.contains('item')
+    if(labelled){
+      const words=document.createElement('span')
+      words.className='description'
+      const title=document.createElement('strong')
+      title.textContent=name
+      words.append(title,detail)
+      b.append(words)
+    }
     let held=false, moved=false, start=0, x=0, y=0
     b.onpointerdown = e => {
       if (!e.isPrimary) return
@@ -977,7 +975,7 @@ export class Ui implements UiPart {
       this.hold = window.setTimeout(()=>{
         held = true
         this.menu.querySelectorAll('.form').forEach(el=>el.removeAttribute('aria-pressed'))
-        reveal()
+        if(!labelled)reveal()
       },build?550:350)
     }
     b.onpointermove=e=>{
@@ -992,7 +990,7 @@ export class Ui implements UiPart {
       if (build) this.reach=null
       if (build && e.type==='pointerup') held=moved || e.timeStamp-start>=900
     }
-    b.onfocus = ()=>{ if (b.matches(':focus-visible')) reveal() }
+    b.onfocus = ()=>{ if (!labelled && b.matches(':focus-visible')) reveal() }
     b.onblur = ()=>{ this.find('.tip').hidden=true }
     b.oncontextmenu = e => e.preventDefault()
     b.addEventListener('click',e=>{
@@ -1099,6 +1097,7 @@ export class Ui implements UiPart {
     this.anchor = at
     this.find('.pin').hidden=false
     this.menu.hidden = false
+    this.menu.scrollTop=0
     this.position()
   }
 
@@ -1174,12 +1173,12 @@ export class Ui implements UiPart {
     const {mode,reward:r,save}=shell
     const next=won?r?.next:null
     const stars=won?r?.stars??0:0
-    const level=mode==='daily'?'Daily tide':mode==='endless'?'Endless':LEVELS[shell.level][0]
+    const level=mode==='daily'?'Daily run':mode==='endless'?'Endless':LEVELS[shell.level][0]
     const best=mode==='daily'?(save.daily?.day===shell.today.day?save.daily.score:0):save.endless
     const record=mode==='daily' || mode==='endless'
       ? `<p>Score ${score} · Best ${mode==='endless'?'wave ':''}${best}${mode==='daily' && shell.rival?.score && shell.rival.day===shell.today.day?' · Friend '+shell.rival.score:''}</p>`:''
     const leak=this.leaked
-    const end=leak?icon(leak)+visitors[leak][0]+' got through':'The well ran dry'
+    const end=leak?icon(leak)+visitors[leak][0]+' got through':'The well was plugged'
     const loot:string[]=[]
     if (won && r) {
       for (const k of r.machines) loot.push(machine(k)+named(k))
@@ -1193,7 +1192,7 @@ export class Ui implements UiPart {
       <strong>${won?'Well saved!':'Wave '+wave}</strong>
       <p class="${won?'saved':'leak'}">${won?icon('well','Lives ')+lives+' / '+maxLives:end}</p>
       ${record}
-      ${frost?`<p class="frost" aria-label="+${frost} frost"><i>${icon('shard').repeat(4)}</i><span aria-hidden="true"><span>${count}</span></span>frost</p>`:''}
+      ${frost?`<p class="frost" aria-label="+${frost} frost"><i>${icon('frost').repeat(4)}</i><span aria-hidden="true"><span>${count}</span></span>frost</p>`:''}
       ${loot.length?`<div class="loot">${loot.map(thing=>'<div>'+thing+'</div>').join('')}</div>`:''}
       <div class="routes"></div></div>`
     const routes=this.find('.routes')
@@ -1212,11 +1211,8 @@ export class Ui implements UiPart {
     routes.append(this.go('map'),this.go('village'))
     if (shell.tapes?.last && !shell.watching && !shell.friend) {
       routes.append(button('route','Watch',()=>this.send({c:'watch',what:'last'})))
-      if (mode==='daily' && shell.tapes.send) {
-        const share=button('route','Share',()=>this.send({c:'share',said:word=>text(share,word)}))
-        routes.append(share)
-      }
     }
+    shareButtons(routes,this.send,!!shell.tapes?.send&&mode==='daily'&&!shell.watching&&!shell.friend)
   }
 
   close() {
@@ -1251,6 +1247,7 @@ export class Ui implements UiPart {
     return true
   }
   destroy() {
+    clearTimeout(this.lossTimer)
     clearTimeout(this.hold)
     clearTimeout(this.tipTimer)
     this.observer.disconnect()

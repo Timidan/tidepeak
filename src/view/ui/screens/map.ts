@@ -3,12 +3,12 @@ import { makeCaptain } from '../../yeti/index.ts'
 import { BOSSES, LEVELS } from '../../../shared/names.ts'
 import { CLIMBS } from '../../../sim/climbs.ts'
 import type { BossKind, CaptainKind, LevelId, Mode, Save } from '../../../shared/seam.ts'
-import { add, art, button, keys, picture, place, sound, still, ui, type Frame, type Visit } from './common.ts'
+import { add, art, button, keys, picture, place, shareButtons, sound, still, ui, type Frame, type Visit } from './common.ts'
 
 const route=keys(LEVELS)
 // Anchors on the winding stair, in the painting's 350 x 1050 sketch.
 const gates=[[118,851],[122,685],[197,568],[96,482],[176,412],[153,319],[191,246],[172,140]]
-const trips={daily:'Daily tide',endless:'Endless glacier',expedition:'Weekly expedition',together:'Play with a friend'}
+const trips={daily:'Daily run',endless:'Endless glacier',expedition:'Weekly expedition',together:'Play with a friend'}
 const detours=[[257,756],[274,372],[81,78],[260,913]]
 
 
@@ -153,9 +153,7 @@ export function map(v:Visit):Frame {
         const {tapes,rival}=v.shell
         if(tapes?.daily){
           button(sheet,'Watch your best',()=>v.send({c:'watch',what:'daily'}),'plank')
-          if(tapes.send){
-            const share=button(sheet,'Send to a friend',()=>v.send({c:'share',said:word=>{share.textContent=word}}),'plank')
-          }
+          shareButtons(sheet,v.send,tapes.send)
         }
         if(rival?.day===today.day && rival.score!==null)
           button(sheet,'Watch your friend’s '+rival.score,()=>v.send({c:'watch',what:'rival'}),'plank')
@@ -163,7 +161,7 @@ export function map(v:Visit):Frame {
     } else if(mode==='endless'){
       add(sheet,'p','','Best wave · '+save.endless)
       if(save.stars.drydock) play(sheet,'glass',mode)
-      else add(sheet,'p','','Clear The Walrus Drydock first')
+      else add(sheet,'p','','Clear '+LEVELS.drydock[0]+' first')
     } else {
       const at=save.expedition?.at??0
       today.expedition.forEach((id,i)=>add(sheet,'p',i===at?'warm':'',(i+1)+' · '+LEVELS[id][0]))
@@ -172,6 +170,7 @@ export function map(v:Visit):Frame {
     }
   }
   button(root,'Today’s board',()=>v.go('board'),'trail board-road')
+  button(root,v.shell.tour?'Back to my climb':'Open every dam',()=>v.send({c:'tour'}),'trail tour')
   route.forEach((id,i)=>{
     const [x,y]=gates[i],locked=i>0&&!save.stars[route[i-1]]
     if(reveal&&id===current){

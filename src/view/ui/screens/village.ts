@@ -38,9 +38,9 @@ export function village(v:Visit):Frame {
   piece(world,art('shore'),900,600,road,600)
   let site=-1,siteY=0,elapsed=2
   const purse=add(root,'div','purse ink')
-  const source=picture(purse,ui('shard'))
+  const source=picture(purse,ui('frost'))
   const payment=Array.from({length:7},(_,i)=>{
-    const shard=piece(scene,ui('shard'),0,0,19+i%3*3)
+    const shard=piece(scene,ui('frost'),0,0,19+i%3*3)
     shard.visible=false
     return shard
   })
@@ -52,11 +52,20 @@ export function village(v:Visit):Frame {
     const sheet=v.show(VILLAGE[k][0])
     const preview=add(sheet,'div','row preview')
     const img=previews.get(k)!
-    const lot=art(k+stage)
-    const current=picture(preview,Assets.cache.has(lot)?lot:ui('mallet'))
-    void img.decode().then(()=>current.replaceWith(img)).catch(()=>{})
+    preview.append(img)
     const machine=machines[k]
     if(machine) picture(preview,towerIcon(machine,1))
+    const images=Array.from(preview.querySelectorAll('img'))
+    if(images.some(i=>!i.complete)){
+      sheet.style.visibility='hidden'
+      const [slide]=sheet.getAnimations()
+      slide?.pause()
+      void Promise.allSettled(images.map(i=>i.decode())).then(()=>{
+        if(!sheet.matches(':modal'))return
+        sheet.style.visibility=''
+        slide?.play()
+      })
+    }
     add(sheet,'p','',VILLAGE[k][1])
     if(stage<3){
       const cost=v.prices.village[k][Number(stage)]
@@ -106,7 +115,7 @@ export function village(v:Visit):Frame {
     const k=lots[i],plot=plots[i],{group,b}=plot
     const raising=plot.stage>=0&&!still.matches
     plot.stage=stage
-    // Decode the next picture while the player walks. The current lot fills the same slot until then.
+    // Decode the next picture while the player walks.
     const preview=new Image()
     preview.alt=''
     preview.draggable=false

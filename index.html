@@ -32,12 +32,21 @@ html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; ove
 #wait::before,#wait::after{content:"";position:absolute;inset:-17% -1%;background:url(art/ui/spill.svg) center/100% 100%;z-index:-1}
 #wait::before{transform:scaleX(-1)}
 #wait img{position:absolute;z-index:1;bottom:55%;width:min(92vw,400px,70vh);aspect-ratio:840/443;opacity:0}
-#wait:not([data-now]) img{opacity:1}
+#wait:not([data-now]) img.ready{opacity:1}
+#wait svg{position:absolute;width:min(85vw,350px);height:min(27vw,112px)}
+#wait .wood{top:50%;translate:0 -50%}
+#wait:not(.painted) span:before,#wait:not(.painted) span:after{bottom:63%}
+#wait .crest{width:min(48vw,204px,45vh);bottom:55%;height:auto}
+#wait[data-now] .crest,#wait img.ready~.crest,#wait.painted .wood{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ #wait:not([data-now]) img,#wait .crest{transition:opacity .28s}
+}
 #wait[data-now=opening] img{transition:opacity 130ms,transform 155ms;transform:translateY(12%)}
-#wait span{position:relative;isolation:isolate;display:grid;place-items:center;background:url(art/ui/sign.webp) center/100% 100% no-repeat;width:min(85vw,350px);height:min(27vw,112px);padding-top:min(5vw,21px);box-sizing:border-box;text-shadow:0 2px #250f12;paint-order:stroke fill;-webkit-text-stroke:4px #250f12}
+#wait span{position:relative;isolation:isolate;display:grid;place-items:center;background:var(--board,none) center/100% 100% no-repeat;width:min(85vw,350px);height:min(27vw,112px);padding-top:min(5vw,21px);box-sizing:border-box;text-shadow:0 2px #250f12;paint-order:stroke fill;-webkit-text-stroke:4px #250f12}
 #wait span:before,#wait span:after{content:"";position:absolute;bottom:85%;left:11%;width:min(1.25vw,5px);height:80vh;background:repeating-linear-gradient(32deg,#64351e 0 2px,#e4a649 2px 4px,#ffde82 4px 5px);border:1px solid #251521;z-index:-1}
 #wait span:after{left:auto;right:11%}
-#wait span:empty{display:none}
+#wait span:empty,#wait:has(span:empty) .wood{display:none}
+#wait.painted{--board:url(art/ui/sign.webp)}
 #wait[data-now=opening]{pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
  #wait[data-now=closing]::before,#wait[data-now=closing]::after{animation:wellPour 300ms cubic-bezier(.42,0,.75,.78) both}
@@ -57,7 +66,28 @@ html, body { margin: 0; height: 100%; background: #0b2233; overflow: hidden; ove
 </head>
 <body>
 <main id="game"></main>
-<div id="wait"><img src="art/ui/logo.webp" alt="Tidepeak"><span>Filling the well</span></div>
+<div id="wait">
+<img src="art/ui/logo.webp" alt="Tidepeak">
+<svg class="crest" viewBox="0 0 240 128" aria-hidden="true">
+ <circle cx="108" cy="55" r="46" fill="#ffbb54"/>
+ <path fill="#2987a0" stroke="#051e37" stroke-width="4" d="M8 96l51-47 21 14 47-52 41 48 18-12 46 49-98-6-61 8z"/>
+ <path fill="#fff3ce" d="M29 80l30-28 17 13-16-3-6 10 1-10zm39 1 59-67 34 41-24-15 7 26-22-30-16 27 2-14zm96-13 22-18 24 26-24-13-5 8-2-9z"/>
+ <path fill="#124564" d="M127 25l14 44 12-13 44 32-51-6-35 6 10-18-29 10z"/>
+ <path fill="none" stroke="#6ce0e5" stroke-linecap="round" stroke-width="4" d="M15 102q30 5 86-2t116 3m-164 10 91-4m18 0 24 2m-92 10 37-2"/>
+</svg>
+<svg class="wood" viewBox="0 0 350 112" aria-hidden="true">
+ <path fill="#9f3c20" stroke="#221421" stroke-width="4" d="M3 55l13-17 100 1 6 3 5-4 212 1 8 17-9 5 8 4-3 29-15 12-308 1-17-12 4-20 6-4-8-2z"/>
+ <path fill="#ed8337" d="M6 56l12-16 91 1-64 5-16 7 86-2-87 6zm123-15 207 1 3 6-82-3-40 4z"/>
+ <path fill="#5b211b" d="M8 91l65-4-31 6 192 2 105-9-11 17H19z"/>
+ <path stroke="#ffbd55" stroke-width="6" stroke-linecap="round" d="M36 41l12-4m254 4 12-4M26 66h1m294 0h1M28 91h1m291 0h1"/>
+</svg>
+<span>Filling the well</span></div>
+<script>
+{ const cover = document.getElementById('wait'), logo = cover.querySelector('img'), board = new Image();
+  board.src = 'art/ui/sign.webp';
+  board.decode().then(() => cover.classList.add('painted')).catch(() => {});
+  logo.decode().then(() => logo.classList.add('ready')).catch(() => {}); }
+</script>
 <script type="module" src="/src/game/main.ts"></script>
 </body>
 </html>

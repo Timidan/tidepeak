@@ -1,6 +1,6 @@
 import { Container } from 'pixi.js'
 import type { Shell, Spring } from '../../../shared/seam.ts'
-import { add, art, button, walletButtons, type Frame, type Visit } from './common.ts'
+import { add, art, button, tipJar, walletButtons, type Frame, type Visit } from './common.ts'
 import { basin, layer } from './basin.ts'
 import { portrait } from './portrait.ts'
 
@@ -78,8 +78,10 @@ function choose(v:Visit){
     page=n;prev.disabled=!page;next.disabled=(page+1)*12>=ids.length
     count.textContent=(page+1)+' / '+Math.ceil(ids.length/12)
     for(const id of ids.slice(12*n,12*n+12)){
-      const b=button(guests,'Yeti #'+id,()=>{v.send({c:'spring',do:'yeti',yeti:id});v.close()},'stamp','#'+id)
+      const yours=v.shell.wallet?.yetis.includes(id)
+      const b=button(guests,(yours?'Your yeti #':'Yeti #')+id,()=>{v.send({c:'spring',do:'yeti',yeti:id});v.close()},'stamp','#'+id)
       b.setAttribute('aria-pressed',String(id===(v.shell.spring?.yeti??v.shell.save.crew[0])))
+      if(yours)add(b,'span','warm','Yours')
       portrait(b,id)
     }
   }
@@ -98,7 +100,12 @@ export function spring(v:Visit):Frame{
   const field=add(root,'div','spring-field ink')
   const split=add(field,'div','split')
   add(split,'span','','80% · Wells')
-  add(split,'span','','20% · Jar')
+  const plain=add(split,'span','','20% · Jar')
+  const jar=button(split,'Open your tip jar',()=>{
+    const id=guest()
+    if(id!==null)refresh=tipJar(v,add(v.show('Your yeti · #'+id),'div'),id)
+  },'see-jar warm ink','20% · Your jar')
+  jar.hidden=true
   const foot=add(root,'div','spring-foot ink')
   const status=add(title,'div','warm')
   status.setAttribute('role','status')
@@ -119,7 +126,13 @@ export function spring(v:Visit):Frame{
     const totals=shell.spring,s=shell.wallet?totals:null
     const changedWallet=last?.wallet?.address!==shell.wallet?.address
     let pour=false
-    if(!last||changedWallet||last.spring!==totals||last.trial!==shell.trial||last.test!==shell.test||last.paying!==shell.paying||last.note!==shell.note){
+    if(!last||changedWallet||last.wallet!==shell.wallet||last.spring!==totals||last.trial!==shell.trial||last.test!==shell.test||last.paying!==shell.paying||last.note!==shell.note){
+      const id=guest()
+      const owned=id!==null&&shell.wallet?.yetis.includes(id)
+      const held=owned&&shell.wallet?.jars.find(j=>j.yeti===id)
+      jar.hidden=!held
+      plain.hidden=!!held
+      jar.disabled=!!s?.doing
       if(changedWallet||s?.doing||(!s&&refresh)){v.close();refresh=undefined}
       // A cancelled wallet request leaves the old receipt in place.
       const before=last?.spring
@@ -148,11 +161,15 @@ export function spring(v:Visit):Frame{
         send.disabled=!s.earned||!!s.doing
         put.disabled=pick.disabled=!!s.doing
         take.disabled=!!s.doing||(!s.parked&&!s.earned)
-        pick.textContent='Choose a yeti'+(guest()===null?'':' · #'+guest())
+        pick.textContent=owned?'Your yeti #'+id+' · Choose a yeti':'Choose a yeti'+(id===null?'':' · #'+id)
         link.hidden=!s.went
         if(s.went)link.href=s.went
-        refresh?.()
+        if(held){
+          jar.textContent=held.sui||held.lofi?'20% · Empty jar':'20% · Your jar'
+          jar.setAttribute('aria-label','View and empty the tip jar for your yeti #'+id)
+        }
       }
+      refresh?.()
     }
     const size=Math.max(w/3,h)
     ridge.setSize(size*3,size)

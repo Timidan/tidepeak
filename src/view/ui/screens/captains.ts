@@ -37,9 +37,9 @@ export function captains(v:Visit):Frame {
     const x=[17,51,82,17,51,82][i],y=[32,30,33,52,50,53][i]
     place(spot,x,y)
     if(!here){
-      const peg=picture(spot,art('peg'))
-      peg.style.filter='hue-rotate('+[0,0,32,190,140,298][i]+'deg)'
-      peg.style.transform='scaleX('+(i%2?1:-1)+') rotate('+(i-2)+'deg)'
+      const seat=add(spot,'i')
+      seat.style.backgroundPosition=(i%3)*50+'% '+(i<3?0:100)+'%'
+      seat.setAttribute('aria-label',captain.name)
     }
     const name=add(spot,'span','',captain.name.split(' ')[0])
     const actor=here?makeCaptain(kind):null

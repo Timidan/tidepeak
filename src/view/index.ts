@@ -13,6 +13,7 @@ import { streams } from './water/index.ts'
 
 import { loadClimbers, loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
 import { loadLater, loadTowers, makeProps, makeTower } from './towers/index.ts'
+import { dailyPrint, keepDaily, paint } from './postcard.ts'
 import { Ui } from './ui/index.ts'
 import { Screens } from './ui/screens/index.ts'
 
@@ -35,10 +36,12 @@ const pictures = (layout:Layout) => {
 let later:Promise<unknown>|undefined
 
 function createView():View {
+  let print:Promise<Blob>|undefined, capture:()=>Promise<Blob>
   let ready:((source:Texture['source'])=>void)|undefined, draw: View['frame'] | undefined, resize: (()=>void) | undefined, dispose: (()=>void) | undefined
   return {
     async start(host,layout,prices,send) {
       dispose?.()
+      print=undefined
       const app = new Application()
       const [parts,flow,texture,overlay,details] = await Promise.all([
         realParts(),Assets.load<Texture>('art/fx/flow.webp'),...pictures(layout),loadFx(),app.init({preference:'webgl',resolution:Math.min(2,devicePixelRatio),autoDensity:true,
@@ -155,6 +158,14 @@ function createView():View {
         fx.ping(pt,!!actions.length)
       }
       canvas.addEventListener('pointerdown',tap)
+      let ended=0
+      const dailyBest=(s:GameState)=>s.shell.mode==='daily' && s.score===s.shell.save.daily?.score
+      capture=()=>{
+        const now=state!
+        const card=paint(app,world,now)
+        if(dailyBest(now))keepDaily(now,card)
+        return card
+      }
       draw = (prev,now,events,f,dt)=>{
         const still = paused && now.shell.paused
         if (state && now.t<state.t) {fx.reset();nudge=lean=1}
@@ -191,6 +202,13 @@ function createView():View {
         ui.update(now,events)
         range.frame(ui.reach,dt,motion.matches)
         app.render()
+        if(now.phase!=='won'&&now.phase!=='lost'){
+          ended=0
+          print=undefined
+        }else if(!now.shell.title && !print && dailyBest(now)){
+          ended||=performance.now()
+          if(performance.now()-ended>=(now.shell.watching?0:650))print=capture()
+        }
       }
       dispose = ()=>{
         observer.disconnect()
@@ -207,6 +225,7 @@ function createView():View {
       }
     },
     frame(prev,now,events,blend,dt) { draw?.(prev,now,events,blend,dt) },
+    postcard: now=>now.shell.screen==='fight'?(print??=capture()):dailyPrint(now),
     rest: () => later ??= Promise.all([loadClimbers(),loadLater()]).then(()=>{
       for(const name of ['yeti/bosses','yeti/climbers','towers/second','towers/village'])ready?.(Assets.get<Texture>('art/'+name+'.webp').source)
     }).catch(error=>{later=undefined; throw error}),
