@@ -59,8 +59,10 @@ async function sui(work: () => Promise<unknown>, paid = false) {
   try { await work(); if (paid) shell.paying = 'sent'; } catch (e) { if (paid) shell.paying = 'failed'; const why = String(e); console.warn(why); shell.note = /No Sui wallet/.test(why) ? 'This browser has no Sui wallet. Open Tidepeak inside your wallet’s own browser.' : /enough/.test(why) ? 'That’s all the free wallets for today. Come back tomorrow.' : paid && !wallet.selling() ? 'The shop isn’t open yet.' : /reject|denied|cancel/i.test(why) ? 'You said no in your wallet. Nothing was spent.' : 'That didn’t go through. Try again in a moment.'; }
   if (paid && shell.wallet) shell.wallet = await wallet.look().catch(() => shell.wallet);
 }
+/** A wallet and what it keeps in the spring appear together, so no place shows half of it for a moment. */
+async function own(w: Shell['wallet']) { const s = await wallet.spring().catch(() => shell.spring); shell.wallet = w; shell.spring = s; }
 /** The free test wallet comes back by itself the first time a place that needs it is opened. */
-let back: Promise<void> | null = null; const wake = () => back ??= (async () => { if (!wallet.test || shell.wallet || !wallet.selling()) return; const w = await wallet.trial(true); if (w) { shell.wallet = w; shell.trial = 'on'; } })().catch(() => { back = null; });
+let back: Promise<void> | null = null; const wake = () => back ??= (async () => { if (!wallet.test || shell.wallet || !wallet.selling()) return; const w = await wallet.trial(true); if (w) { await own(w); shell.trial = 'on'; } })().catch(() => { back = null; });
 /** What each place shows from Sui is read when it is opened, and again every few seconds while it stays open. */
 async function arrive(to: Screen) {
   posting(); if (!wallet.selling() || to === 'map' || to === 'fight' || to === 'jukebox') return; await wake();
@@ -71,7 +73,7 @@ async function arrive(to: Screen) {
 function pour(doing: NonNullable<NonNullable<Shell['spring']>['doing']>, work: () => Promise<unknown>) { const s = shell.spring; if (!s || s.doing) return; shell.spring = { ...s, doing }; void sui(async () => { await work(); audio.play('pour', .5); }).then(async () => { [shell.wallet, shell.spring] = await Promise.all([wallet.look().catch(() => shell.wallet), wallet.spring().catch(() => ({ ...s, doing: null }))]); }); }
 /** The day's best run can go on the board once, and again if it is beaten. */
 const posting = () => { const run = unpack(keep.get('daily.run')); if (shell.posting !== 'asking') shell.posting = !wallet.selling() || run?.day !== today().day ? 'no' : keep.get('posted') === run.day + run.score ? 'posted' : 'can'; };
-async function trial() { shell.trial = 'making'; try { shell.wallet = await wallet.trial(); shell.trial = 'on'; } catch (e) { shell.trial = 'no'; throw e; } }
+async function trial() { shell.trial = 'making'; try { await own(await wallet.trial()); shell.trial = 'on'; } catch (e) { shell.trial = 'no'; throw e; } }
 async function post() {
   const run = unpack(keep.get('daily.run')); if (!run || shell.posting === 'asking') return; shell.posting = 'asking'; shell.note = undefined;
   try { await wake(); if (!shell.wallet) await trial(); await wallet.post(run); keep.set('posted', run.day + run.score); shell.posting = 'posted'; shell.rows = await wallet.top(run.day).catch(() => shell.rows); } catch (e) { console.warn(e); shell.posting = 'failed'; }
@@ -119,7 +121,7 @@ function send(c: Command) {
   else if (c.c === 'crew') { save.crew = c.ids.slice(0, 3); store(save); }
   else if (c.c === 'mix') { if (save.tunes.includes(c.tune)) { save.mix = save.mix.includes(c.tune) ? save.mix.filter(t => t !== c.tune) : [...save.mix, c.tune]; store(save); } }
   else if (c.c === 'raise') { if (raise(save, c.what)) audio.play('hammer', .5); }
-  else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => { shell.wallet = await wallet.connect(c.name); }); }
+  else if (c.c === 'wallet') { if (shell.wallet) { wallet.leave(); shell.wallet = null; crew(); } else void sui(async () => own(await wallet.connect(c.name))); }
   else if (c.c === 'buy') void sui(() => wallet.buy(c.good, GOODS[c.good][2], save.crew[0]), true);
   else if (c.c === 'cheer') void sui(() => wallet.cheer(c.yeti, 100), true);
   else if (c.c === 'empty') void sui(() => wallet.empty(c.yeti), true);
