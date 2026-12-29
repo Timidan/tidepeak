@@ -166,8 +166,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   // Each painter leaves a slightly different opening inside the masonry.
   const [dx,dy,width,height,tilt]=WORLD.wide?{
     cork:[10,-40,131,51,.098], glass:[-5,4,164,73,.145], baths:[0,7,141,66,.004],
-    drydock:[3,2,172,50,.17], cistern:[0,0,160,66,0], whirl:[8,6,172,76,.133],
-    cascade:[6,-8,168,69,.013], dam:[0,-17,184,66,0]
+    drydock:[3,2,172,50,.17], cistern:[1,4,172,94,0], whirl:[8,6,172,76,.133],
+    cascade:[6,-8,168,69,.013], dam:[1,3,192,68,0]
   }[layout.id]:{
     cork:[1,6,143,31,0], glass:[5,0,168,49,.055], baths:[4,3,170,65,.025],
     drydock:[3,0,166,71,-.04], cistern:[1,-4,201,59,.087], whirl:[10,-3,170,52,-.04],
@@ -762,7 +762,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       walking.delete(id)
     }
     plank.visible=now.shell.title && layout.id==='cork'
-    if(guest)guest.root.visible=false
+    if(guest && (!now.shell.title || reduce))guest.root.visible=false
     if(now.shell.title && layout.id==='cork')watch(now.captain,dt,reduce)
     else {
       if(main)main.node.rotation=0

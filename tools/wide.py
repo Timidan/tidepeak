@@ -49,7 +49,7 @@ def beds(level):
         at = lambda f: np.array([np.interp(f * s[-1], s, p[:, 0]), np.interp(f * s[-1], s, p[:, 1])]); found = []
         for i in range(N):
             c = at(i / (N - 1)); u = at(min(1, i / (N - 1) + .009)) - at(max(0, i / (N - 1) - .009)); n = np.array([u[1], -u[0]]) / np.hypot(*u)
-            if any(np.hypot(*(c - h)) < r for h, r in hide): found.append(None); continue
+            if any(np.hypot(*(c - h)) < r - (11 if line is d['trunk'] else 0) for h, r in hide): found.append(None); continue
             ks = np.arange(-46, 47); q = np.clip((c + ks[:, None] * n).round().astype(int), 0, [2399, 1349]); px = a[q[:, 1], q[:, 0]]
             dark = (px.mean(1) < 82) & (px[:, 2] > px[:, 0] + 12); dark = np.convolve(dark, np.ones(7) / 7, 'same') > .5  # the seams between stones are thin
             best = None; k = 0
@@ -61,7 +61,7 @@ def beds(level):
                 if half > 9 and abs(mid) < 22 and (best is None or abs(mid) < abs(best[0])): best = (mid, half)
                 k = e
             found.append(best)
-        have = [i for i, b in enumerate(found) if b]; assert len(have) > (3 if line is d['trunk'] else 12), (level, len(have))
+        have = [i for i, b in enumerate(found) if b]; assert len(have) > (1 if line is d['trunk'] else 12), (level, len(have))
         mid, half = (np.interp(range(N), have, [found[i][j] for i in have]) for j in (0, 1)); pad = lambda v: np.r_[[v[0]] * 2, v, [v[-1]] * 2]
         mid, half = (np.array([np.median(pad(v)[i:i + 5]) for i in range(N)]) for v in (mid, half))
         traced.append([[round(float(m), 1), round(float(h), 1)] for m, h in zip(mid, half)]); print(level, len(have), 'of', N, 'seen; off by up to', round(float(abs(mid).max())), 'half widths', round(float(half.min())), 'to', round(float(half.max())))

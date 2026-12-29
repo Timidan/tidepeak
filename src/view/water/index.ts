@@ -137,11 +137,12 @@ export function streams(layout: Layout, flowMap: Texture) {
       let dirty = wasClosed!==closed
       wasClosed=closed
       // A travelling head only in the title mesh. Never write into water.beds.
-      const title=now.shell.title && layout.id==='cork'
+      const title=now.shell.title && layout.id==='cork' && intro<3.6
       const frontCell=n*(bed===undefined?(intro-.88)/.38:(intro-1.26)/1.11)
       for (let i=0;i<n;i++) {
         const old=levels[i], temp=cold[i], stain=wet[i]
-        levels[i] = title ? unit(frontCell-i)*(1+unit(1-(frontCell-i)/6)) : mix(before[i],after[i],blend)
+        const level=mix(before[i],after[i],blend)
+        levels[i] = title ? mix(unit(frontCell-i)*(1+unit(1-(frontCell-i)/6)),level,unit((intro-2.5)/1.1)) : level
         cold[i] = bed===undefined ? 0 : mix(prev.water.cold[bed][i],now.water.cold[bed][i],blend)
         wet[i] = Math.max(unit(levels[i]*1.65),title||now.t<previousTime?0:wet[i]-dt*.18)
         dirty ||= old!==levels[i] || temp!==cold[i] || stain!==wet[i]

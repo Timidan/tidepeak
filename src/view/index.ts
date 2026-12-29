@@ -40,7 +40,7 @@ const sharp = (w:number,h:number)=>Math.min(2,devicePixelRatio,WORLD.wide?Math.m
 /** The round plate under each valve, read off the wide paintings: its middle from the valve's spot, and its half width and height. */
 const hubs: Record<string,number[][]> = {
   cork:[[-2,0,70,51]], glass:[[2,1,69,57]], baths:[[-3,2,70,48],[0,2,69,50]], whirl:[[2,5,74,49],[-1,4,72,48]],
-  cascade:[[5,7,70,57]], drydock:[[4,3,74,56],[2,7,82,57]], dam:[[0,5,78,48]],
+  cascade:[[5,7,70,57]], drydock:[[4,3,74,56],[2,7,82,57]], dam:[[0,2,75,48]], cistern:[[0,-5,77,65],[1,3,70,53]],
 }
 const fronts = import.meta.glob('/public/art/levels/*/*front.webp',{query:'?url'})
 const pictures = (layout:Layout) => {
@@ -262,8 +262,10 @@ function createView():View {
         people.frame(prev,now,events,f,dt,motion.matches,intro)
         title.draw(intro)
         fx.frame(prev,now,f,dt,low,events,people)
-        air.frame(step,low,now.shell.title && !motion.matches && intro>=1.1)
+        air.frame(step,low,now.shell.title && !motion.matches,unit((intro-1.09)*1.7))
+        const time=performance.now()
         for(const e of events){
+          if(e.e==='boss')quake=time
           if(e.e==='boss'||e.e==='cork'||(e.e==='burst' && e.volume>=38))nudge=0
           if(e.e==='cooled' && e.enemy.boss){
             focusX=Math.max(0,Math.min(WORLD.w,e.enemy.x))
@@ -274,8 +276,6 @@ function createView():View {
         if(motion.matches)nudge=lean=1
         nudge=unit(nudge+dt/.23)
         lean=unit(lean+dt/.42)
-        const time=performance.now()
-        for(const e of events)if(e.e==='boss')quake=time
         const r=motion.matches||!quake?1:unit((time-quake)/590)
         const kick=16*Math.sin(r*32)*(1-r)**2+9*Math.sin(Math.PI*Math.sqrt(nudge))*(1-nudge)
         let zoom=.024*Math.sin(Math.PI*lean)**2

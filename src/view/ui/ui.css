@@ -297,7 +297,7 @@
   & >.intro {position:absolute;left:50%;translate:-50% 0;top:var(--top);height:calc(100% - var(--top) - var(--bottom));z-index:3}
   & >.intro .sign {margin-bottom:50px;animation:none;pointer-events:none}
   & .intro>img {width:100%;min-height:0;max-height:27cqh;margin-bottom:auto}
-  & .intro .sign {font-size:30px;animation:hang .55s backwards}
+  & .intro .sign {font-size:30px}
   & .dare {margin:0 0 12px;font-size:21px;color:#ffdfae;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink)}
   & .intro .sound {margin-top:6px}
   & .best {position:absolute;top:max(12px,env(safe-area-inset-top));right:0;color:#ffdfae;
@@ -626,14 +626,14 @@
 }
 
 /* Painted banks move past one another, leaving the upper ridge exposed. */
-.tide-ui .modal.start::before,.tide-ui .intro::before {
+.tide-ui .modal.start::before,.tide-ui .modal.start .intro::before {
   content:'';position:absolute;pointer-events:none;background:url(/art/places/cloud.webp) center/contain no-repeat;
   width:42%;aspect-ratio:1.54;left:-26%;top:13%;animation:crosswind 31s ease-in-out infinite alternate
 }
-.tide-ui .intro::before {top:55%;left:auto;right:-23%;width:40%;animation-duration:19s;scale:-1 1}
+.tide-ui .modal.start .intro::before {top:55%;left:auto;right:-23%;width:40%;animation-duration:19s;scale:-1 1}
 #game.wide .tide-ui .modal.start::before {width:min(54%,94cqh);left:-10%;top:14%;scale:1 1.04}
-#game.wide .tide-ui .intro::before {width:108%;top:41%;right:3%;z-index:-1;scale:1}
-@keyframes crosswind {from {translate:-4% 0} to {translate:9% 3%}}
+#game.wide .tide-ui .modal.start .intro::before {width:108%;top:41%;right:3%;z-index:-1;scale:1}
+@keyframes crosswind {from {translate:0 0} to {translate:10% 3%}}
 @media(prefers-reduced-motion:no-preference){
   #game.opening .tide-ui .modal.start {
     &::before,& .intro::before {animation:bankIn .67s 2.85s backwards}

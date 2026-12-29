@@ -17,9 +17,10 @@ export function weather(layout:Layout) {
   const snow = Array.from({length:54},(_,i)=>root.addChild(mark('snow',5+i%8)))
   const mist = Array.from({length:9},()=>root.addChild(mark('glow',321,133)))
   let t = 0
-  function frame(dt:number,low:boolean,title=false) {
+  function frame(dt:number,low:boolean,title=false,breeze=1) {
     t += dt
-    for (let i=0;i<lanterns.length;i++) lanterns[i].alpha=.16+.04*Math.sin(4*t+i)+.025*Math.sin(7*t-3*i)
+    root.alpha=breeze
+    for (let i=0;i<lanterns.length;i++) lanterns[i].alpha=title?0:.16+.04*Math.sin(4*t+i)+.025*Math.sin(7*t-3*i)
     for (let i=0;i<snow.length;i++) {
       const s=snow[i]
       s.visible=title || !low || i<9

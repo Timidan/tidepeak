@@ -319,6 +319,7 @@ export class Ui implements UiPart {
     for (let i=0;i<this.layout.pads.length;i++) if (this.free(i)) spaces|=1<<i
     if (stock===this.stock && spaces===this.spaces && this.lastShards===s.shards) return
     if (stock!==this.stock) {
+      this.aimDirty=true
       this.stock=stock
       this.bench.replaceChildren()
       s.machines.forEach((k,i)=>{
@@ -579,11 +580,12 @@ export class Ui implements UiPart {
       this.aimDirty=true
       restore(heat)
       if(arrived) {
-        move(heat.firstElementChild!,[
-          {transform:'translateY(7vh) scale(1.4)',opacity:0},
-          {transform:'translateY(7vh) scale(2.25)',offset:.15},
-          {transform:'translateY(7vh) scale(2)',offset:.62,easing:'ease-in'},
-          {transform:'scale(.94)',offset:.89},{}],1200)
+        const size=WORLD.wide?2:1.48
+        move(heat,[
+          {transform:'translateY(4vh) scale(.78) rotate(-6deg)',transformOrigin:'center'},
+          {transform:'translateY(5vh) scale('+size+') rotate(1deg)',transformOrigin:'center',offset:.17},
+          {transform:'translateY(5vh) scale('+(size-.08)+')',transformOrigin:'center',offset:.62,easing:'ease-in'},
+          {transform:'scale(.94)',transformOrigin:'center',offset:.89},{transform:'none',transformOrigin:'center'}],1200)
         move(heat.lastElementChild!,[{transform:'scaleX(0)'},{transform:'scaleX(0)',offset:.75},{}],1350)
       }
     } else if (!boss && this.bossId) {
@@ -692,6 +694,12 @@ export class Ui implements UiPart {
         if (b.getAttribute('aria-disabled') !== String(disabled)) b.setAttribute('aria-disabled',String(disabled))
       }
     }
+    // Practice can unlock a recipe one frame after the instruction appears.
+    const recipe=s.shell.lesson?.at.at(-1)
+    if(practice && recipe?.at==='build' && this.anchor && this.menu.classList.contains('builds') &&
+       s.machines.includes(recipe.kind) && this.fits(recipe.kind,this.selectedPad) &&
+       !this.menu.querySelector('[data-kind="'+recipe.kind+'"]'))
+      this.openPad(this.selectedPad,this.layout.pads[this.selectedPad].kind,this.anchor)
     if (WORLD.wide && !s.shell.watching) this.machines(s)
     this.lastShards = s.shards
     const line=s.shell.lesson
@@ -1056,7 +1064,7 @@ export class Ui implements UiPart {
       tool.classList.toggle('short',y+landing<above+98)
       tool.classList.toggle('side',side)
       if(side)landing=Math.max(landing,above+16-y)
-      tool.style.cssText=`left:${x}px;top:${y}px;width:${width}px;height:${height}px;--land:${landing}px;scale:${x>w*.55?-1:1} 1`
+      tool.style.cssText=`left:${x}px;top:${y}px;width:${width}px;height:${height}px;--land:${landing}px;scale:${x>w*.55 || (side && button && x>106)?-1:1} 1`
     }
     if (!enteringBoard && old!==top) {
       const from=line.end && Math.abs(old-top)<100?'translateY('+(old-top)+'px)':'translateX(-104%)'
@@ -1072,6 +1080,7 @@ export class Ui implements UiPart {
       board.style.left=left+'px'
       board.style.top=top+'px'
       const right=left+board.offsetWidth,bottom=top+span
+      if (this.bossId && left===0) continue
       if (x+width/2>left && x-width/2<right && y+height/2>top && y-height/2-90<bottom) continue
       if (!m.hidden && m.offsetLeft<right && m.offsetLeft+m.offsetWidth>left && m.offsetTop<bottom && m.offsetTop+m.offsetHeight>top) continue
       if (Array.from(this.find('.arrivals').children).some(el=>{
@@ -1087,7 +1096,7 @@ export class Ui implements UiPart {
     const w=this.root.clientWidth,m=this.menu
     const scale=fit(w,this.root.clientHeight)
     const heat=this.find('.heat'),tokens=this.find('.tokens')
-    const first=Math.max(this.controls.offsetTop+this.controls.offsetHeight,
+    const first=Math.max(this.bossId?180:0,this.controls.offsetTop+this.controls.offsetHeight,
       Math.max(heat.offsetTop+heat.offsetHeight,tokens.offsetTop+tokens.offsetHeight)+(this.find('.friend').hidden?0:18))+10
     // Fit the portrait, paper and final sign together. Prefer a gap between the water controls.
     const reserve=this.practice||!m.hidden?38:this.lookout.hidden?70:
@@ -1288,7 +1297,7 @@ export class Ui implements UiPart {
   private priced(cls: string, title: string, price: number, cmd: Command) {
     const b = button(cls,title+cost(price),()=>{
       if (price > this.now.shards) return
-      if (WORLD.wide && cmd.c==='upgrade') this.send(cmd)
+      if (WORLD.wide && !this.practice && cmd.c==='upgrade') this.send(cmd)
       else this.act(cmd)
     })
     b.dataset.cost = String(price)
