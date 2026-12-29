@@ -67,8 +67,8 @@ async function arrive(to: Screen) {
   if (to === 'spring' || to === 'village') for (;;) { if (!shell.spring?.doing) { const s = await wallet.spring().catch(() => null); if (s && !shell.spring?.doing) shell.spring = s; } if (shell.screen !== 'spring') return; await nap(5000); if (shell.screen !== 'spring') return; }
   if (to === 'board') shell.rows = await wallet.top(today().day).catch(() => shell.rows);
 }
-/** One change to the spring: the wallet signs it, then the place shows what Sui says afterwards. */
-function pour(doing: NonNullable<NonNullable<Shell['spring']>['doing']>, work: () => Promise<unknown>) { const s = shell.spring; if (!s || s.doing) return; shell.spring = { ...s, doing }; void sui(async () => { await work(); audio.play('pour', .5); }).then(async () => { shell.spring = await wallet.spring().catch(() => ({ ...s, doing: null })); }); }
+/** One change to the spring: the wallet signs it, then the place and the yeti's jar show what Sui says afterwards. */
+function pour(doing: NonNullable<NonNullable<Shell['spring']>['doing']>, work: () => Promise<unknown>) { const s = shell.spring; if (!s || s.doing) return; shell.spring = { ...s, doing }; void sui(async () => { await work(); audio.play('pour', .5); }).then(async () => { [shell.wallet, shell.spring] = await Promise.all([wallet.look().catch(() => shell.wallet), wallet.spring().catch(() => ({ ...s, doing: null }))]); }); }
 /** The day's best run can go on the board once, and again if it is beaten. */
 const posting = () => { const run = unpack(keep.get('daily.run')); if (shell.posting !== 'asking') shell.posting = !wallet.selling() || run?.day !== today().day ? 'no' : keep.get('posted') === run.day + run.score ? 'posted' : 'can'; };
 async function trial() { shell.trial = 'making'; try { shell.wallet = await wallet.trial(); shell.trial = 'on'; } catch (e) { shell.trial = 'no'; throw e; } }
