@@ -91,7 +91,7 @@ export interface Shell { title: boolean; screen: Screen; mode: Mode; level: Leve
   wallet: { address: string; lofi: number; yetis: number[]; goods: GoodKind[]; jars: { yeti: number; lofi: number; sui: number }[] /* the tip jars this wallet may empty, one for each yeti it holds, and what is in them */ } | null; paying: 'no' | 'asking' | 'sent' | 'failed'; wallets?: string[] /* the Sui wallets this browser has */; note?: string /* why connecting or paying didn't work, ready to show */; selling?: boolean /* the stall's contract is live */;
   friend: { code: string; state: 'waiting' | 'here' | 'gone' } | null /* playing together: the code to send a friend */;
   lesson?: Lesson | null; tour?: boolean /* everything is open to look around; what was earned is kept apart and comes back when it ends */;
-  test?: boolean /* the wallet's coins are free ones on Sui's test network and worth nothing */; coin?: string /* what the stall and the tips take, $LOFI or its stand-in */; trial?: 'no' | 'making' | 'on' /* a free wallet for trying things, kept in this browser */;
+  test?: boolean /* the wallet's coins are free ones on Sui's test network and worth nothing */; coin?: string /* what the stall and the tips take, $LOFI or its stand-in */; trial?: 'no' | 'back' /* the kept one is being opened */ | 'making' | 'on' /* a free wallet for trying things, kept in this browser */;
   spring?: Spring | null /* null until it has been read */; rows?: Row[] | null; posting?: 'no' /* nothing to post */ | 'can' | 'asking' | 'posted' | 'failed' }
 
 export interface Captain { kind: CaptainKind; x: number; y: number; face: 1 | -1; act: 'idle' | 'walk' | 'splash' | 'pop' /* its big move */; at: number /* seconds into it */; pop: number /* 0..1 ready */ }

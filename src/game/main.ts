@@ -62,7 +62,7 @@ async function sui(work: () => Promise<unknown>, paid = false) {
 /** A wallet and what it keeps in the spring appear together, so no place shows half of it for a moment. */
 async function own(w: Shell['wallet']) { const s = await wallet.spring().catch(() => shell.spring); shell.wallet = w; shell.spring = s; }
 /** The free test wallet comes back by itself the first time a place that needs it is opened. */
-let back: Promise<void> | null = null; const wake = () => back ??= (async () => { if (!wallet.test || shell.wallet || !wallet.selling()) return; const w = await wallet.trial(true); if (w) { await own(w); shell.trial = 'on'; } })().catch(() => { back = null; });
+let back: Promise<void> | null = null; const wake = () => back ??= (async () => { if (!wallet.test || shell.wallet || !wallet.selling() || !keep.get('trial')) return; shell.trial = 'back'; const w = await wallet.trial(true); if (w) await own(w); shell.trial = w ? 'on' : 'no'; })().catch(() => { back = null; shell.trial = 'no'; });
 /** What each place shows from Sui is read when it is opened, and again every few seconds while it stays open. */
 async function arrive(to: Screen) {
   posting(); if (!wallet.selling() || to === 'map' || to === 'fight' || to === 'jukebox') return; await wake();

@@ -45,6 +45,7 @@ export function sound(root:HTMLElement,detail:'sheet'|'star'|'shard'){
 export function walletButtons(v:Visit,host:HTMLElement){
   const {test,trial,paying}=v.shell
   const busy=trial==='making'||paying==='asking'
+  if(trial==='back'){button(host,'Opening your wallet…',()=>{},'action').disabled=true;return}
   if(test){
     const free=add(host,'div','free-wallet ink')
     button(free,trial==='making'?'Making your wallet…':'Start a free test wallet',()=>v.send({c:'trial'}),'action').disabled=busy
