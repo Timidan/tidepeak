@@ -107,7 +107,7 @@
   &:has(>.intro[inert]) .teacher>img {animation-delay:.27s}
   & .teacher>img {position:absolute;width:clamp(76px,22cqw,104px);left:-9px;bottom:4px;rotate:6deg;transform-origin:20% 80%;
     clip-path:polygon(0 0,100% 0,100% 89%,82% 95%,69% 91%,61% 84%,40% 83%,32% 86%,17% 82%,0 80%);animation:lean .28s backwards}
-  & .teacher div {position:relative;display:grid;align-items:center;min-height:76px;padding:13px 7% 15px 8%;color:#351710;
+  & .teacher div {position:relative;display:grid;align-items:center;min-height:76px;padding:13px 10.5% 15px 9%;color:#351710;
     text-align:left;line-height:1.13;font-size:clamp(15px,4.15cqw,18px);background:var(--paper) center/100% 100% no-repeat}
   & .teacher .sign {position:absolute;top:86%;left:50%;translate:-50% 0;font-size:22px}
   & .dipper {position:absolute;translate:-50% -50%;border-radius:50%;pointer-events:none;z-index:1}
@@ -118,7 +118,7 @@
   & .dipper svg {position:absolute;bottom:-4px;left:calc(50% - 13px);width:26px;height:49px;animation:drip 1.64s infinite}
   & .dipper.short>div {scale:.82}
   & .dipper.short img {rotate:22deg}
-  & .dipper.in-menu:not(.side)>div {scale:.85}
+  & .dipper.in-menu:not(.side)>div {scale:.62}
   & .dipper.side>div {transform:rotate(64deg)}
   & .dipper.side img {rotate:-27deg}
   & .dipper.side i {rotate:-64deg}
@@ -562,7 +562,7 @@
   &:has(.tip:not([hidden])) .notice {visibility:hidden}
   & .teacher {width:50cqh;min-height:14cqh;padding-left:11cqh;display:flex;align-items:center}
   & .teacher>img {width:15cqh;bottom:0;left:-1cqh}
-  & .teacher div {width:100%;min-height:10cqh;font-size:max(16px,2.05cqh);padding:1.6cqh 8%}
+  & .teacher div {width:100%;min-height:10cqh;font-size:max(16px,2.05cqh);padding:1.6cqh 10.5% 1.6cqh 9%}
   & .teacher .sign {width:26cqh;height:10cqh;font-size:max(17px,2.4cqh);padding-top:2.5cqh}
   & .teacher button.sign.down {translate:-50% 0}
   &.practice .dock {justify-content:start}
@@ -581,7 +581,7 @@
   & .draft {width:108cqh;margin:0}
   & >.draft {bottom:50%;translate:-50% 50%}
   & >.draft .copy {position:static}
-  & .copy {height:21cqh;font-size:2.5cqh}
+  & .copy {height:27cqh;font-size:2.5cqh}
   & .copy strong, & .result strong {font-size:5.8cqh}
   & .copy p {max-width:68cqh}
   & .fan {gap:5cqh}
@@ -663,9 +663,9 @@
 
 /* A trail notice on a single stake. Keep the countermeasure on its own plank. */
 .tide-ui button.trail {
-  position:absolute;display:block;width:min(72cqw,clamp(276px,38cqh,402px));text-align:left;
+  position:absolute;display:block;width:min(76cqw,clamp(292px,40cqh,424px));text-align:left;
   font-size:clamp(14px,1.89cqh,20px);line-height:1.1;background:var(--paper) center/100% 100% no-repeat;
-  color:#461b0e;padding:1.35em 1.45em 1.6em;transform-origin:33% 100%;isolation:isolate
+  color:#461b0e;padding:1.35em 1.95em 1.6em 1.85em;transform-origin:33% 100%;isolation:isolate
 }
 .tide-ui .trail::before {content:'';position:absolute;left:31%;width:.88em;height:1.4em;top:90%;
   background:#8e4021;border:2px solid #291415;border-top:0;box-shadow:inset .22em 0 #bd7133,inset -.2em 0 #582315;rotate:3deg}
@@ -681,8 +681,9 @@
   background:center/contain no-repeat;transform-origin:15% 88%}
 .tide-ui .finished {position:absolute;translate:-50% -78%;width:clamp(82px,15cqh,172px);aspect-ratio:1;
   opacity:0;pointer-events:none;background:url(/art/fx/springs.webp) 66.667% 0/400% 200%;z-index:3}
-.tide-ui .dipper.choice {left:50%;top:13%;--land:0px;width:58px;height:24px}
+.tide-ui .dipper.choice {left:50%;top:50%;--land:0px;width:58px;height:24px}
 .tide-ui .card .dipper img {width:80px;aspect-ratio:auto}
 #game.wide .tide-ui .dipper>div {scale:clamp(1.1,calc(100cqh / 660px),1.6)}
-#game.wide .tide-ui :is(.dipper.short,.dipper.in-menu)>div {scale:1}
+#game.wide .tide-ui .dipper.short>div {scale:1}
+#game.wide .tide-ui .dipper.in-menu>div {scale:.72}
 #game.wide .tide-ui .modal .card .dipper img {animation:dip 1.64s infinite}

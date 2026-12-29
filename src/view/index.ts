@@ -80,10 +80,23 @@ function createView():View {
       if (getComputedStyle(host).position==='static') host.style.position = 'relative'
       backdrop.style.cssText = 'position:absolute;inset:0;overflow:hidden;background:#092033;pointer-events:none'
       const blur = document.createElement('canvas')
-      blur.width = 24
-      blur.height = 48
-      blur.getContext('2d')!.drawImage(texture.source.resource,0,0,24,48)
-      blur.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.36'
+      const soft = blur.getContext('2d')!
+      if (wide) {
+        // Beside the painting on a very wide window: its own scenery mirrored, out of focus.
+        blur.width = 720
+        blur.height = 135
+        soft.filter = 'blur(2.5px)'
+        for (const i of [0,1,2]) {
+          soft.setTransform(i%2?1:-1,0,0,1,i%2?240:240*(i+1),0)
+          soft.drawImage(texture.source.resource,0,0,240,135)
+        }
+        blur.style.cssText = 'position:absolute;opacity:.62'
+      } else {
+        blur.width = 24
+        blur.height = 48
+        soft.drawImage(texture.source.resource,0,0,24,48)
+        blur.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.36'
+      }
       backdrop.append(blur)
       canvas.style.cssText = 'display:block;position:absolute;inset:0;touch-action:none'
       host.append(backdrop,canvas)
@@ -161,6 +174,7 @@ function createView():View {
           if (end.visible) end.setSize(WORLD.w,WORLD.playTop+world.y/scale+12)
         }
         blur.hidden = world.x<=0
+        if (wide) Object.assign(blur.style,{left:world.x-WORLD.w*scale+'px',top:world.y+'px',width:3*WORLD.w*scale+'px',height:WORLD.h*scale+'px'})
         canvas.style.clipPath = world.x>0 ? 'inset(0 '+world.x+'px)' : 'none'
       }
       resize()
