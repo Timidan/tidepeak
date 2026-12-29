@@ -6,7 +6,7 @@
 
 **[Play it at tidepeak.timidan.xyz](https://tidepeak.timidan.xyz)**
 
-Tidepeak is a tower defence you play upright on a phone, in the browser, with one thumb. It needs no wallet, no sign-up and no download.
+Tidepeak is a tower defence you play upright on a phone, in the browser, with one thumb. It needs no wallet, no sign-up and no download. To see all eight dams, every machine and every captain straight away, [start here](https://tidepeak.timidan.xyz/?tour) or tap Open every dam on the map.
 
 ![A daily fight, the climb, the Warm Spring and the shop](docs/play.webp)
 
@@ -35,7 +35,7 @@ The contracts are in [`move/`](move/sources). They are live on Sui's test networ
 |---|---|---|
 | **The Warm Spring** | Park spare coins and they are lent to traders. The interest, never the coins, goes 80% to clean-water wells and 20% to a yeti you choose. The spring thaws and your village glows while your coins are in it. | DeepBook Margin |
 | **The shop** | Buy a look for your dams. In one transaction half the price is swapped to USDC for the wells, 35% goes to the builders and 15% to a yeti's tip jar. | Cetus |
-| **Tip jars** | Every yeti has one, under the ID it already has on Sui. A holder empties it by showing the yeti in their kiosk. Every free test wallet comes with a stand-in yeti and a first tip, so you can try it in the tea house or the almanac. | Sui Kiosk |
+| **Tip jars** | Every yeti has one, under the ID it already has on Sui. A holder empties it by showing the yeti in their kiosk. Every free test wallet comes with a stand-in yeti and a first tip, so you can try it in the spring, the tea house or the guestbook. | Sui Kiosk |
 | **Today's board** | A referee replays your daily run from its taps, seals the score, and the contract checks the seal. The run itself is stored, so anyone can watch it move by move. | Walrus |
 
 Paying never makes anyone stronger. Everything for sale is a look.

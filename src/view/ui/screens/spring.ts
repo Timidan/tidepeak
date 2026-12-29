@@ -165,7 +165,7 @@ export function spring(v:Visit):Frame{
         link.hidden=!s.went
         if(s.went)link.href=s.went
         if(held){
-          jar.textContent=held.sui||held.lofi?'20% · Empty jar':'20% · Your jar'
+          jar.textContent=held.sui||held.lofi?'20% · Tips inside':'20% · Your jar'
           jar.setAttribute('aria-label','View and empty the tip jar for your yeti #'+id)
         }
       }

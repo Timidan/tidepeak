@@ -207,7 +207,7 @@
   & .spring-foot button:disabled{color:#dfc7b2}
   & .secondary,& .spring-field a{text-decoration:underline;text-underline-offset:3px}
   & .spring-field a{position:absolute;bottom:-6px;left:50%;translate:-50%;padding:17px 2px 7px;font-size:15px}
-  & .all-springs{font-size:clamp(14px,4cqw,18px);white-space:pre-line;line-height:1.22}
+  & .all-springs{font-size:clamp(14px,4cqw,18px);white-space:pre-line;line-height:1.22;min-height:2.44em /* its two lines arrive late, and must not push the buttons */}
   & .free-wallet small{display:block;font-size:15px}
   & .coin-sheet{font-size:clamp(16px,4cqw,19px);font-variant-numeric:tabular-nums}
   & .coin-sheet strong{display:block;font-size:1.32em}
