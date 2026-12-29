@@ -54,9 +54,8 @@ export function opening(host:HTMLElement, layout:Layout, river:ReturnType<typeof
       const d=i%2?1:-1, width=24+i%4*9
       put(i<4?'snow':'ice',x+d*(26+u*(119+i*10)),y-52+117*u-(105+16*(i%6))*4*u*(1-u),width,width*.82,d*u*5,1-u**4)
     }
-    for(let i=0;i<river.pieces.length;i++){
-      const trunk=i===layout.channels.length
-      const f=trunk?(t-.88)/.38:(t-1.26)/1.11
+    for(let i=0;i<layout.channels.length;i++){
+      const f=(t-1.26)/1.11
       if(f<=0||f>=1)continue
       const route=river.pieces[i].route
       const [a,b]=route.at(f,point), [c,d]=route.at(f+.02,point)

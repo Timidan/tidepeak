@@ -118,6 +118,7 @@
   & .dipper svg {position:absolute;bottom:-4px;left:calc(50% - 13px);width:26px;height:49px;animation:drip 1.64s infinite}
   & .dipper.short>div {scale:.82}
   & .dipper.short img {rotate:22deg}
+  & .dipper.in-menu:not(.side)>div {scale:.85}
   & .dipper.side>div {transform:rotate(64deg)}
   & .dipper.side img {rotate:-27deg}
   & .dipper.side i {rotate:-64deg}
@@ -631,8 +632,8 @@
   width:42%;aspect-ratio:1.54;left:-26%;top:13%;animation:crosswind 31s ease-in-out infinite alternate
 }
 .tide-ui .modal.start .intro::before {top:55%;left:auto;right:-23%;width:40%;animation-duration:19s;scale:-1 1}
-#game.wide .tide-ui .modal.start::before {width:min(54%,94cqh);left:-10%;top:14%;scale:1 1.04}
-#game.wide .tide-ui .modal.start .intro::before {width:108%;top:41%;right:3%;z-index:-1;scale:1}
+#game.wide .tide-ui .modal.start::before {width:min(39%,69cqh);left:-6%;top:15%}
+#game.wide .tide-ui .modal.start .intro::before {width:96%;top:45%;right:6%;z-index:-1;scale:1}
 @keyframes crosswind {from {translate:0 0} to {translate:10% 3%}}
 @media(prefers-reduced-motion:no-preference){
   #game.opening .tide-ui .modal.start {
@@ -683,5 +684,5 @@
 .tide-ui .dipper.choice {left:50%;top:13%;--land:0px;width:58px;height:24px}
 .tide-ui .card .dipper img {width:80px;aspect-ratio:auto}
 #game.wide .tide-ui .dipper>div {scale:clamp(1.1,calc(100cqh / 660px),1.6)}
-#game.wide .tide-ui .dipper.short>div {scale:1}
+#game.wide .tide-ui :is(.dipper.short,.dipper.in-menu)>div {scale:1}
 #game.wide .tide-ui .modal .card .dipper img {animation:dip 1.64s infinite}

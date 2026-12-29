@@ -117,6 +117,7 @@ export class Ui implements UiPart {
   private trail=button('trail','',()=>this.trail.hidden=true)
   private queue:Enemy[]=[]
   private until=0
+  private obscured=0
   private trailEnemy?:Enemy
   meet?: (enemy:Enemy)=>void
   private noticeUntil=0
@@ -694,7 +695,7 @@ export class Ui implements UiPart {
         if (b.getAttribute('aria-disabled') !== String(disabled)) b.setAttribute('aria-disabled',String(disabled))
       }
     }
-    // Practice can unlock a recipe one frame after the instruction appears.
+    // The lesson can introduce a machine one frame before it joins the shelf.
     const recipe=s.shell.lesson?.at.at(-1)
     if(practice && recipe?.at==='build' && this.anchor && this.menu.classList.contains('builds') &&
        s.machines.includes(recipe.kind) && this.fits(recipe.kind,this.selectedPad) &&
@@ -740,31 +741,49 @@ export class Ui implements UiPart {
   private introduce(s:GameState,notice:HTMLElement) {
     if (s.shell.watching)return
     const sign=this.trail, now=performance.now()
-    for(const e of s.enemies){
-      if(this.seen.has(e.kind) || this.queue.some(q=>q.kind===e.kind))continue
+    incoming: for(const e of s.enemies){
+      if(this.seen.has(e.kind))continue
+      for(const q of this.queue)if(q.kind===e.kind)continue incoming
       this.queue.push(e)
     }
-    if(!sign.hidden && now>=this.until)sign.hidden=true
+    if(sign.hidden && !this.queue.length)return
     if(!this.menu.hidden || !notice.hidden || this.lookout.open || !this.find('.tip').hidden){
-      sign.style.visibility='hidden'
+      if(!sign.hidden){
+        this.obscured ||= now
+        sign.style.visibility='hidden'
+      }
       return
     }
     if(!sign.hidden){
-      if(sign.style.visibility || this.trailLine!==this.line)this.postSign()
-      return
+      if(this.obscured || this.trailLine!==this.line){
+        if(now<this.retrySign)return
+        for(const e of s.enemies)if(e.id===this.trailEnemy?.id)this.trailEnemy=e
+        this.postSign()
+        if(sign.style.visibility){this.obscured ||= now;this.retrySign=now+350;return}
+        if(this.obscured)this.until+=now-this.obscured
+        this.obscured=0
+      }
+      if(now<this.until)return
+      sign.hidden=true
     }
     const next=this.queue[0]
-    if(!next)return
+    if(!next || now<this.retrySign)return
     const e=s.enemies.find(q=>q.kind===next.kind)??next
     const at=this.project(e.x,e.y)
     // Wait for the feet to clear the cropped edge of the painting.
     if(s.enemies.includes(e) && (at.x<23 || at.x>this.root.clientWidth-23 || at.y>this.root.clientHeight+5))return
-    this.queue.shift()
     const k=e.kind, [name,line]=visitors[k], kind=counter[k]
     this.trailEnemy=e
     sign.innerHTML=`<strong>${icon(k)}${name}</strong><span>${line}</span><b>${kind?machine(kind):icon(tools[k]??'captain-'+s.captain.kind)}${HELPS[k]}</b>${icon('mallet')}`
     sign.hidden=false
     this.postSign()
+    if(sign.style.visibility){
+      sign.hidden=true
+      this.retrySign=now+350
+      return
+    }
+    this.queue.shift()
+    this.obscured=0
     this.until=now+5100
     this.seen.add(k)
     remember('seen',JSON.stringify([...this.seen]))
@@ -776,6 +795,7 @@ export class Ui implements UiPart {
       {opacity:1,transform:'rotate(-8deg)',offset:.68},{opacity:0,transform:'rotate(-32deg)'}],445)
   }
 
+  private retrySign=0
   private trailLine=-1
   // Fit the real board beside the incoming lane. Reserve space for its
   // switchbacks, the camera lean and the lesson before choosing the closest gap.
@@ -1038,7 +1058,7 @@ export class Ui implements UiPart {
         width=b.offsetWidth+(menu?4:12)
         height=b.offsetHeight+extra+8
         x=parent.offsetLeft+bx-(!WORLD.wide && menu && m.classList.contains('supplies')?m.offsetWidth/2:0)
-        if(menu && picture && (b.classList.contains('build') || b.classList.contains('item'))){
+        if(menu && picture && b.matches('.build,.item,.upgrade')){
           x+=picture.offsetLeft+(picture.offsetParent===b?b.offsetLeft:0)+picture.offsetWidth/2-bx-parent.scrollLeft
         }
         y=parent.offsetTop+by-extra/2
@@ -1059,6 +1079,7 @@ export class Ui implements UiPart {
     tool.hidden=!aim
     if (aim) {
       const side=y+landing<above+58
+      tool.classList.toggle('in-menu',button && !m.hidden)
       tool.classList.toggle('control',button)
       tool.classList.toggle('pool',!landing)
       tool.classList.toggle('short',y+landing<above+98)
@@ -1080,7 +1101,8 @@ export class Ui implements UiPart {
       board.style.left=left+'px'
       board.style.top=top+'px'
       const right=left+board.offsetWidth,bottom=top+span
-      if (this.bossId && left===0) continue
+      // The practice waves after the first come up the lower road.
+      if (left===0 && (this.bossId || (this.practice && this.now.phase==='wave' && this.now.wave>1))) continue
       if (x+width/2>left && x-width/2<right && y+height/2>top && y-height/2-90<bottom) continue
       if (!m.hidden && m.offsetLeft<right && m.offsetLeft+m.offsetWidth>left && m.offsetTop<bottom && m.offsetTop+m.offsetHeight>top) continue
       if (Array.from(this.find('.arrivals').children).some(el=>{

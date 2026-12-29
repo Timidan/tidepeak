@@ -90,6 +90,7 @@ function createView():View {
       const world = app.stage.addChild(new Container())
       const ground = world.addChild(new Sprite(texture))
       ground.setSize(WORLD.w,WORLD.h)
+      if(wide)ground.blendMode='none' // The painting is opaque across the entire canvas.
       // Only stretch the outer paint on screens taller than the full canvas.
       // All scenery and touch targets inside the play area keep their scale.
       const ends = (wide?[]:[0,1]).map(bottom=>{
@@ -146,11 +147,12 @@ function createView():View {
       const scene = app.stage.addChild(new Container()), screens = new Screens(host,scene,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       let state:GameState | undefined, cost = 1/60, paused = false
+      let lightTitle=false
       let width=0, height=0, scale=1, nudge=1, lean=1, focusX=0, focusY=0
       resize = ()=>{
         const w = width = host.clientWidth || innerWidth, h = height = host.clientHeight || innerHeight
         scale = fit(w,h)
-        app.renderer.resize(w,h,sharp(w,h))
+        app.renderer.resize(w,h,lightTitle?1:sharp(w,h))
         world.scale.set(scale)
         world.position.set((w-WORLD.w*scale)/2,centerY(w,h)-WORLD.h*scale/2)
         paused = false
@@ -250,6 +252,13 @@ function createView():View {
         state = now
         if (still) { ui.update(now,events); return }
         if (dt>0) cost += (Math.min(.12,dt/now.shell.speed)-cost)*.06
+        // On slow high-DPI desktops keep the dam at one pixel per CSS pixel.
+        // Keep the logo and controls at device resolution and restore the fight on exit.
+        const light=wide && now.shell.title && (lightTitle || cost>.042) && sharp(width,height)>1
+        if (light!==lightTitle) {
+          lightTitle=light
+          app.renderer.resize(width,height,light?1:sharp(width,height))
+        }
         const low = motion.matches || cost>.024
         const around = !now.shell.title && now.shell.screen!=='fight'
         world.visible = !around

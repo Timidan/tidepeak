@@ -42,7 +42,10 @@ export function bath(node:Container, id:number, afloat:boolean) {
       ripple.alpha=.48*Math.sin(Math.PI*spread)
     }
     for (let j=0;j<vapour.length;j++) {
-      const w=vapour[j], cycle=t*(.24+.022*j+.036*Math.sin(phase))+phase+j*.28
+      const w=vapour[j]
+      w.visible=!title || j<2
+      if(!w.visible)continue
+      const cycle=t*(.24+.022*j+.036*Math.sin(phase))+phase+j*.28
       const u=cycle%1, gust=Math.sin(Math.floor(cycle)*4.6+phase+j)
       const volume=Math.max(0,Math.sin(u*Math.PI))*(.36+.16*gust)
       w.position.set(21*gust+wind*u*u+7*Math.sin(t+phase+u*4),-54-u*(68+16*gust))

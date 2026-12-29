@@ -1,4 +1,4 @@
-import { GROUND, WORLD as UPRIGHT, type Captain, type Command, type Enemy, type GameEvent, type GameState, type Helper, type Layout, type Pt } from '../../shared/seam.ts'
+import { GROUND, WORLD as UPRIGHT, type Captain, type Command, type Enemy, type GameEvent, type GameState, type Helper, type Layout, type LevelId, type Pt } from '../../shared/seam.ts'
 
 // A phone holds a dam upright. A PC shows the same dam lying on its side: the well at the right, the climbers coming in from the left.
 // The rules never know. Everything is turned a quarter on its way to the drawing, and a tap is turned back on its way to the rules,
@@ -21,10 +21,14 @@ export const far = (dx: number, dy: number) => Math.hypot(dx / WORLD.gx, dy / WO
 const to = ([x, y]: Pt): Pt => [UPRIGHT.h - y, x + EDGE]
 const put = <T extends { x: number; y: number }>(o: T): T => ({ ...o, x: UPRIGHT.h - o.y, y: o.x + EDGE })
 
+/** Tubs that would stand on a building spot once the dam is turned, moved to free ground beside it. Drawing only. */
+const clear: Partial<Record<LevelId, Record<number, Pt>>> = {
+  baths: { 7: [557, 205], 10: [1002, 516] }, drydock: { 11: [985, 778] }, cistern: { 2: [1817, 1102], 6: [1448, 700] }, cascade: { 2: [797, 1171] },
+}
 export const wideLayout = (l: Layout): Layout => ({
   ...l, painting: l.painting.replace('ground.', 'wide.'), roads: l.roads.map(r => r.map(to)), trunk: l.trunk.map(to), channels: l.channels.map(c => c.map(to)),
   valves: l.valves.map(v => ({ ...v, at: to(v.at) })), well: to(l.well), weirs: l.weirs.map(w => ({ ...w, at: to(w.at) })), pads: l.pads.map(p => ({ ...p, at: to(p.at) })),
-  spots: l.spots.map(to), tubs: l.tubs.map(to), depth: [.84, 1.04],
+  spots: l.spots.map(to), tubs: l.tubs.map((t, i) => clear[l.id]?.[i] ?? to(t)), depth: [.84, 1.04],
 })
 
 /** Left and right mean something else once the dam is turned: whoever walks looks where they are going, whoever splashes looks at the nearest climber. */
