@@ -4,7 +4,7 @@
 
 **Lofi has uncorked the Great Well, and every overheated yeti in the Himalayas is marching up to plug it. Cool them down with cold water until they sit back and cheer.**
 
-**[Play it at tidepeak.timidan.xyz](https://tidepeak.timidan.xyz)**
+**[Play it at tidepeak.timidan.xyz](https://tidepeak.timidan.xyz)** or [watch a play-through](https://youtu.be/MqgBKCZVwYM) (3:52)
 
 Tidepeak is a tower defence you play upright on a phone, in the browser, with one thumb. It needs no wallet, no sign-up and no download. To see all eight dams, every machine and every captain straight away, [start here](https://tidepeak.timidan.xyz/?tour) or tap Open every dam on the map.
 
