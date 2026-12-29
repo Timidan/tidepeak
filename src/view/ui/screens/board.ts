@@ -25,7 +25,7 @@ export function board(v:Visit):Frame{
   function list(rows:Shell['rows']){
     ranks.replaceChildren()
     stand.classList.toggle('few',(rows?.length??0)<5)
-    if(!rows?.length)add(ranks,'p','',rows?'Nobody has posted today. The board is yours.':'Not read yet')
+    if(!rows?.length)add(ranks,'p','',rows?'Nobody has posted today. The board is yours.':rows===null?'Reading the scores…':'The scores didn’t load. Open the board again.')
     else rows.slice(0,10).forEach(({mine,player,run,score},i)=>{
       const name=mine?'You':player.replace(/^0x/,'').slice(0,4)+'…'+player.slice(-4)
       const plank=add(ranks,'div','rank'+(mine?' warm':''))

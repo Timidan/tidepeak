@@ -67,7 +67,7 @@ let back: Promise<void> | null = null; const wake = () => back ??= (async () => 
 async function arrive(to: Screen) {
   posting(); if (!wallet.selling() || to === 'map' || to === 'fight' || to === 'jukebox') return; await wake();
   if (to === 'spring' || to === 'village') for (;;) { if (!shell.spring?.doing) { const s = await wallet.spring().catch(() => null); if (s && !shell.spring?.doing) shell.spring = s; } if (shell.screen !== 'spring') return; await nap(5000); if (shell.screen !== 'spring') return; }
-  if (to === 'board') shell.rows = await wallet.top(today().day).catch(() => shell.rows);
+  if (to === 'board') { shell.rows ??= null; shell.rows = await wallet.top(today().day).catch(() => shell.rows ?? undefined); }
 }
 /** One change to the spring: the wallet signs it, then the place and the yeti's jar show what Sui says afterwards. */
 function pour(doing: NonNullable<NonNullable<Shell['spring']>['doing']>, work: () => Promise<unknown>) { const s = shell.spring; if (!s || s.doing) return; shell.spring = { ...s, doing }; void sui(async () => { await work(); audio.play('pour', .5); }).then(async () => { [shell.wallet, shell.spring] = await Promise.all([wallet.look().catch(() => shell.wallet), wallet.spring().catch(() => ({ ...s, doing: null }))]); }); }
