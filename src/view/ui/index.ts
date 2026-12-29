@@ -273,13 +273,13 @@ export class Ui implements UiPart {
     if (!WORLD.wide || this.root.hidden || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
       (e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]') || !this.now) return
     if (!this.modal.hidden) {
-      if (e.key==='Escape' && this.now.shell.paused && !e.repeat) {
+      if ((e.key==='Escape' || e.key.toLowerCase()==='p') && this.now.shell.paused && !e.repeat) {
         e.preventDefault()
         this.send({c:'pause'})
       }
       return
     }
-    if (e.key==='Escape' && (this.held || !this.menu.hidden || this.lookout.open)) {
+    if (e.key==='Escape' ? this.held || !this.menu.hidden || this.lookout.open : e.key.toLowerCase()==='q' && !e.repeat && this.bag.getAttribute('aria-expanded')==='true') {
       e.preventDefault()
       this.dismiss()
       return

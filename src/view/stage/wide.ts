@@ -11,8 +11,8 @@ export const WORLD = { w: UPRIGHT.w as number, h: UPRIGHT.h as number, playTop: 
 export function lay(wide: boolean) {
   Object.assign(WORLD, wide ? { w: UPRIGHT.h, h: UPRIGHT.w + 2 * EDGE, playTop: 0, playW: UPRIGHT.h, playH: UPRIGHT.w + 2 * EDGE, wide, gx: GROUND, gy: 1 } : { ...UPRIGHT, playW: UPRIGHT.w, wide, gx: 1, gy: GROUND })
 }
-/** A window with the room and the shape for it. A phone on its side has neither. */
-export const roomy = (w: number, h: number) => w >= 900 && h >= 560 && w / h >= 1.25
+/** A window with the room and the shape for it. A phone on its side has neither, and a squarer window would cut off the well. */
+export const roomy = (w: number, h: number) => w >= 900 && h >= 560 && w / h >= 1.33
 /** Screen pixels to one of the world's. A wide painting shows its full height, because machines stand near its top and bottom; only a very wide window trims a little of it to reach the sides. */
 export const fit = (w: number, h: number) => WORLD.wide ? Math.max(h / WORLD.h, Math.min(w / WORLD.w, 1.09 * h / WORLD.h)) : Math.min(w / WORLD.playW, h / WORLD.playH)
 /** The rules' own distance between two points of the drawing. */

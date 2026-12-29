@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>
 // The big pictures start loading before the game's code and styles do. The wait shows how much of what the title needs has really arrived, up to 90%: unpacking the pictures is the last tenth; the rest follows while the title is up. The game picks them up from `early`.
-{ const wide = innerWidth >= 900 && innerHeight >= 560 && innerWidth / innerHeight >= 1.25; // as `roomy` in the view
+{ const wide = innerWidth >= 900 && innerHeight >= 560 && innerWidth / innerHeight >= 1.33; // as `roomy` in the view
   const files = ['art/levels/cork/' + (wide ? 'wide' : 'ground') + '.webp', 'art/towers/parts.webp', 'art/yeti/parts.webp', 'art/yeti/crew.webp', 'art/fx/terrace.webp'], rest = ['art/yeti/climbers.webp', 'art/towers/second.webp', 'art/towers/village.webp', 'art/yeti/bosses.webp'], got = files.map(() => 0), of = files.map(() => 0);
   const bring = async (f, i) => {
     const r = await fetch(f); if (i === undefined) return r; of[i] = +r.headers.get('content-length') || 700000; const bits = [], from = r.body.getReader();
