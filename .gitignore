@@ -11,3 +11,7 @@ submission.md
 ideation/
 move/**/build/
 move/build/
+
+# drawn by tools/wide.py to look at
+art/levels/*/wide-beds.jpg
+art/levels/*/wide-check.jpg

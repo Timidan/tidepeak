@@ -10,7 +10,7 @@ const {cos,sin,PI}=Math
 // Mouth, first shelf, then the pool below the tall western face.
 const falls:Pt[][]=[[[0,0],[-7,70],[31,178]],[[0,0],[36,50]],[[0,0],[-36,38]]]
 const parts:Record<LevelId,string[]>={
-  cork:[], glass:['plug','plug-open','crack'], baths:['vent'], drydock:['rudder','waterline'],
+  cork:[], glass:['plug','plug-open','crack'], baths:['vent'], drydock:['rudder','waterline','tide'],
   cistern:['lock','pip'], whirl:['swirl','rim'], cascade:['scale-post','scale-beam','pan-heat','pan-water'],
   dam:['burst','rubble']
 }
@@ -117,7 +117,7 @@ export function terraces(layout:Layout,river:ReturnType<typeof streams>,floor:Co
     }else if(w.k==='drydock'&&art?.rudder){
       const wash=70+640*w.tide-3*sin(time*3), y=2400-wash // the tide climbs with the road: from below, or from the left
       if(WORLD.wide){
-        base('inlet',(wash-50)/2,WORLD.h/2,WORLD.h,wash+50,PI/2,.65)
+        base('inlet',(wash-86)/2,WORLD.h/2,WORLD.h,wash+14,PI/2,.65)
         if(art.tide)top(art.tide,wash-36,WORLD.h/2,160,WORLD.h)
       }else{
         base('inlet',540,(y+2450)/2,1080,2450-y,0,.65)

@@ -227,7 +227,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   let worn=dress?.wear?.(body())
   const told:Now={phase:0,strike:0,dt:0,time:0,heat:0,wet:false,frozen:false,pose:'pant',at:0,speed:0,face:1,head:{x:0,y:0,tilt:0},chest:0,hands:{near:{x:0,y:0},far:{x:0,y:0}}}
   let motion:Motion=hero?'idle':'pant', faceDir=1, at=0, time=0, crank=0
-  let carry=0, started=false
+  let carry=0, started=false, windup=0, knock=0, lookUp=0, shakeOff=0
   let heat=kind&&!hero?1:0, wet=false, frozen=false
   function draw(dt:number,speed:number) {
     ice.visible=frozen
@@ -243,8 +243,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
       else carry=unit(carry+(walk?dt/.25:-dt/(splash?.16:.25)))
       started=true
     }
-    const wind=splash?pulse(at,0,.14,.15,.27):0
-    const swing=splash?pulse(at,.15,.30,.33,.60):0
+    const wind=splash?pulse(at,0,.14,.15,.27):windup
+    const swing=splash?pulse(at,.15,.30,.33,.60):knock
     const dive=pop?pulse(at,.13,.34,.70,.82):0
     const launch=pop?unit((at-.69)/.66):0
     const rise=4*launch*(1-launch)
@@ -252,7 +252,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     const breath=sin(clock*(pant?5.7+seed:3.3))
     const shudder=cooled?pulse(at,0,.05,.09,.16):0
     const shake=cooled?pulse(at,.08,.14,.29,.48):0
-    const twist=shake*sin(49*at)
+    const twist=shake*sin(49*at)+shakeOff
     const soak=clock%4.4
     const sink=tub?pulse(soak,.12,.66,1.11,1.9):0
     const sip=tub?pulse(soak,1.98,2.63,3.11,3.88):0
@@ -261,7 +261,7 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     const stride=gait(walk&&!flying,dt,hero?145*root.scale.x:speed,faceDir)
     const {style,shift,weight,bob,strike,phase}=stride
     const wipe=!dress?.slide&&walk&&style===4&&!fast?pulse((time+seed*.8)%3.7,.35,.83,1.27,1.73):0
-    const glance=dress?.gait!=='fast'&&!dress?.slide&&walk&&style===5&&!hero?pulse(clock%3.1,.4,.97,1.28,1.97):0
+    const glance=hero?lookUp:dress?.gait!=='fast'&&!dress?.slide&&walk&&style===5&&!hero?pulse(clock%3.1,.4,.97,1.28,1.97):0
     if(operate) crank+=dt*unit(speed)*(1+seed*.16)
     const work=crank%2.12
     const pull=operate?pulse(work,.24,.82,1.03,1.35):0
@@ -373,6 +373,11 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
     // Rotate about the gripping hand when changing shoulders. Let the free
     // hand catch the shaft after it has passed the face.
     const grip=splash?swingAt(at):{angle:.16+.042*breath-rise*.46,x:-15,y:chest+3}
+    if(windup || knock) {
+      grip.angle+=-1.38*windup+.065*knock
+      grip.x+=31*windup+21*knock
+      grip.y+=-9*windup-39*knock
+    }
     const shoulder=ease(carry)
     const transfer=sin(PI*shoulder)
     grip.angle+=shoulder*(-PI+.54+follow*.014-grip.angle)
@@ -499,7 +504,8 @@ function rig(t:Traits, kind?:EnemyKind|'lofi') {
   return {
     root,height,
     pose(p:YetiPose,face:1|-1) { if(motion!==p) at=0; motion=p; faceDir=face },
-    act(a:Act,elapsed:number,face:1|-1) { motion=a; at=elapsed; faceDir=face },
+    act(a:Act,elapsed:number,face:1|-1) { motion=a; at=elapsed; faceDir=face; windup=knock=lookUp=shakeOff=0 },
+    title(w:number,k:number,g:number,s:number){motion='idle';faceDir=1;windup=w;knock=k;lookUp=g;shakeOff=s},
     heat(share:number) { heat=unit(share) },
     wet(on:boolean) { wet=on },
     state(e:Enemy) { told.enemy=e },

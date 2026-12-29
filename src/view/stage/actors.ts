@@ -2,10 +2,10 @@ import { Assets, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js
 import { CELLS, GROUND, STEP, type Captain, type Helper, type Enemy, type GameEvent, type GameState, type Layout, type Pt, type Tower, type Traits } from '../../shared/seam.ts'
 import { WORLD, far } from './wide.ts'
 import type { CaptainSprite, MakeCaptain, MakeYeti, UiMaker, YetiSprite } from '../parts.ts'
-import { BOSS_IDS, bossOf } from '../../shared/book.ts'
+import { BOSS_IDS, bossOf, nth } from '../../shared/book.ts'
 import { ENEMIES } from '../../sim/data.ts'
 import { makeHelper } from '../yeti/helpers.ts'
-import { ease } from '../yeti/spring.ts'
+import { ease, pulse } from '../yeti/spring.ts'
 import type { StageTower, makeProps } from '../towers/index.ts'
 import type { streams } from '../water/index.ts'
 import { brush, mark, textures } from '../fx/art.ts'
@@ -62,7 +62,7 @@ function bunting(tower:StageTower,id:number) {
 export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof streams>, splash:(x:number,y:number,size?:number)=>void) {
   const root = new Container({sortableChildren:true}), sky = new Container()
   const ice=layout.id==='glass'?throughIce(sky,layout):undefined
-  const portrait = new Container()
+  let intro=5
   const beads=brush(sky,48)
   // Upright, a road's ends are its top and bottom. Lying down, it wanders between them.
   const heights = layout.roads.flatMap(r=>WORLD.wide?r:[r[0],r[r.length-1]]).map(p=>p[1])
@@ -164,7 +164,11 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
   const jam = iceJam()
   const cork = stand(jam.root,...layout.well,186)
   // Each painter leaves a slightly different opening inside the masonry.
-  const [dx,dy,width,height,tilt]={
+  const [dx,dy,width,height,tilt]=WORLD.wide?{
+    cork:[10,-40,131,51,.098], glass:[-5,4,164,73,.145], baths:[0,7,141,66,.004],
+    drydock:[3,2,172,50,.17], cistern:[0,0,160,66,0], whirl:[8,6,172,76,.133],
+    cascade:[6,-8,168,69,.013], dam:[0,-17,184,66,0]
+  }[layout.id]:{
     cork:[1,6,143,31,0], glass:[5,0,168,49,.055], baths:[4,3,170,65,.025],
     drydock:[3,0,166,71,-.04], cistern:[1,-4,201,59,.087], whirl:[10,-3,170,52,-.04],
     cascade:[0,1,157,39,0], dam:[1,0,166,40,0]
@@ -190,7 +194,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     if(layout.id==='cork'){
       const size=depth(layout.well[1])
       cork.scale.set(size*(1-.66*loss),size*(1-.79*loss))
-      cork.y=layout.well[1]+5*loss
+      cork.position.set(layout.well[0]+(WORLD.wide?12:0)*loss,layout.well[1]+(WORLD.wide?-38:5)*loss)
     }
   }
   let last: GameState | undefined, clock = 0
@@ -256,12 +260,17 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       const w=now.weirs[i]
       weirs[i](w.closed,w.ready>0?Math.min(1.2,w.ready+lag):0)
     }
-    for (const jet of spray) jet.visible=now.water.frozen<=0
-    if(layout.id==='cork') jam.frame(now,dt)
+    for (const jet of spray) jet.visible=intro>=1.26 && now.water.frozen<=0
+    if(layout.id==='cork') jam.frame(now,dt,intro)
     cork.visible=layout.id==='cork' && jam.root.visible
+    if(now.shell.title && rotors[0])rotors[0].rotation=4*Math.PI*ease((intro-1.24)/.91)
     const wind=42+13*Math.sin(clock*.61)+6*Math.sin(clock*1.19)
     dressBaths(now.shell.save.wearing.includes('jadeTubs'))
-    for (let i=0;i<baths.length;i++) baths[i](clock,wind)
+    for (let i=0;i<baths.length;i++) {
+      const tub=layout.tubs[i]
+      const delay=(WORLD.wide?WORLD.w-tub[0]:tub[1])/1700
+      baths[i](clock,wind,unit((intro-.91-delay)*3),now.shell.title)
+    }
     if (last) for (const {id} of last.drops) if (!byId(now.drops,id)) {
       drops.get(id)?.destroy({children:true})
       drops.delete(id)
@@ -406,11 +415,11 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
     return {sheet,feet,runoff:node.addChild(new Container()),raised:[false,false],impact:[0,0]}
   }
-  function leader(h:Captain, friend:boolean) {
-    const captain:CaptainSprite=parts.makeCaptain(h.kind)
+  function leader(h:Captain, friend:boolean,kind=h.kind) {
+    const captain:CaptainSprite=parts.makeCaptain(kind)
     const node=stand(captain.root,h.x,h.y,164), trail=wake(node)
     if (friend) node.addChild(mark('scarf',182,44)).position.set(4,5)
-    return {node,trail,captain,kind:h.kind}
+    return {node,trail,captain,kind}
   }
   type Leader=ReturnType<typeof leader>
   let main:Leader, mate:Leader|undefined
@@ -428,6 +437,63 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     captain.tick(dt)
     wade(node,trail,every,dt)
     return actor
+  }
+  // Lofi keeps watch at the spring. A single visitor walks in from the
+  // bathhouse, ducks under the lip and leaves before the next one comes.
+  const plank=root.addChild(mark('cedar',204,76))
+  plank.position.set(layout.well[0]-166,layout.well[1]+14)
+  plank.zIndex=layout.well[1]+6
+  let nextAct=5, action=0, nextGuest=6, guest:YetiSprite|undefined, tub=0
+  function watch(h:Captain,dt:number,reduce:boolean) {
+    if(main?.kind!=='lofi') {
+      main?.node.destroy({children:true})
+      main=leader(h,false,'lofi')
+    }
+    const [x,y]=layout.well
+    const {node,captain,trail}=main
+    trail.sheet.visible=false
+    if(clock>nextAct+1.45){
+      nextAct=clock+2.4+3*Math.random()
+      action=(action+1+Math.floor(2*Math.random()))%3
+    }
+    const t=reduce?-1:clock-nextAct
+    const dip=action===0?pulse(t,0,.49,.71,1.27):0
+    const glance=action===1?pulse(t,0,.26,1,1.43):0
+    const shake=action===2?pulse(t,.18,.34,.61,.88):0
+    const wind=pulse(intro,.05,.48,.54,.69)
+    const knock=pulse(intro,.55,.69,.74,1.09)
+    place(node,x-163+11*knock+15*dip,y+9+10*dip)
+    node.zIndex=y+10
+    node.rotation=.13*dip-.07*wind+.06*knock
+    captain.title?.(wind,knock,glance,shake*Math.sin(28*t)*.61)
+    captain.tick(dt)
+    if(shake)for(let i=0;i<7;i++){
+      const u=unit((t-.22-i*.044)/.47)
+      beads('snow',node.x+(i%2?1:-1)*(38+97*u),node.y-144+119*u*u-46*Math.sin(Math.PI*u),23,21,u*4,Math.sin(Math.PI*u))
+    }
+    if(reduce || clock<nextGuest)return
+    if(!guest) {
+      guest=parts.makeYeti(nth(16))
+      guest.heat(0)
+      root.addChild(guest.root)
+    }
+    const age=clock-nextGuest, a=guest.root
+    if (age>=9) {
+      a.visible=false
+      tub=(tub+1)%3
+      nextGuest=clock+3+Math.random()*7
+      return
+    }
+    const [tx,ty]=layout.tubs[tub], side=WORLD.wide?-1:1
+    const u=ease(age/2.15), hop=unit((age-1.8)/.54), land=Math.sin(Math.PI*unit((age-2.34)/.28))
+    a.visible=true
+    a.position.set(tx-side*216*(1-u),ty-32*hop-48*Math.sin(Math.PI*hop)+14*land+57*ease(age-8))
+    a.zIndex=ty+1
+    a.alpha=unit(age*3)*unit((9-age)*2)
+    a.scale.set((96-14*land)/guest.height*depth(ty))
+    guest.pose(age<1.83?'walk':age<2.34?'cooled':'tub',side)
+    guest.tick(dt,125)
+    if(age>=2.34 && age-dt<2.34)splash(tx,ty-27,108)
   }
   // The channels that run across each road.
   const fords = layout.roads.map((_,road)=>layout.channels.map((_,bed)=>bed).filter(bed=>!layout.over.some(([r,c])=>r===road && c===bed)
@@ -471,8 +537,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   }
   let frozen = false
-  // The wave preview tells us which two rigs (portrait and road) to make
-  // during the quiet approach. Traits for a boss are fixed across runs.
+  // Prepare the road rig during the quiet approach.
   let waiting: {kind: keyof typeof BOSS_IDS; rigs:YetiSprite[]}|undefined
   function figure(e:Enemy){
     if(e.kind===waiting?.kind && waiting.rigs.length){
@@ -544,6 +609,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       shadow.alpha=(.78-.48*lift)*(.46+.54*seen)
       const body=rig.root
       body.y=-high/node.scale.y
+      body.skew.y=0
       body.skew.x=-face*brace*.16
       body.scale.set(1+.095*load+.04*brace,1-.15*load-.075*brace)
       if (high) sheet.sheet.visible=false
@@ -569,10 +635,34 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       const s=group.children[0]
       if(s instanceof Sprite && s.texture.frame.x===bossFrames.zfist[0] && s.texture.frame.y===bossFrames.zfist[1]) fist=group
     }
-    return {fist,shake:1,swept:false,roll:1,spin:1,split:1,splitX:0,splitY:0,source:0,snared:0,slip:0,node,rig,sheet,drench,drain,stance,veil,get high(){return high},soaked:0,face:(e.x>540?-1:1) as -1|1}
+    return {kind:e.kind,fist,shake:1,swept:false,roll:1,spin:1,split:1,splitX:0,splitY:0,source:0,snared:0,slip:0,node,rig,sheet,drench,drain,stance,veil,get high(){return high},soaked:0,face:(e.x>540?-1:1) as -1|1}
   }
   const walking = new Map<number,ReturnType<typeof walker>>()
   const flights: {rig:YetiSprite; node:Container; e:Enemy; tub:number; age:number; duration:number}[] = []
+  function greet(actor:ReturnType<typeof walker>,u:number) {
+    const {kind,rig,face}=actor, body=rig.root
+    const lift=pulse(u,.12,.38,.43,.68), brace=pulse(u,0,.11,.14,.28)
+    const land=pulse(u,.54,.68,.7,.91)
+    switch(kind){
+      case 'glider': body.y-=69*lift;body.skew.y=.23*Math.sin(u*6.28);break
+      case 'wraith': case 'phantom':body.alpha*=1-.72*lift;break
+      case 'sprinter': case 'mini': case 'cinder': case 'skater':
+        body.skew.x+=face*(.17*brace-.38*lift)
+        body.y-=21*Math.sin(Math.PI*u*3)**2
+        break
+      case 'stack': case 'mirror':case 'boulder':
+        body.skew.x+=.26*lift*Math.sin(13*u)
+        break
+      case 'medic': case 'sponge': case 'boilover': case 'furnace': case 'blower':
+        body.scale.set(body.scale.x*(1+.22*lift),body.scale.y*(1-.12*brace+.13*lift))
+        body.skew.x-=.19*face*land
+        break
+      default:
+        body.scale.y*=1-.16*(brace+land)+.11*lift
+        body.y-=(kind==='walker'?43:19)*lift
+        body.skew.x+=face*.13*(brace-lift)
+    }
+  }
   const bossKinds=Object.keys(BOSS_IDS) as (keyof typeof BOSS_IDS)[]
   const seated = new Map<number,{id:number; rig:YetiSprite; age:number}>()
   const seats=tubs.map(()=>({cheer:2,flinch:1,landed:false,arrival:undefined as YetiSprite|undefined}))
@@ -632,6 +722,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         actor.roll=0
         actor.spin=actor.face
         actor.drench(actor.face)
+        if(now.enemies.some(other=>other!==e && other.wet>2.8 && far(other.x-x,other.y-y)<190))splash(x,y-28,189)
       }
       if(actor.roll<1){
         const u=actor.roll=reduce?1:unit(actor.roll+dt/.55), a=actor.spin*2*Math.PI*ease(u)
@@ -670,9 +761,14 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       a.node.destroy({children:true})
       walking.delete(id)
     }
-    beads.end()
+    plank.visible=now.shell.title && layout.id==='cork'
+    if(guest)guest.root.visible=false
+    if(now.shell.title && layout.id==='cork')watch(now.captain,dt,reduce)
+    else {
+      if(main)main.node.rotation=0
+      main=lead(main,now.captain,prev.captain,blend,dt)
+    }
     ice?.end(dt)
-    main=lead(main,now.captain,prev.captain,blend,dt)
     if (now.mate) mate=lead(mate,now.mate,prev.mate??now.mate,blend,dt,true)
     else if (mate) { mate.node.destroy({children:true}); mate=undefined }
   }
@@ -760,6 +856,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     rig.pose('cooled',x<e.x?-1:1)
     flights.push({node,rig,e,tub,age:0,duration:volley?.31:tub<0?.36:.45+Math.min(.23,Math.hypot(x-e.x,y-e.y)/6000)})
   }
+  let lookout=0, arrivalX=0
   function land(now:GameState,dt:number,reduce:boolean) {
     for (let i=flights.length-1;i>=0;i--) {
       const a = flights[i], {node,rig,e,tub} = a
@@ -770,10 +867,13 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       // A tub uphill still needs a descending leg. The high point stays just
       // above its lip, even when the flight began at the bottom of the screen.
       const height=tub<0?60:Math.min(190,y*.3)+Math.abs(e.y-end)*.35
-      node.position.set(mix(e.x,x,u),mix(e.y,end,u)-lift*height)
+      const skid=tub<0||reduce?0:ease((u-.65)/.35)
+      const side=Math.sign(x-e.x)
+      node.position.set(mix(e.x,x,u)+side*39*Math.sin(Math.PI*skid),mix(e.y,end,u)-lift*height)
+      if(skid>0 && skid<1)beads('wake',node.x-32*side,node.y,138,39,-.12*side,Math.sin(Math.PI*skid))
       const size = mix(depth(e.y),tub<0?.14:depth(y)*89/rig.height,u)
       node.scale.set(size*(1+squash-.09*lift),size*(1-squash+.12*lift))
-      node.rotation = reduce?0:Math.sign(x-e.x)*.32*Math.sin(2*Math.PI*u)
+      node.rotation = reduce?0:side*(.32*Math.sin(2*Math.PI*u)-.39*Math.sin(Math.PI*skid))
       rig.root.y*=1-unit(dt*9)
       rig.tick(dt,0)
       if (t===1) {
@@ -832,10 +932,11 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
       const flinch=reduce||seat.flinch>=.26?0:Math.sin(Math.PI*unit(seat.flinch/.26))
       const stand=throwAt>.29 && throwAt<.78
       const cheer=!reduce && !flinch && seat.cheer>0 && seat.cheer<.74 && age>.35
-      const side=layout.tubs[tub][0]>WORLD.w/2?-1:1
+      const looking=lookout>clock && !reduce
+      const side=layout.tubs[tub][0]>(looking?arrivalX:WORLD.w/2)?-1:1
       rig.pose(stand||cheer?'cheer':'tub',stand?face:side)
       const leap=cheer?Math.sin(Math.PI*seat.cheer/.74):0
-      body.y=seatY+17*dip-8*sigh+12*flinch+(cheer?18-14*leap:0)
+      body.y=seatY-(looking?15:0)+17*dip-8*sigh+12*flinch+(cheer?18-14*leap:0)
       body.rotation=side*(.19*flinch-.08*sigh+.12*leap)
       body.scale.set(size*(1+.16*dip+.08*sigh),size*(1-.25*dip-.16*flinch+.07*sigh))
       if (throwAt>=0) body.y+=19*ease((throwAt-.29)/.12)*(1-ease((throwAt-.64)/.14))
@@ -843,37 +944,11 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     }
   }
 
-  const insetFrame = portrait.addChild(new Container({visible:false}))
-  insetFrame.addChild(mark('frame',298,248)).position.set(135,111)
-  const crop=insetFrame.addChild(new Graphics().rect(10,10,250,201).fill(0xffffff))
-  crop.visible=false
-  let inset: {rig:YetiSprite; age:number} | undefined
-  function entrance(enemy:Enemy) {
-    inset?.rig.destroy()
-    insetFrame.visible=true
-    const rig = figure(enemy)
-    insetFrame.addChild(rig.root)
-    const tall=rig.height>430, h=tall?290:190
-    rig.root.position.set(135,18+h)
-    rig.root.scale.set(h/rig.height)
-    crop.visible=tall
-    if(tall){
-      rig.root.mask=crop
-      // The sluices on his belt are below the head-and-shoulders crop.
-      for(const part of rig.root.children[0].children) if(part instanceof Graphics) part.renderable=false
-    }
-    rig.state?.(enemy)
-    rig.pose('walk',-1)
-    rig.heat(1)
-    inset = {rig,age:0}
-  }
-  function frame(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number,reduce:boolean) {
+  function frame(prev:GameState,now:GameState,events:GameEvent[],blend:number,dt:number,reduce:boolean,opening=5) {
+    intro=opening
     if (last && last.t>now.t) {
       for (const {node,rig} of flights) {rig.destroy(); node.destroy({children:true})}
       flights.length = 0
-      inset?.rig.destroy()
-      insetFrame.visible=false
-      inset = undefined
     }
     if(!reduce && last && last.t<=now.t){
       const cheer=seated.size>=3 && events.some(e=>e.e==='won'||(e.e==='cooled'&&e.enemy.boss))
@@ -891,7 +966,7 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         waiting={kind,rigs:[]}
       }
     }
-    if(waiting && waiting.rigs.length<2 && now.phase==='calm'){
+    if(waiting && waiting.rigs.length<1 && now.phase==='calm'){
       const {kind}=waiting
       waiting.rigs.push(parts.makeYeti(bossOf(kind),kind))
     }
@@ -907,22 +982,12 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
         launch(e.enemy,e.tub,volley)
       }
       if (e.e==='leak') launch(e.enemy,-1)
-      if (e.e==='boss') entrance(e.enemy)
+      if (e.e==='boss') {lookout=clock+1.15;arrivalX=e.enemy.x}
     }
     move(prev,now,blend,dt,reduce,events)
     attendants(prev,now,blend,dt,reduce)
     land(now,dt,reduce)
-    if (inset) {
-      const u = unit(Math.min(inset.age+=dt,2-inset.age)/.25)
-      insetFrame.x = 785+(reduce?0:318*(1-u)**3)
-      insetFrame.alpha = reduce?u:1
-      inset.rig.tick(dt,90)
-      if (inset.age>=2) {
-        inset.rig.destroy()
-        insetFrame.visible=false
-        inset = undefined
-      }
-    }
+    beads.end()
     last = now
   }
   function destroy() {
@@ -930,8 +995,8 @@ export function actors(layout:Layout, parts:Parts, water:ReturnType<typeof strea
     for(const rig of waiting?.rigs??[])rig.destroy()
     for (const h of helpers.values()) h.rig.destroy()
     for (const {rig} of [...walking.values(),...seated.values(),...flights]) rig.destroy()
-    inset?.rig.destroy()
+    guest?.destroy()
     for (const {tower,crew,leaving} of towers.values()) { tower.destroy(); crew?.destroy(); leaving?.destroy() }
   }
-  return {root,sky,portrait,spots:layout.spots,drops,towers,helpers,walking,get hero(){return main.node},get mate(){return mate?.node},frame,destroy}
+  return {root,sky,greet,spots:layout.spots,drops,towers,helpers,walking,get hero(){return main.node},get mate(){return mate?.node},frame,destroy}
 }

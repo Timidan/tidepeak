@@ -14,18 +14,19 @@ export function weather(layout:Layout) {
     light.tint = 0xff993c
     return light
   })
-  const snow = Array.from({length:54},(_,i)=>root.addChild(mark('glow',8+i%9)))
+  const snow = Array.from({length:54},(_,i)=>root.addChild(mark('snow',5+i%8)))
   const mist = Array.from({length:9},()=>root.addChild(mark('glow',321,133)))
   let t = 0
-  function frame(dt:number,low:boolean) {
+  function frame(dt:number,low:boolean,title=false) {
     t += dt
     for (let i=0;i<lanterns.length;i++) lanterns[i].alpha=.16+.04*Math.sin(4*t+i)+.025*Math.sin(7*t-3*i)
     for (let i=0;i<snow.length;i++) {
       const s=snow[i]
-      s.visible=!low || i<9
+      s.visible=title || !low || i<9
       if (!s.visible) continue
-      s.position.set((i*557+17*t)%(WORLD.w+60)-30+29*Math.sin(i+t), (i*879+t*(32+i%10*4))%WORLD.h)
-      s.alpha=.39+.24*Math.sin(1.7*t+i)
+      const speed=title?1+i%4*.61:1
+      s.position.set((i*557+17*t*speed)%(WORLD.w+60)-30+29*Math.sin(i+t*.69), (i*879+t*(32+i%10*4)*speed)%WORLD.h)
+      s.alpha=title?.47+.13*(i%4):.34
     }
     for (let i=0;i<mist.length;i++) {
       const s=mist[i]

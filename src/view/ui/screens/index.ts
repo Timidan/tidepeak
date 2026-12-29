@@ -31,14 +31,14 @@ async function decode(path:string){
   decoded.set(path,img)
 }
 
-const pool=['shore','spring','spring-water','spring-ice','snowLanterns'].map(art)
+const pool=['spring','spring-water','spring-ice','snowLanterns'].map(art)
 function scenery(to:Place,{save}:Shell,wide:boolean){
   const pictures=[...['back','village','almanac','jukebox','stall'].map(art),ui('captain-'+save.captain),ui('shelf'),ui('sign')]
   const sprites:string[]=[]
-  if(to==='spring')sprites.push(...pool, ...(wide?[art('wide-spring')]:[]),art('spring-jar'),ui('well'))
+  if(to==='spring'||to==='village')sprites.push(art(wide?'wide-'+to:'shore'),...pool)
+  if(to==='spring')sprites.push(art('spring-jar'),ui('well'))
   if(to==='village'){
-    if(wide)sprites.push(art('wide-village'))
-    sprites.push(...pool,ui('frost'),ui('shelf'),...['timber','lanterns1','lanterns2','bowl',...save.wearing.filter(k=>k==='koiPond'||k==='jadeTubs')].map(art),
+    sprites.push(ui('frost'),ui('shelf'),...['timber','lanterns1','lanterns2','bowl',...save.wearing.filter(k=>k==='koiPond'||k==='jadeTubs')].map(art),
       ...keys(VILLAGE).map(k=>art(k+(save.village[k]??0))))
     pictures.push(ui('mallet'),art('coil'))
   }
@@ -51,12 +51,13 @@ function scenery(to:Place,{save}:Shell,wide:boolean){
   return Promise.allSettled([...pictures.map(decode),...sprites.map(path=>Assets.load(path))])
 }
 
-async function prepare({save,bench}:Shell){
-  const paths=[...['ascent','arch','cloud','back','village','almanac','jukebox','stall'].map(art),
+async function prepare({save,bench}:Shell,wide:boolean){
+  const paths=[...[wide?'wide-ascent':'ascent','arch','cloud','back','village','almanac','jukebox','stall'].map(art),
     ui('captain-'+save.captain),ui('shelf'),ui('sign'),'art/ui/brass-star.svg',ui('mallet'),art('chairs'),
-    ...['tea','folio','music','market',...keys(TUNES),...keys(GOODS)].map(art),...keys(GOODS).map(k=>ui('try-'+k))]
+    ...(wide?[]:['tea','folio','music','market']).map(art),...[...keys(TUNES),...keys(GOODS)].map(art),...keys(GOODS).map(k=>ui('try-'+k))]
   void document.fonts.load('900 18px Peak')
-  const sprites=[...pool,art('spring-jar'),art('tea'),art('timber'),ui('frost'),...keys(VILLAGE).map(k=>art(k+(save.village[k]??0)))]
+  if(wide)paths.unshift(ui('wide-cloud'))
+  const sprites=[...(wide?[]:[art('shore')]),...pool,art('spring-jar'),art(wide?'wide-captains':'tea'),art('timber'),ui('frost'),...keys(VILLAGE).map(k=>art(k+(save.village[k]??0)))]
   for(let i=0;i<paths.length;i+=3){
     await rest()
     const loads:Promise<unknown>[]=paths.slice(i,i+3).map(decode)
@@ -177,9 +178,13 @@ export class Screens {
     if(wide)window.addEventListener('keydown',this.shortcut)
     const away=wide?'translateX(3vh)':below
     let opener:HTMLElement|null,active:HTMLDialogElement|undefined
+    const anchor=wide?new ResizeObserver(()=>{
+      if(active&&opener)beside(active,opener)
+    }):null
     function close(){
       const sheet=active
       if(!sheet)return
+      anchor?.disconnect()
       active=undefined
       const from=getComputedStyle(sheet).transform
       sheet.close()
@@ -194,6 +199,7 @@ export class Screens {
     }
     function show(title:string){
       if(!active)opener=document.activeElement as HTMLElement
+      anchor?.disconnect()
       active?.remove()
       const sheet=active=add(root,'dialog','slate')
       root.prepend(sheet)
@@ -211,8 +217,8 @@ export class Screens {
       sound(root,'sheet')
       if(wide){
         if(opener?.matches('.arch,.landmark,.lot,.trail')){
-          const spot=opener
-          queueMicrotask(()=>{if(sheet.open)beside(sheet,spot)})
+          anchor?.observe(root)
+          anchor?.observe(sheet)
         }
         if(!still.matches)sheet.animate([{transform:away,opacity:0},{transform:'translateX(-3px)',opacity:1,offset:.78},{transform:'none'}],{duration:174,easing:'ease-out'})
       }else if(!still.matches)sheet.animate([{transform:below},{transform:'translateY(-4px)',offset:.8},{transform:'none'}],{duration:234,easing:'cubic-bezier(.16,.76,.32,1)'})
@@ -265,7 +271,7 @@ export class Screens {
 
   frame(now:GameState,_events:GameEvent[],dt:number,width:number,height:number){
     const {root,visit:v}=this
-    if(!v.shell)void prepare(now.shell)
+    if(!v.shell)void prepare(now.shell,v.wide)
     v.shell=now.shell
     if(this.tour!==!!v.shell.tour){
       this.tour=!!v.shell.tour
@@ -316,7 +322,7 @@ export class Screens {
       if(old){
         old.root.getAnimations().forEach(a=>a.cancel())
         old.scene.position.set(0,0)
-        if(still.matches)discard(old)
+        if(v.wide||still.matches)discard(old)
         else this.cross(old,this.room,width,height)
       }
     }

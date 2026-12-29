@@ -131,7 +131,7 @@ export function almanac(v:Visit):Frame {
       add(stamp,'span','',(beaten?'✓ ':'')+name)
       if(seen)portrait(stamp,id)
       if(fresh.delete(id)&&!still.matches){
-        const delay=(initial?295:210)+i%perPage*38
+        const delay=wide?i%8*14:(initial?295:210)+i%perPage*38
         stamp.animate([{opacity:0,transform:'translate(11%,-33%) rotate(14deg)'},{opacity:1,transform:'translate(-3%,1%) rotate(-5deg)',offset:.68},{opacity:1,transform:'none'}],{duration:214,delay,fill:'backwards',easing:'ease-out'})
       }
     }

@@ -310,8 +310,7 @@ export function village(v:Visit):Frame {
       const first=!oldSize
       oldSize=scale
       street.style.width=scale*width+'px';street.style.height=scale*height+'px'
-      street.style.top=(h-scale*height)/2+'px'
-      if(wide)street.style.left=(w-scale*width)/2+'px'
+      if(!wide)street.style.top=(h-scale*height)/2+'px'
       world.scale.set(scale)
       if(first&&!wide)scroller.scrollLeft=(scale*road-w)/2
     }

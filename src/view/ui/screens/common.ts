@@ -116,7 +116,8 @@ export function beside(panel:HTMLElement,spot:HTMLElement){
 }
 
 export function hint(spot:HTMLElement,title:string,line:string,result:()=>string){
-  const note=add(spot.closest<HTMLElement>('.room')!,'div','waynote')
+  const room=spot.closest<HTMLElement>('.room')!
+  const note=add(room,'div','waynote')
   note.hidden=true
   note.setAttribute('aria-hidden','true')
   add(note,'strong','warm',title)
@@ -124,6 +125,8 @@ export function hint(spot:HTMLElement,title:string,line:string,result:()=>string
   const best=add(note,'div','warm')
   spot.onpointerenter=spot.onfocus=()=>{
     if(!spot.matches(':hover,:focus-visible'))return
+    const previous=room.querySelector<HTMLElement>('.waynote:not([hidden])')
+    if(previous)previous.hidden=true
     best.textContent=result()
     note.hidden=false
     beside(note,spot)

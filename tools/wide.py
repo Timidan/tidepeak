@@ -3,7 +3,8 @@ guide: the exact plan to paint over -> art/levels/<id>/wide-guide.png
 check: the plan's lines over the finished painting (public/art/levels/<id>/wide.webp) -> art/levels/<id>/wide-check.jpg
 beds:  finds where each channel really runs in the painting, so the water fits it -> src/view/levels/beds.json
        For every channel (and last the trunk): 49 pairs, how far the painted bed's middle is from the planned line, and half its width, both across the flow.
-       After those, for each plate in the water: how far right of its spot it was painted, and half its width."""
+       After those, for each plate in the water: how far right of its spot it was painted, and half its width.
+       Last, the edge of the well's stone where the trunk meets it."""
 import json, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -79,6 +80,13 @@ def beds(level):
         if not sure: print(level, 'plate', pad['at'], 'not measured, using the usual size: look at it in the game'); dx, rx = 0, 75
         plates.append([round(float(dx), 1), round(float(rx), 1)]); g.ellipse((x + dx - rx, y + 4 - rx * .7, x + dx + rx, y + 4 + rx * .7), outline='#ffff00' if sure else '#ff0000', width=3)
     traced.append(plates); print(level, 'plates', plates)
+    wx, wy = turn(d['well']).astype(int); rim = []  # where the bed stops at the well's stone, row by row: [below the well's spot, left of it]
+    for dy in range(-80, 91, 6):
+        px = a[wy + dy - 1:wy + dy + 2, wx - 145:wx - 60].mean(0); dark = (px.mean(1) < 82) & (px[:, 2] > px[:, 0] + 12)
+        stone = next((k for k in range(12, 78) if px[k:k + 6].mean() > 95), None)
+        if dark[:12].mean() > .7 and stone: rim.append([dy, stone - 145 + 2])
+    mid = np.median([x for _, x in rim]) if rim else -112; rim = [r for r in rim if abs(r[1] - mid) < 14] or [[0, -112]]; print(level, 'well', rim)
+    traced.append(rim); g.line([(wx + x, wy + dy) for dy, x in [[-60, rim[0][1]], *rim, [70, rim[-1][1]]]], fill='#ff7a1a', width=3)
     seen.resize((1600, 900)).save(f'art/levels/{level}/wide-beds.jpg', quality=85); all = json.load(open(OUT)) if os.path.exists(OUT) else {}; all[level] = traced; json.dump(all, open(OUT, 'w'), separators=(',', ':'))
 
 for level in levels: {'guide': guide, 'check': check, 'beds': beds}[what](level)

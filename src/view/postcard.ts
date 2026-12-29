@@ -27,7 +27,7 @@ async function png(canvas:HTMLCanvasElement):Promise<Blob>{
 
 export async function paint(app:Application,world:Container,s:GameState){
   // Print the whole terrace at a fixed scale, independent of the window's crop and HUD.
-  const [w,h,strip,k]=WORLD.wide?[1200,675,515,1]:[720,1440,1260,.7]
+  const [w,h,strip,k]=WORLD.wide?[1200,675,497,1]:[720,1440,1260,.7]
   const scene=app.renderer.extract.canvas({target:world,frame:new Rectangle(0,0,WORLD.wide?2400:1080,WORLD.wide?1350:2160),resolution:.5})
   const canvas=document.createElement('canvas')
   canvas.width=w*k

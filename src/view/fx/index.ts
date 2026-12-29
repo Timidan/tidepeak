@@ -43,11 +43,27 @@ export function effects(layout: Layout, river: River) {
     }
   }
   const fronts=Array.from({length:6},()=>({x:0,y:0,r:0,age:4,life:1,low:false}))
+  const rush=new Float32Array(layout.channels.length)
   const flush=new Float32Array(layout.channels.length)
   // Find the downhill face of the released pool at each draw. A shallow release
   // has no breaking lip. Interpolate the crossing so it can travel between cells.
   function bores(){
     for(let bed=0;bed<flush.length;bed++){
+      // Follow the advancing water, stopping where the bed is still dry.
+      if(rush[bed]>0){
+        const {levels,route}=river.pieces[bed]
+        let i=0
+        while(i<CELLS && levels[i]>.19)i++
+        if(i===CELLS)rush[bed]=0
+        else if(i>0){
+          const f=(i-.5+unit((levels[i-1]-.19)/(levels[i-1]-levels[i])))/CELLS
+          const [x,y]=route.at(f,point),[a,b]=route.at(f+.02,point)
+          const angle=Math.atan2(b-y,a-x),strength=unit(rush[bed]*3)
+          swells('crest',x,y-8,83,107,angle,strength)
+          swells('wake',x,y-2,115,53,angle-Math.PI/2,strength)
+          lines('splash',x,y-21,89,59+13*Math.sin(clock*19),0,strength)
+        }
+      }
       if(!flush[bed])continue
       const {route,levels,gate,floatX}=river.pieces[bed]
       let i=CELLS-1
@@ -441,7 +457,8 @@ export function effects(layout: Layout, river: River) {
       case 'valve': {
         if(reduced.matches)break
         const [vx,vy]=layout.valves[e.valve].at, dir=river.pieces[e.bed].route.at(.1,point)[0]>vx?1:-1
-        scatter(vx+dir*65,vy+3,47,false)
+        rush[e.bed]=3.8
+        scatter(vx+dir*65,vy+3,78,false)
         break
       }
       case 'weir': {
@@ -546,7 +563,17 @@ export function effects(layout: Layout, river: River) {
         }
         break
       }
-      case 'fire': case 'boss': break
+      case 'boss':
+        if(!reduced.matches)for(let i=0;i<21;i++){
+          const rock=layout.pads[i%layout.pads.length].at
+          const powder=spray.emit('snow','arc',rock[0]+Math.sin(i*7)*66,rock[1]+14,17+i%6*4,.43+.07*(i%5),.017*i)
+          powder.dx=Math.sin(i*5)*48
+          powder.dy=88+13*(i%7)
+          powder.rise=33
+          powder.spin=i
+        }
+        break
+      case 'fire':break
     }
   }
   const flying=Array.from({length:48},()=>sprite(air))
@@ -846,6 +873,7 @@ export function effects(layout: Layout, river: River) {
     }
     tricks(cast,now,dt)
     moves(now,dt)
+    for(let i=0;i<rush.length;i++)rush[i]=Math.max(0,rush[i]-dt)
     if(!reduced.matches && !now.water.frozen)bores()
     lines.end()
     roll(dt)
@@ -854,6 +882,7 @@ export function effects(layout: Layout, river: River) {
   }
   function reset() {
     for(const a of fronts)a.age=10
+    rush.fill(0)
     flush.fill(0)
     bolt.age=1;rogue=-1
     flood=tea=0;drop=3;river.surge(0)

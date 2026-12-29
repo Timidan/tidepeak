@@ -1,6 +1,6 @@
-import { type CardKind, type Command, type GameEvent, type GameState, type Layout, type Lesson, type Prices, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
+import { type CardKind, type Command, type GameEvent, type GameState, type Layout, type Lesson, type Prices, type Enemy, type EnemyKind, type Traits, type Tower, type TowerKind } from '../../shared/seam.ts'
 import type { UiPart } from '../parts.ts'
-import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, LEVELS, TUNES } from '../../shared/names.ts'
+import { CARDS, TOWERS, SUPPLIES, TRAPS, CAPTAINS, CLIMBERS, BOSSES, HELPS, LEVELS, TUNES } from '../../shared/names.ts'
 import { powersOf } from '../../sim/powers.ts'
 import { ENEMIES, RANGE, RARE_PAYS } from '../../sim/data.ts'
 import { available, itemName, placement, supply, type Item } from './placement.ts'
@@ -36,6 +36,14 @@ function perk(y: Traits) {
 }
 const machine = (kind: TowerKind, level = 1, final = 0) =>
   `<img draggable="false" src="${towerIcon(kind,level,final)}" alt="${named(kind,final)}">`
+const counter:Partial<Record<EnemyKind,TowerKind>>={
+  walker:'siphon',boilover:'mortar',boulder:'bell',glider:'harpoon',wraith:'prism',furnace:'siphon',
+  blower:'brazier',cinder:'mortar',stack:'mortar',mini:'mortar',medic:'wheel',mirror:'kettle',
+  jackfrost:'siphon',bubble:'siphon',diamond:'mortar',matrix:'mortar',queen:'siphon',origami:'brazier'
+}
+const tools:Partial<Record<EnemyKind,string>>={
+  sprinter:'stickyRice',sponge:'valve',skater:'valve',volcanic:'gate',phantom:'ladle',zeues:'valve',dam:'mallet'
+}
 const visitors = {...CLIMBERS,...BOSSES}
 const faces = (wave:GameState['later'][number])=>wave.map(([k,n])=>`<span>${icon(k,visitors[k][0])}${n}</span>`).join('')
 function read(key:string) {
@@ -106,6 +114,11 @@ export class Ui implements UiPart {
   private lookout = document.createElement('details')
   private forecast = ''
   private seen=seenKinds()
+  private trail=button('trail','',()=>this.trail.hidden=true)
+  private queue:Enemy[]=[]
+  private until=0
+  private trailEnemy?:Enemy
+  meet?: (enemy:Enemy)=>void
   private noticeUntil=0
   private lossTimer?: number
   private greeted=0
@@ -183,12 +196,14 @@ export class Ui implements UiPart {
       <div class="tokens" aria-label="Blessings held"></div><div class="heat" hidden><b></b><div role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
       <div class="breach" role="status" hidden></div>
       <div class="notice" role="status" hidden></div>
-      <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<div role="status"><span></span></div></div>
+      <div class="teacher" hidden>${icon('captain-lofi','Lofi')}<i hidden></i><div role="status"><span></span></div></div>
       <div class="dipper" hidden aria-hidden="true"><div><i></i><img src="art/ui/dipper.svg" alt="">
         <svg viewBox="0 0 26 49"><path d="M12 2Q7 7 10 17T9 40L2 44Q9 48 24 44L16 40Q18 29 15 16T16 2" fill="#10cddc" stroke="#063952" stroke-width="1.5"/>
         <path d="M12 4C8 11 16 25 11 40L7 43M16 38L21 33M7 38L3 35" fill="none" stroke="#e3ffff" stroke-width="2.5" stroke-linecap="round"/></svg>
       </div></div>
-      <div class="strike">${icon('mallet')}</div><div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="stowed" hidden></div><div class="modal" hidden></div>`
+      <i class="finished"></i><div class="strike">${icon('mallet')}</div><div class="pin" hidden></div><div class="tip" role="status" hidden></div><div class="menu" hidden></div><div class="stowed" hidden></div><div class="modal" hidden></div>`
+    this.trail.hidden=true
+    r.append(this.trail)
     this.lookout.hidden=true
     this.lookout.ontoggle=()=>{this.aimDirty=true}
     this.lookout.innerHTML='<summary>Lookout</summary><section></section>'
@@ -279,7 +294,7 @@ export class Ui implements UiPart {
     if (e.code==='Space') {
       e.preventDefault()
       if (!this.practice && this.now.phase==='calm') this.next.click()
-    } else if (key==='q' && !this.practice) this.bag.click()
+    } else if (key==='q' && this.bag.offsetWidth) this.bag.click()
     else if (key==='e') this.pop.click()
     const digit=/^(?:Digit|Numpad)([1-9])$/.exec(e.code)
     if (digit) {
@@ -386,6 +401,9 @@ export class Ui implements UiPart {
       this.pending=0
       this.leaked=undefined
       this.find('.breach').hidden=true
+      this.trail.hidden=true
+      this.queue.length=0
+      this.root.classList.remove('packed')
       this.greeted=0
       this.find('.notice').hidden=true
       this.dismiss()
@@ -438,9 +456,14 @@ export class Ui implements UiPart {
     if (this.root.hidden) {this.root.hidden=false;this.position()}
     const practice=s.shell.mode==='lesson'
     if (practice!==this.practice) {
+      this.root.classList.remove('packed')
       this.practice=practice
       this.root.classList.toggle('practice',practice)
       this.phase=''
+    }
+    if(practice && !this.root.classList.contains('packed') && s.shell.lesson?.at.some(t=>t.at==='bag')){
+      this.root.classList.add('packed')
+      this.aimDirty=true
     }
     const rival=s.shell.rival
     const end=s.phase==='won'||s.phase==='lost'
@@ -462,7 +485,7 @@ export class Ui implements UiPart {
       if (WORLD.wide) this.bench.hidden=!this.modal.hidden || !!s.shell.watching
       this.controls.hidden = !this.modal.hidden
       this.find('.handles').hidden=!this.modal.hidden
-      if (!this.modal.hidden) for (const sel of ['.friend','.arrivals','.notice','.heat']) this.find(sel).hidden=true
+      if (!this.modal.hidden) for (const sel of ['.trail','.friend','.arrivals','.notice','.heat']) this.find(sel).hidden=true
       this.find('.tokens').hidden = !this.modal.hidden
       this.aimDirty=true
       if (!title && this.sound.parentElement !== this.controls) this.speed.before(this.sound)
@@ -551,12 +574,18 @@ export class Ui implements UiPart {
     const boss=s.enemies.find(e=>e.boss)
     const heat=this.find('.heat')
     if (boss && (this.bossId!==boss.id || heat.hidden)) {
+      const arrived=this.bossId!==boss.id
       this.bossId=boss.id
       this.aimDirty=true
       restore(heat)
-      move(heat,[{transform:'translateY(-165px) rotate(-7deg)',easing:'ease-in'},
-        {transform:'translateY(7px) rotate(3deg)',offset:.58},
-        {transform:'translateY(-3px) rotate(-1deg)'},{}],420)
+      if(arrived) {
+        move(heat.firstElementChild!,[
+          {transform:'translateY(7vh) scale(1.4)',opacity:0},
+          {transform:'translateY(7vh) scale(2.25)',offset:.15},
+          {transform:'translateY(7vh) scale(2)',offset:.62,easing:'ease-in'},
+          {transform:'scale(.94)',offset:.89},{}],1200)
+        move(heat.lastElementChild!,[{transform:'scaleX(0)'},{transform:'scaleX(0)',offset:.75},{}],1350)
+      }
     } else if (!boss && this.bossId) {
       this.bossId=0
       this.aimDirty=true
@@ -605,6 +634,9 @@ export class Ui implements UiPart {
     const captain=CAPTAINS[s.captain.kind]
     if (s.captain.kind!==this.captain) {
       this.captain=s.captain.kind
+      const speaker=this.scroll.querySelector('img')!
+      speaker.src=art('captain-'+this.captain)
+      speaker.alt=captain.name
       this.charge=-1
       this.aimDirty=true
       const img='captain-'+this.captain
@@ -638,7 +670,6 @@ export class Ui implements UiPart {
       }
     }
     this.towerHandles(s)
-    if (!end) this.notice(s)
     if (this.selectedTower) {
       const before = this.selectedTower
       const t=s.towers.find(t=>t.id===before.id)
@@ -666,11 +697,14 @@ export class Ui implements UiPart {
     const line=s.shell.lesson
     const used=line?.at.at(-1)?.at==='move' && s.captain.act==='pop'
     this.teach(end || used || s.shell.watching || this.placing ? null : line)
+    if (!end) this.notice(s)
+    else this.trail.hidden=true
   }
 
   private notice(s:GameState) {
     const {speed}=s.shell
     const notice=this.find('.notice')
+    this.introduce(s,notice)
     if (!notice.hidden && !notice.inert && (s.t>=this.noticeUntil || !this.menu.hidden || s.shell.lesson) && !(s.mate && s.shell.note))
       retire(notice,[{}, {transform:'translate(-7px,2px)',offset:.24},{opacity:0,transform:'translate(34px,-12px) rotate(2deg)'}],165)
     // Two phones that no longer agree matter more than a newcomer's introduction.
@@ -680,16 +714,11 @@ export class Ui implements UiPart {
       this.noticeUntil=s.t+1
     }
     else if (!this.practice && !s.shell.lesson && notice.hidden && this.menu.hidden) {
-      const newcomer=s.enemies.find(e=>!this.seen.has(e.kind)), guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
+      const guest=s.enemies.find(e=>e.yeti.one&&!e.boss)
       if (guest && this.greeted!==guest.yeti.id) {
         this.greeted=guest.yeti.id
         notice.innerHTML=`<div><b></b>One of a kind. Pays ${RARE_PAYS}</div>`
         text(notice.querySelector('b')!,guest.yeti.one!)
-      } else if (newcomer) {
-        const k=newcomer.kind, [name,line]=visitors[k]
-        notice.innerHTML=icon(k)+`<div><b>${name}</b>${line}</div>`
-        this.seen.add(k)
-        remember('seen',JSON.stringify([...this.seen]))
       } else return
       restore(notice)
       this.aimDirty=true
@@ -698,6 +727,96 @@ export class Ui implements UiPart {
       this.noticeUntil=s.t+4.5*speed
     }
     if(!WORLD.wide&&this.aimDirty&&!notice.hidden&&!notice.inert)this.fitMessage(notice)
+  }
+
+  private introduce(s:GameState,notice:HTMLElement) {
+    if (s.shell.watching)return
+    const sign=this.trail, now=performance.now()
+    for(const e of s.enemies){
+      if(this.seen.has(e.kind) || this.queue.some(q=>q.kind===e.kind))continue
+      this.queue.push(e)
+    }
+    if(!sign.hidden && now>=this.until)sign.hidden=true
+    if(!this.menu.hidden || !notice.hidden || this.lookout.open || !this.find('.tip').hidden){
+      sign.style.visibility='hidden'
+      return
+    }
+    if(!sign.hidden){
+      if(sign.style.visibility || this.trailLine!==this.line)this.postSign()
+      return
+    }
+    const next=this.queue[0]
+    if(!next)return
+    const e=s.enemies.find(q=>q.kind===next.kind)??next
+    const at=this.project(e.x,e.y)
+    // Wait for the feet to clear the cropped edge of the painting.
+    if(s.enemies.includes(e) && (at.x<23 || at.x>this.root.clientWidth-23 || at.y>this.root.clientHeight+5))return
+    this.queue.shift()
+    const k=e.kind, [name,line]=visitors[k], kind=counter[k]
+    this.trailEnemy=e
+    sign.innerHTML=`<strong>${icon(k)}${name}</strong><span>${line}</span><b>${kind?machine(kind):icon(tools[k]??'captain-'+s.captain.kind)}${HELPS[k]}</b>${icon('mallet')}`
+    sign.hidden=false
+    this.postSign()
+    this.until=now+5100
+    this.seen.add(k)
+    remember('seen',JSON.stringify([...this.seen]))
+    this.meet?.(e)
+    sign.dispatchEvent(new CustomEvent('tidepeak:meet',{bubbles:true,detail:e.boss?2.6:1.8}))
+    move(sign,[{transform:'translateY(-17px) rotate(-4deg)'},{transform:'translateY(-9px) rotate(2deg)',offset:.45},
+      {transform:'translateY(3px) rotate(-1deg)',offset:.54},{}],460)
+    move(sign.lastElementChild!,[{opacity:1,transform:'rotate(-57deg)'},{opacity:1,transform:'rotate(21deg)',offset:.52},
+      {opacity:1,transform:'rotate(-8deg)',offset:.68},{opacity:0,transform:'rotate(-32deg)'}],445)
+  }
+
+  private trailLine=-1
+  // Fit the real board beside the incoming lane. Reserve space for its
+  // switchbacks, the camera lean and the lesson before choosing the closest gap.
+  private postSign(){
+    const sign=this.trail,w=this.root.clientWidth,h=this.root.clientHeight
+    const width=sign.offsetWidth,height=sign.offsetHeight,scale=fit(w,h)
+    const enemy=this.trailEnemy!, road=this.layout.roads[enemy.road]
+    const {x,y}=this.project(enemy.x,enemy.y)
+    const margin=scale*111
+    // On a phone an entire road winds across nearly every row. Protect
+    // the stretch this walker can actually reach while the notice is up.
+    const ahead=WORLD.wide?Infinity:ENEMIES[enemy.kind].speed*this.now.shell.speed*6+250
+    let start=0,nearest=Infinity
+    for(let i=0;i<road.length;i++){
+      const d=Math.hypot(road[i][0]-enemy.x,road[i][1]-enemy.y)
+      if(d<nearest){nearest=d;start=i}
+    }
+    const heat=!this.find('.heat').hidden
+    const obstacles=[this.scroll,this.dipper].filter(el=>!el.hidden).map(el=>{
+      const offset=el===this.dipper
+      const l=el.offsetLeft-(offset?el.offsetWidth/2:0), top=el.offsetTop-(offset?el.offsetHeight/2:0)
+      return {left:l-6,right:l+el.offsetWidth+6,top:top-(offset?94:6),bottom:top+el.offsetHeight+6}
+    })
+    let best=Infinity
+    this.trailLine=this.line
+    for(let top=WORLD.wide?h*.09:108;top+height<h*.87;top+=16){
+      for(let left=6;left+width<w;left+=16){
+        const right=left+width,bottom=top+height
+        const distance=Math.hypot((left+right)/2-x,(top+bottom)/2-y)
+        if(distance>=best)continue
+        if(obstacles.some(o=>left<o.right && right>o.left && top<o.bottom && bottom>o.top))continue
+        if(!WORLD.wide && heat && top<170)continue
+        let clear=true, travel=0
+        for(let i=Math.max(0,start-2);i<road.length && travel<ahead;i++){
+          const pt=road[i]
+          if(i>start)travel+=Math.hypot(pt[0]-road[i-1][0],(pt[1]-road[i-1][1])/.6)
+          const px=w/2+(pt[0]-WORLD.w/2)*scale,py=centerY(w,h)+(pt[1]-WORLD.h/2)*scale
+          if(px>left-margin && px<right+margin && py>top-margin && py<bottom+margin+scale*(enemy.boss?192:72)){
+            clear=false
+            break
+          }
+        }
+        if(!clear)continue
+        best=distance
+        sign.style.left=left+'px'
+        sign.style.top=top+'px'
+      }
+    }
+    sign.style.visibility=isFinite(best)?'':'hidden'
   }
 
   private leak(road:number) {
@@ -825,6 +944,14 @@ export class Ui implements UiPart {
 
   private teach(line?:Lesson|null) {
     const board=this.scroll, tool=this.dipper
+    if(this.practice && !reduced.matches && this.line>=0 && this.line!==line?.n && this.modal.hidden && !this.placing) {
+      move(board.firstElementChild!,[{}, {transform:'translateY(7%) rotate(11deg)',offset:.4},{}],240)
+      const splash=this.find('.finished')
+      splash.style.left=tool.hidden?board.offsetLeft+board.offsetWidth*.16+'px':tool.style.left
+      splash.style.top=tool.hidden?board.offsetTop+board.offsetHeight*.68+'px':tool.style.top
+      move(splash,[{opacity:0,transform:'scale(.4,.2)'},{opacity:1,transform:'scale(.92,1.1)',offset:.34},
+        {opacity:0,transform:'scale(1.35,.7)'}],410)
+    }
     if (!line) {
       this.aimDirty=false
       if (this.line<0) return
@@ -840,6 +967,18 @@ export class Ui implements UiPart {
     if (changing) {
       const words=board.querySelector("span")!, end=board.lastElementChild! as HTMLElement
       text(words,line.say)
+      const prop=board.querySelector('i')!
+      const lesson=line.at.at(-1)
+      const item=lesson?.at==='build'?towerIcon(lesson.kind,1,0):
+        lesson?.at==='weir'?art('gate'):lesson?.at==='upgrade'?art('mallet'):
+        lesson?.at==='bag'||lesson?.at==='valve'?art(lesson.at):
+        line.say.includes('Slush')?'art/towers/fx/slush.webp':''
+      prop.hidden=!item
+      if(item){
+        prop.style.backgroundImage='url('+item+')'
+        move(prop,[{transform:'translate(-20%,20%) rotate(-32deg) scale(.4)'},
+          {transform:'translateY(-12%) rotate(6deg)',offset:.68},{}],320)
+      }
       end.hidden=!line.end
       if (line.end) text(end,this.now.shell.save.stars.cork?'Back to the map':'Start the climb')
       this.line=line.n
@@ -870,32 +1009,38 @@ export class Ui implements UiPart {
         for (const d of this.now.drops) if (d.id===t.id) point=this.project(d.x,d.y)
         rise=70
       } else if (t.at==='bag') {
-        if (this.bag.getAttribute('aria-expanded')!=='true') b=this.bag
+        b=m.hidden?this.bag:m.querySelector('.rack:last-child .item[aria-disabled=false]')
       }
       else if (t.at==='next') b=this.next
       else if (t.at==='move') b=this.pop
-      else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
+      else if (t.at==='build' && WORLD.wide && m.hidden && (!aim || (this.held && this.held!==t.kind))) {
+        b=this.bench.querySelector('[data-kind="'+t.kind+'"]')
+      } else if (!m.hidden && (stone<0 || stone===this.selectedPad)) {
         b=m.querySelector(t.at==='build'?'[data-kind="'+t.kind+'"]':'.'+t.at)
       }
       if (b && b.offsetWidth && getComputedStyle(b).visibility==='visible') {
         // Layout offsets stay put while the rack and its buttons settle.
-        const menu=m.contains(b),parent=menu?m:this.find('.dock')
+        const menu=m.contains(b),parent=menu?m:this.bench.contains(b)?this.bench:this.find('.dock')
         const plank=b.offsetParent===parent?null:b.offsetParent as HTMLElement
         const bx=b.offsetLeft+(plank?.offsetLeft??0)-parent.scrollLeft+b.offsetWidth/2
         const by=b.offsetTop+(plank?.offsetTop??0)-parent.scrollTop+b.offsetHeight/2
         if(menu && (bx<0 || bx>m.clientWidth || by<0 || by>m.clientHeight))continue
+        const picture=b.querySelector('img')
         const extra=b===this.pop?b.offsetHeight*.28:0
         width=b.offsetWidth+(menu?4:12)
         height=b.offsetHeight+extra+8
-        x=parent.offsetLeft+bx
+        x=parent.offsetLeft+bx-(!WORLD.wide && menu && m.classList.contains('supplies')?m.offsetWidth/2:0)
+        if(menu && picture && (b.classList.contains('build') || b.classList.contains('item'))){
+          x+=picture.offsetLeft+(picture.offsetParent===b?b.offsetLeft:0)+picture.offsetWidth/2-bx-parent.scrollLeft
+        }
         y=parent.offsetTop+by-extra/2
-        landing=-height/2+(menu?6:b===this.pop?12:18)
+        landing=-height/2+(menu?7:b===this.pop?12:18)
         aim=button=true
       } else if (point && point.x>=0 && point.x<=w && point.y>=0 && point.y<=h) {
         x=point.x
         y=point.y-rise*scale/2
         height+=rise*scale
-        landing=rise?-height/2+7:0
+        landing=rise?-rise*scale/2:0
         aim=true
       }
     }
@@ -1012,6 +1157,7 @@ export class Ui implements UiPart {
 
   private position(resize = false) {
     const {clientWidth:w,clientHeight:h} = this.root
+    if(resize)this.trailLine=-2
     const scale = fit(w,h)
     const project = ([x,y]:number[])=>({x:w/2+(x-WORLD.w/2)*scale,y:centerY(w,h)+(y-WORLD.h/2)*scale})
     if (resize && this.now) this.towerHandles(this.now,true)
@@ -1371,6 +1517,12 @@ export class Ui implements UiPart {
 
   private cards(offer: CardKind[]) {
     this.modal.innerHTML = '<div class="draft"><div class="copy"><strong>Choose a blessing</strong><p>Tap to look</p></div><div class="fan"></div></div>'
+    const pour=this.practice?this.dipper.cloneNode(true) as HTMLElement:null
+    if(pour){
+      pour.hidden=false
+      pour.className='dipper choice'
+      pour.removeAttribute('style')
+    }
     let selected = -1
     offer.forEach((kind,i)=>{
       const [name,description] = CARDS[kind]
@@ -1380,10 +1532,12 @@ export class Ui implements UiPart {
           return
         }
         selected = i
+        if(pour)b.append(pour)
         this.find('.fan').querySelectorAll('button').forEach(a=>a.setAttribute('aria-pressed',String(a===b)))
         text(this.find('.copy strong'),name)
         text(this.find('.copy p'),description+' Tap again to take it.')
       })
+      if(pour && i===1)b.append(pour)
       b.dataset.card=kind
       b.setAttribute('aria-label',name+' · '+description)
       const offset = i-(offer.length-1)/2
@@ -1396,6 +1550,7 @@ export class Ui implements UiPart {
   }
 
   private take(draft:HTMLElement,pick:CardKind) {
+    draft.querySelector('.choice')?.remove()
     const to=this.find('.tokens').lastElementChild
     const card=draft.querySelector<HTMLElement>('[data-card="'+pick+'"]')
     if (!card || !to) return draft.remove()

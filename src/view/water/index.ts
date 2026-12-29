@@ -25,7 +25,9 @@ void main(){
 const drops = import.meta.glob<typeof cork>('../levels/*.json',{eager:true,import:'default'})
 
 /** Where each plate in the water was really painted: how far right of its spot, and half its width. */
-export const plates = (id:string)=>(traced as Record<string,number[][][]>)[id].at(-1)!
+export const plates = (id:string)=>(traced as Record<string,number[][][]>)[id].at(-2)!
+/** Where the trunk ends at the well's stone, row by row: below the well's spot, and left of it. */
+export const rim = (id:string)=>(traced as Record<string,number[][][]>)[id].at(-1)!
 
 export function streams(layout: Layout, flowMap: Texture) {
   const roads = layout.roads.map(path)
@@ -128,17 +130,20 @@ export function streams(layout: Layout, flowMap: Texture) {
       if (i) for (const j of [k,k+2]) indices.push(j-4,j-3,j,j,j-3,j+1)
     }
     let previousTime = -1, wasClosed = false
-    function update(prev: GameState, now: GameState, blend: number, dt:number) {
+    function update(prev: GameState, now: GameState, blend: number, dt:number, intro:number) {
       const before = bed===undefined ? prev.water.trunk : prev.water.beds[bed]
       const after = bed===undefined ? now.water.trunk : now.water.beds[bed]
       const closed = weir>=0 && now.weirs[weir].closed
       let dirty = wasClosed!==closed
       wasClosed=closed
+      // A travelling head only in the title mesh. Never write into water.beds.
+      const title=now.shell.title && layout.id==='cork'
+      const frontCell=n*(bed===undefined?(intro-.88)/.38:(intro-1.26)/1.11)
       for (let i=0;i<n;i++) {
         const old=levels[i], temp=cold[i], stain=wet[i]
-        levels[i] = mix(before[i],after[i],blend)
+        levels[i] = title ? unit(frontCell-i)*(1+unit(1-(frontCell-i)/6)) : mix(before[i],after[i],blend)
         cold[i] = bed===undefined ? 0 : mix(prev.water.cold[bed][i],now.water.cold[bed][i],blend)
-        wet[i] = Math.max(unit(levels[i]*1.65),now.t<previousTime?0:wet[i]-dt*.18)
+        wet[i] = Math.max(unit(levels[i]*1.65),title||now.t<previousTime?0:wet[i]-dt*.18)
         dirty ||= old!==levels[i] || temp!==cold[i] || stain!==wet[i]
       }
       previousTime = now.t
@@ -190,7 +195,7 @@ export function streams(layout: Layout, flowMap: Texture) {
   }, indexBuffer:new Uint16Array(indices) })
   root.addChild(new Mesh({geometry, shader}))
   const buffer = geometry.getBuffer('aDepth')
-  function frame(prev:GameState,now:GameState,blend:number,dt:number) {
+  function frame(prev:GameState,now:GameState,blend:number,dt:number,intro=5) {
     const u = shader.resources.river.uniforms
     const frozen = now.water.frozen>0
     u.uGold = !frozen && now.shell.save.wearing.includes('goldWater') ? 1 : 0
@@ -198,7 +203,7 @@ export function streams(layout: Layout, flowMap: Texture) {
     const step = frozen ? 0 : dt
     u.uTime += step
     let changed=false
-    for (let i=0;i<pieces.length;i++) if(pieces[i].update(prev,now,blend,step)) changed=true
+    for (let i=0;i<pieces.length;i++) if(pieces[i].update(prev,now,blend,step,intro)) changed=true
     if(changed)buffer.update()
   }
   function surge(share:number) {

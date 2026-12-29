@@ -8,9 +8,11 @@ import { effects } from './fx/index.ts'
 import { actors, type Parts } from './stage/actors.ts'
 import { centerY, unit } from './stage/path.ts'
 import { WORLD, fit, lay, roomy, upright, wideEvent, wideLayout, wideState } from './stage/wide.ts'
+import { opening } from './stage/opening.ts'
+import { ease } from './yeti/spring.ts'
 import { weather } from './stage/air.ts'
 import { loadDetails } from './stage/levels.ts'
-import { plates, streams } from './water/index.ts'
+import { plates, rim, streams } from './water/index.ts'
 
 import { loadClimbers, loadYetis, makeCaptain, makeVolcanic, makeYeti } from './yeti/index.ts'
 import { loadLater, loadTowers, makeProps, makeTower } from './towers/index.ts'
@@ -35,6 +37,11 @@ const lying = (layout:Layout)=>roomy(innerWidth,innerHeight) && '/public/'+layou
 // A phone's picture is small enough for every pixel it has. A big window stops at about two and a half million, so the game keeps its pace.
 const sharp = (w:number,h:number)=>Math.min(2,devicePixelRatio,WORLD.wide?Math.max(1,Math.sqrt(2.5e6/(w*h))):2)
 
+/** The round plate under each valve, read off the wide paintings: its middle from the valve's spot, and its half width and height. */
+const hubs: Record<string,number[][]> = {
+  cork:[[-2,0,70,51]], glass:[[2,1,69,57]], baths:[[-3,2,70,48],[0,2,69,50]], whirl:[[2,5,74,49],[-1,4,72,48]],
+  cascade:[[5,7,70,57]], drydock:[[4,3,74,56],[2,7,82,57]], dam:[[0,5,78,48]],
+}
 const fronts = import.meta.glob('/public/art/levels/*/*front.webp',{query:'?url'})
 const pictures = (layout:Layout) => {
   const front = layout.painting.replace('ground.','front.').replace('wide.','wide-front.')
@@ -96,24 +103,46 @@ function createView():View {
       const river = streams(layout,flow), fx = effects(layout,river)
       const people = actors(layout,parts,river,fx.splash), air = weather(layout)
       world.addChild(river.root)
-      if (wide) layout.pads.filter(p=>p.kind==='water').forEach(({at:[x,y]},i)=>{
-        // The plate's own paint again, over the stream that runs beneath it.
-        const [dx,rx] = plates(layout.id)[i]
-        const c = document.createElement('canvas'), g = c.getContext('2d')!, k = texture.source.pixelWidth/WORLD.w
-        c.width = 200*k; c.height = 142*k
-        g.scale(k,k)
-        for (const low of [0,9]) g.ellipse(100+dx,66+low,rx,.7*rx,0,0,2*Math.PI)
-        g.clip()
-        g.drawImage(texture.source.resource,(x-100)*k,(y-62)*k,200*k,142*k,0,0,200,142)
-        const plate = world.addChild(new Sprite(Texture.from(c)))
-        plate.position.set(x-100,y-62)
-        plate.setSize(200,142)
-      })
+      if (wide) {
+        // The painting's own stone again, over the stream that runs beneath it.
+        const over = (x:number,y:number,w:number,h:number,shape:(g:CanvasRenderingContext2D)=>void)=>{
+          const c = document.createElement('canvas'), g = c.getContext('2d')!, k = texture.source.pixelWidth/WORLD.w
+          c.width = w*k; c.height = h*k
+          g.scale(k,k)
+          shape(g)
+          g.clip()
+          g.drawImage(texture.source.resource,x*k,y*k,w*k,h*k,0,0,w,h)
+          const stone = world.addChild(new Sprite(Texture.from(c)))
+          stone.position.set(x,y)
+          stone.setSize(w,h)
+        }
+        layout.pads.filter(p=>p.kind==='water').forEach(({at:[x,y]},i)=>{
+          const [dx,rx] = plates(layout.id)[i]
+          over(x-100,y-62,200,142,g=>{for (const low of [0,9]) g.ellipse(100+dx,66+low,rx,.7*rx,0,0,2*Math.PI)})
+        })
+        layout.valves.forEach(({at:[x,y]},i)=>{
+          const [dx,dy,rx,ry] = hubs[layout.id][i]
+          over(x-100,y-80,200,160,g=>{for (const low of [-6,6]) g.ellipse(100+dx,80+dy+low,rx,ry-6,0,0,2*Math.PI)})
+        })
+        const [x,y] = layout.well, edge = rim(layout.id)
+        over(x-150,y-90,130,180,g=>{
+          g.moveTo(130,0)
+          for (const [dy,dx] of [[-90,edge[0][1]],...edge,[90,edge.at(-1)![1]]]) g.lineTo(150+dx,90+dy)
+          g.lineTo(130,180)
+        })
+      }
       const range = reach(river.roads)
       world.addChild(fx.floor,range.root,people.root)
       if (overlay) world.addChild(new Sprite(overlay)).setSize(WORLD.w,WORLD.h)
-      world.addChild(people.sky,fx.air,air.root,people.portrait)
+      const title=opening(host,layout,river)
+      world.addChild(people.sky,fx.air,air.root,title.spray)
       const ui = new parts.Ui(host,layout,prices,send)
+      let meeting=0, since=0, duration=0, quake=0
+      ui.meet=e=>{
+        meeting=e.id
+        since=performance.now()
+        duration=e.boss?2600:1800
+      }
       const scene = app.stage.addChild(new Container()), screens = new Screens(host,scene,prices,send)
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       let state:GameState | undefined, cost = 1/60, paused = false
@@ -124,7 +153,6 @@ function createView():View {
         app.renderer.resize(w,h,sharp(w,h))
         world.scale.set(scale)
         world.position.set((w-WORLD.w*scale)/2,centerY(w,h)-WORLD.h*scale/2)
-        people.portrait.y = Math.max(295,(122-world.y)/scale)
         paused = false
         for (const end of ends) {
           end.visible = world.y+12*scale>0
@@ -217,7 +245,7 @@ function createView():View {
       }
       draw = (prev,now,events,f,dt)=>{
         const still = paused && now.shell.paused
-        if (state && now.t<state.t) {fx.reset();nudge=lean=1}
+        if (state && now.t<state.t) {fx.reset();nudge=lean=1;meeting=quake=0}
         paused = now.shell.paused
         state = now
         if (still) { ui.update(now,events); return }
@@ -229,10 +257,12 @@ function createView():View {
         screens.frame(now,events,dt,width,height)
         if (around) { ui.update(now,events); app.render(); return }
         const step = motion.matches ? dt*.25 : dt
-        river.frame(prev,now,f,step)
-        people.frame(prev,now,events,f,dt,motion.matches)
+        const intro=title.time(now,motion.matches)
+        river.frame(prev,now,f,step,intro)
+        people.frame(prev,now,events,f,dt,motion.matches,intro)
+        title.draw(intro)
         fx.frame(prev,now,f,dt,low,events,people)
-        air.frame(step,low)
+        air.frame(step,low,now.shell.title && !motion.matches && intro>=1.1)
         for(const e of events){
           if(e.e==='boss'||e.e==='cork'||(e.e==='burst' && e.volume>=38))nudge=0
           if(e.e==='cooled' && e.enemy.boss){
@@ -244,8 +274,28 @@ function createView():View {
         if(motion.matches)nudge=lean=1
         nudge=unit(nudge+dt/.23)
         lean=unit(lean+dt/.42)
-        const kick=9*Math.sin(Math.PI*Math.sqrt(nudge))*(1-nudge)
-        const zoom=.024*Math.sin(Math.PI*lean)**2
+        const time=performance.now()
+        for(const e of events)if(e.e==='boss')quake=time
+        const r=motion.matches||!quake?1:unit((time-quake)/590)
+        const kick=16*Math.sin(r*32)*(1-r)**2+9*Math.sin(Math.PI*Math.sqrt(nudge))*(1-nudge)
+        let zoom=.024*Math.sin(Math.PI*lean)**2
+        if(meeting){
+          const u=unit((time-since)/duration)
+          const actor=people.walking.get(meeting)
+          if(actor && !motion.matches){
+            focusX=Math.max(0,Math.min(WORLD.w,actor.node.x))
+            focusY=Math.max(0,Math.min(WORLD.h,actor.node.y-90))
+            zoom=.11*ease(u/.32)*ease((1-u)/.48)
+            people.greet(actor,u)
+          }
+          if(!actor || u===1)meeting=0
+        }
+        if(intro<2.46){
+          const pull=ease((intro-1.03)/1.43)
+          zoom=(wide?2.42:1.34)*(1-pull)
+          focusX=wide?WORLD.w-200:411
+          focusY=wide?WORLD.h*.47:0
+        }
         world.scale.set(scale*(1+zoom))
         world.pivot.set(focusX*zoom/(1+zoom),(focusY*zoom-kick)/(1+zoom))
         ui.update(now,events)
@@ -260,6 +310,7 @@ function createView():View {
         }
       }
       dispose = ()=>{
+        title.finish()
         observer.disconnect()
         canvas.removeEventListener('pointerdown',tap)
         canvas.removeEventListener('pointermove',hover)

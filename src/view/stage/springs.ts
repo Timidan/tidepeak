@@ -1,6 +1,6 @@
 import { Assets, Container, Graphics, Sprite, type Texture } from 'pixi.js'
 import type { GameState } from '../../shared/seam.ts'
-import { mark } from '../fx/art.ts'
+import { mark, textures } from '../fx/art.ts'
 import { unit } from './path.ts'
 
 // The tub prop may supply its own wisps. All of the baths here share the
@@ -28,7 +28,7 @@ export function bath(node:Container, id:number, afloat:boolean) {
   const ripple = prop && afloat ? node.addChildAt(mark('waterline',size*1.25,42),1) : undefined
   const vapour = Array.from({length:4},()=>node.addChild(mark('glow',54,45)))
   const y=node.y, phase=id*3.74, rate=1.23+.26*Math.cos(phase)
-  return (t:number,wind:number)=>{
+  return (t:number,wind:number,warm=1,title=false)=>{
     if (line && ripple) {
       const bob = 2.6*Math.sin(t*rate+phase)+1.3*Math.sin(2.03*t-id)
       node.y=y+bob
@@ -47,7 +47,15 @@ export function bath(node:Container, id:number, afloat:boolean) {
       const volume=Math.max(0,Math.sin(u*Math.PI))*(.36+.16*gust)
       w.position.set(21*gust+wind*u*u+7*Math.sin(t+phase+u*4),-54-u*(68+16*gust))
       w.setSize(26+u*(50+20*gust),32+u*59)
-      w.alpha=volume
+      w.alpha=volume*warm
+      if (steam && j===0) {
+        w.texture=title?steam:textures.glow
+        if(title) {
+          w.setSize(29+u*31,49+u*54)
+          w.rotation=.19*gust
+          w.alpha=warm*.66*Math.sin(u*Math.PI)
+        }
+      }
     }
   }
 }
@@ -79,14 +87,14 @@ export function iceJam() {
   // Cork is binary in the rules. The beat and the five waves before
   // release drive surface fissures only, never the timing of the burst.
   let open=0, pressure=0
-  function frame(s:GameState,dt:number) {
-    open=s.cork>0?Math.min(s.cork,open+dt*3.6):0
+  function frame(s:GameState,dt:number,intro:number) {
+    open=s.shell.title?unit((intro-.84)/.27):s.cork>0?Math.min(s.cork,open+dt*3.6):0
     root.visible=open<1
     if (!root.visible) return
     root.alpha=1-open**3
     root.y=-55*open*open
     root.rotation=.045*open*Math.sin(open*17)
-    pressure=Math.min(s.wave,pressure+dt*(.84+.4*Math.cos(6.283*s.beat)))
+    pressure=s.shell.title?unit((intro-.66)/.19)*5:Math.min(s.wave,pressure+dt*(.84+.4*Math.cos(6.283*s.beat)))
     for (let i=0;i<cracks.length;i++) {
       const r=unit(pressure-i+open)
       cracks[i].scale.set(r)
@@ -96,7 +104,7 @@ export function iceJam() {
       const u=(s.t*(2.46+.31*i)+i*.27)%1
       const bead=drops[i]
       bead.y=(i===1?18:3)+29*u*u
-      bead.alpha=Math.sin(Math.PI*u)
+      bead.alpha=s.shell.title?0:Math.sin(Math.PI*u)
       bead.setSize(6+3*u,7+10*u)
     }
   }

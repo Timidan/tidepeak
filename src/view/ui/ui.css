@@ -98,7 +98,7 @@
   & .scoop[aria-disabled=true] img {filter:saturate(.65);rotate:34deg}
   & .scoop[aria-disabled=false] img {animation:scoop .62s both}
   & .pop[aria-disabled=false]:after {content:'';position:absolute;inset:17% 14% 73%;border-radius:50%;background:#0cdadf;box-shadow:inset 0 2px #dcffff;z-index:0}
-  &:not(.practice) .skip,&.practice :is(.stats span:nth-child(2),.arrivals,.call,.bag) {display:none}
+  &:not(.practice) .skip,&.practice :is(.stats span:nth-child(2),.arrivals,.call),&.practice:not(.packed) .bag {display:none}
   &.practice .dock {justify-content:end}
   & .skip {margin-inline:auto;color:#ffeec8;font-size:16px;paint-order:stroke fill;-webkit-text-stroke:4px var(--ink)}
   &.practice .speed {margin-left:0}
@@ -111,23 +111,21 @@
     text-align:left;line-height:1.13;font-size:clamp(15px,4.15cqw,18px);background:var(--paper) center/100% 100% no-repeat}
   & .teacher .sign {position:absolute;top:86%;left:50%;translate:-50% 0;font-size:22px}
   & .dipper {position:absolute;translate:-50% -50%;border-radius:50%;pointer-events:none;z-index:1}
-  &.practice .dipper {box-shadow:0 0 5px 150vmax #04162b9c}
   & .dipper.control {border-radius:38% 34% 23% 26%}
-  &.practice:has(.dipper:not([hidden])) .controls {z-index:2;opacity:.78}
   & .dipper>div {position:absolute;left:50%;top:calc(50% + var(--land));width:60px;translate:-50% 0}
   & .dipper.pool>div {width:100%}
-  & .dipper img {position:absolute;bottom:29px;left:calc(50% - 10px);width:76px;transform-origin:13% 70%;rotate:-12deg;animation:dip 2.3s infinite}
-  & .dipper svg {position:absolute;bottom:-4px;left:calc(50% - 13px);width:26px;height:49px;animation:drip 2.3s infinite}
-  & .dipper.short>div {transform:scale(.76)}
+  & .dipper img {position:absolute;bottom:29px;left:calc(50% - 10px);width:92px;transform-origin:13% 70%;rotate:-12deg;animation:dip 1.64s infinite}
+  & .dipper svg {position:absolute;bottom:-4px;left:calc(50% - 13px);width:26px;height:49px;animation:drip 1.64s infinite}
+  & .dipper.short>div {scale:.82}
   & .dipper.short img {rotate:22deg}
-  & .dipper.side>div {transform:rotate(64deg) scale(.8)}
+  & .dipper.side>div {transform:rotate(64deg)}
   & .dipper.side img {rotate:-27deg}
   & .dipper.side i {rotate:-64deg}
-  & .dipper i {position:absolute;inset:-6px 13% auto;height:12px;border-radius:50%;background:#08bbca99}
-  & .dipper:not(.pool) i {animation:wet 2.3s infinite}
+  & .dipper i {position:absolute;inset:-6px 13% auto;height:12px;border-radius:50%;background:#08bbcac9;border:2px solid #ebffff;outline:2px solid #005685}
+  & .dipper:not(.pool) i {animation:wet 1.64s infinite}
   & .dipper.pool i {top:-15px;height:30px;left:11%;right:11%;border-radius:54% 45% 51% 46%;box-shadow:inset 1px -2px #bdfbff}
   & .dipper i:before,& .dipper i:after {content:'';position:absolute;inset:-8% -9%;border:2px solid #dcffff;
-    border-radius:50%;box-shadow:0 2px #006284;animation:ripple 2.3s ease-out infinite}
+    border-radius:50%;box-shadow:0 2px #006284;animation:ripple 1.64s ease-out infinite}
   & .dipper i:after {animation-delay:.36s;scale:.76;border-color:#72f5ff}
   & .breach {position:absolute;translate:-50% -50%;display:flex;align-items:center;filter:var(--shadow);
     color:#ffb08a;font-size:30px;paint-order:stroke fill;-webkit-text-stroke:5px var(--ink)}
@@ -337,8 +335,8 @@
 @keyframes lean {from {transform:rotate(-26deg)} 72% {transform:rotate(3deg)}}
 @keyframes dip {
   0%,52%,89%,100% {transform:rotate(-5deg)}
-  64% {transform:rotate(8deg) translateY(-3px)}
-  75% {transform:rotate(16deg) translateY(-5px)}
+  64% {transform:rotate(12deg) translateY(-9px)}
+  75% {transform:rotate(26deg) translateY(-15px)}
 }
 @keyframes drip {
   0%,51%,93%,100% {clip-path:inset(0)}
@@ -566,8 +564,6 @@
   & .teacher div {width:100%;min-height:10cqh;font-size:max(16px,2.05cqh);padding:1.6cqh 8%}
   & .teacher .sign {width:26cqh;height:10cqh;font-size:max(17px,2.4cqh);padding-top:2.5cqh}
   & .teacher button.sign.down {translate:-50% 0}
-  & .dipper svg {animation:none}
-  &.practice .dipper {box-shadow:0 0 0 150vmax #04162b72}
   &.practice .dock {justify-content:start}
 }
 
@@ -615,14 +611,6 @@
 /* The west shore opens into the terrace on the right. */
 #game.wide .tide-ui {
   & .modal.start {align-items:start;padding:0;background:none}
-  & .modal.start:before {content:'';position:absolute;inset:0 30% 0 0;
-    background:url(/art/places/horizon.webp) -29cqh center/auto 100% no-repeat;
-    mask-image:linear-gradient(102deg,black 52%,transparent 81%)}
-  @container (aspect-ratio > 1.94) {
-    & .modal.start:after {content:'';position:absolute;inset:0 0 0 auto;width:calc(50% - 81cqh);pointer-events:none;
-      background:url(/art/places/horizon.webp) right bottom/auto 100% no-repeat;
-      mask-image:linear-gradient(to left,black calc(100% - 16cqh),transparent)}
-  }
   & .intro, & >.intro {position:absolute;z-index:1;inset:0 auto 0 3%;translate:none;width:min(46%,83cqh);height:100%;padding:0 0 6cqh;
     justify-content:center}
   & .intro>img {margin:0 0 3.5cqh;width:100%;max-height:43cqh}
@@ -636,3 +624,64 @@
   & .best {position:fixed;inset:1.1cqh 9cqh auto auto;margin:0}
   & .dare {font-size:2.5cqh}
 }
+
+/* Painted banks move past one another, leaving the upper ridge exposed. */
+.tide-ui .modal.start::before,.tide-ui .intro::before {
+  content:'';position:absolute;pointer-events:none;background:url(/art/places/cloud.webp) center/contain no-repeat;
+  width:42%;aspect-ratio:1.54;left:-26%;top:13%;animation:crosswind 31s ease-in-out infinite alternate
+}
+.tide-ui .intro::before {top:55%;left:auto;right:-23%;width:40%;animation-duration:19s;scale:-1 1}
+#game.wide .tide-ui .modal.start::before {width:min(54%,94cqh);left:-10%;top:14%;scale:1 1.04}
+#game.wide .tide-ui .intro::before {width:108%;top:41%;right:3%;z-index:-1;scale:1}
+@keyframes crosswind {from {translate:-4% 0} to {translate:9% 3%}}
+@media(prefers-reduced-motion:no-preference){
+  #game.opening .tide-ui .modal.start {
+    &::before,& .intro::before {animation:bankIn .67s 2.85s backwards}
+    & .intro>img {animation:crestLand .65s 2.97s backwards;transform-origin:50% 88%}
+    & .sign,& .restart {animation:ropeDrop .89s 3.26s backwards;transform-origin:50% 0}
+    & .restart {animation-delay:3.48s}
+    & .restart:last-child {animation-delay:3.57s}
+    & .sound,& .best {animation:chalkIn .25s 3.8s backwards}
+  }
+}
+@keyframes bankIn {from {opacity:0;transform:translate(-40%,12%)}}
+@keyframes crestLand {
+  0% {visibility:hidden;transform:translateY(58%) scale(.38,.59)}
+  1% {visibility:visible}
+  39% {transform:translateY(-12%) scale(1.04,1.12);animation-timing-function:ease-in}
+  65% {transform:scale(1.065,.87)}
+  83% {transform:translateY(-2%) scale(.98,1.045)}
+}
+@keyframes ropeDrop {
+  0% {visibility:hidden;transform:translateY(-92vh) rotate(-12deg);animation-timing-function:ease-in}
+  1% {visibility:visible;transform:translateY(-92vh) rotate(-12deg);animation-timing-function:ease-in}
+  39% {transform:translateY(5%) rotate(8deg) scale(.97,1.07)}
+  57% {transform:translateY(-3%) rotate(-5deg)}
+  78% {transform:rotate(2deg)}
+}
+
+/* A trail notice on a single stake. Keep the countermeasure on its own plank. */
+.tide-ui button.trail {
+  position:absolute;display:block;width:min(72cqw,clamp(276px,38cqh,402px));text-align:left;
+  font-size:clamp(14px,1.89cqh,20px);line-height:1.1;background:var(--paper) center/100% 100% no-repeat;
+  color:#461b0e;padding:1.35em 1.45em 1.6em;transform-origin:33% 100%;isolation:isolate
+}
+.tide-ui .trail::before {content:'';position:absolute;left:31%;width:.88em;height:1.4em;top:90%;
+  background:#8e4021;border:2px solid #291415;border-top:0;box-shadow:inset .22em 0 #bd7133,inset -.2em 0 #582315;rotate:3deg}
+.tide-ui .trail strong,.tide-ui .trail b {display:flex;align-items:center;gap:.42em}
+.tide-ui .trail strong {color:#511e0d;font-size:1.35em;margin-top:-.48em}
+.tide-ui .trail strong img {width:2.25em;height:2.25em}
+.tide-ui .trail b {color:#064854;margin-top:.38em}
+.tide-ui .trail b img {width:2.8em;height:2.55em}
+.tide-ui .trail>img {position:absolute;width:4em;left:21%;top:-1.78em;opacity:0;transform-origin:90% 88%}
+.tide-ui .heat>b {display:block}
+.tide-ui:has(.menu:not([hidden]),.tip:not([hidden]),.modal:not([hidden])) .trail {visibility:hidden}
+.tide-ui .teacher>i {position:absolute;z-index:1;left:8%;bottom:0;width:12%;aspect-ratio:1;
+  background:center/contain no-repeat;transform-origin:15% 88%}
+.tide-ui .finished {position:absolute;translate:-50% -78%;width:clamp(82px,15cqh,172px);aspect-ratio:1;
+  opacity:0;pointer-events:none;background:url(/art/fx/springs.webp) 66.667% 0/400% 200%;z-index:3}
+.tide-ui .dipper.choice {left:50%;top:13%;--land:0px;width:58px;height:24px}
+.tide-ui .card .dipper img {width:80px;aspect-ratio:auto}
+#game.wide .tide-ui .dipper>div {scale:clamp(1.1,calc(100cqh / 660px),1.6)}
+#game.wide .tide-ui .dipper.short>div {scale:1}
+#game.wide .tide-ui .modal .card .dipper img {animation:dip 1.64s infinite}
